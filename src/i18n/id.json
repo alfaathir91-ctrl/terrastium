@@ -63,7 +63,11 @@
     "trimEnd": "Akhir",
     "apply": "Terapkan",
     "cancel": "Batal",
-    "keywords": "Kata kunci"
+    "keywords": "Kata kunci",
+    "selected": "terpilih",
+    "selectAll": "Pilih semua",
+    "selectNone": "Batal pilih",
+    "exportSelected": "Ekspor yang dipilih"
   },
   "export": {
     "clipButton": "Ekspor klip",
@@ -87,6 +91,20 @@
     "again": "Unduh lagi",
     "close": "Tutup",
     "error": "Ekspor gagal. Silakan coba lagi.",
-    "unsupported": "Browser ini tidak bisa merekam video canvas. Coba Chrome atau Edge."
+    "unsupported": "Browser ini tidak bisa merekam video canvas. Coba Chrome atau Edge.",
+    "multiTitle": "Ekspor beberapa klip",
+    "multiSubtitle": "Gabungkan klip yang dipilih menjadi satu video dengan transisi.",
+    "transition": "Transisi",
+    "transitionNone": "Tanpa",
+    "transitionFade": "Fade",
+    "transitionSlide": "Slide",
+    "transitionWipe": "Wipe",
+    "aspectRatio": "Aspek rasio",
+    "aspect916": "9:16",
+    "aspect11": "1:1",
+    "aspect169": "16:9",
+    "transitionSeconds": "Durasi transisi (detik)",
+    "exportAll": "Ekspor semua klip",
+    "multiDone": "Ekspor multi selesai — unduhan dimulai."
   }
 }

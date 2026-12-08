@@ -424,6 +424,7 @@ body {
 }
 
 .highlight {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
@@ -528,6 +529,32 @@ body {
   display: flex;
   gap: 0.5rem;
   margin-top: 0.1rem;
+}
+
+.clip-select {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 2;
+  background: rgba(0, 0, 0, 0.6);
+  border-radius: 6px;
+  padding: 0.2rem;
+}
+
+.clip-select input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.highlight.selected {
+  border-color: var(--accent);
+  background: rgba(124, 92, 255, 0.2);
+}
+
+.highlight.position-relative {
+  position: relative;
 }
 
 .frame-control {

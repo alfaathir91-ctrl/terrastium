@@ -21,6 +21,7 @@ type Props = {
   duration: number;
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
+  onExportMulti?: (clips: HighlightClip[]) => void;
 };
 
 function formatTime(totalSeconds: number) {
@@ -45,6 +46,7 @@ export default function Highlights({
   const [copiedIndex, setCopiedIndex] = React.useState<number | null>(null);
   const [trimTarget, setTrimTarget] = React.useState<number | null>(null);
   const [trimValues, setTrimValues] = React.useState<{ [key: number]: { start: number; end: number } }>({});
+  const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
 
   async function findHighlights() {
     if (loading) return;
@@ -129,6 +131,23 @@ export default function Highlights({
     setTrimTarget(null);
   }
 
+  function toggleSelect(clip: Clip) {
+    setSelectedClips((prev) => {
+      const next = new Set(prev);
+      if (next.has(clip.start)) next.delete(clip.start);
+      else next.add(clip.start);
+      return next;
+    });
+  }
+
+  function selectAll() {
+    setSelectedClips(new Set(clips.map((c) => c.start)));
+  }
+
+  function selectNone() {
+    setSelectedClips(new Set());
+  }
+
   return (
     <div className="highlights">
       <div className="highlights-head">
@@ -141,6 +160,40 @@ export default function Highlights({
             <span className="muted tiny">
               {remaining} {t("highlights.quota")}
             </span>
+          )}
+          {selectedClips.size > 0 && (
+            <>
+              <span className="muted tiny">
+                {selectedClips.size} {t("highlights.selected")}
+              </span>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={selectNone}
+              >
+                {t("highlights.selectNone")}
+              </button>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => onExportMulti?.(
+                  clips.filter((c) => selectedClips.has(c.start))
+                )}
+                disabled={loading}
+              >
+                {t("highlights.exportSelected")}
+              </button>
+            </>
+          )}
+          {selectedClips.size === 0 && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={selectAll}
+              disabled={loading || clips.length === 0}
+            >
+              {t("highlights.selectAll")}
+            </button>
           )}
           <button
             type="button"
@@ -172,9 +225,19 @@ export default function Highlights({
             const { start: tStart, end: tEnd } = getTrim(clip);
             return (
               <li
-                className={`highlight ${isTrimming ? "trimming" : ""}`}
+                className={`highlight ${isTrimming ? "trimming" : ""} ${
+                  selectedClips.has(clip.start) ? "selected" : ""
+                }`}
                 key={`${clip.start}-${clip.end}-${index}`}
               >
+                <label className="clip-select">
+                  <input
+                    type="checkbox"
+                    checked={selectedClips.has(clip.start)}
+                    onChange={() => toggleSelect(clip)}
+                    disabled={isTrimming}
+                  />
+                </label>
                 <div className="highlight-top">
                   <span className="mono">
                     {formatTime(tStart)} – {formatTime(tEnd)}

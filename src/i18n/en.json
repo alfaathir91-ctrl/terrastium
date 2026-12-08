@@ -63,7 +63,11 @@
     "trimEnd": "End",
     "apply": "Apply",
     "cancel": "Cancel",
-    "keywords": "Keywords"
+    "keywords": "Keywords",
+    "selected": "selected",
+    "selectAll": "Select all",
+    "selectNone": "Select none",
+    "exportSelected": "Export selected"
   },
   "export": {
     "clipButton": "Export clip",
@@ -87,6 +91,20 @@
     "again": "Download again",
     "close": "Close",
     "error": "Export failed. Please try again.",
-    "unsupported": "This browser cannot record canvas video. Try Chrome or Edge."
+    "unsupported": "This browser cannot record canvas video. Try Chrome or Edge.",
+    "multiTitle": "Export multiple clips",
+    "multiSubtitle": "Combine selected clips into one video with transitions.",
+    "transition": "Transition",
+    "transitionNone": "None",
+    "transitionFade": "Fade",
+    "transitionSlide": "Slide",
+    "transitionWipe": "Wipe",
+    "aspectRatio": "Aspect ratio",
+    "aspect916": "9:16",
+    "aspect11": "1:1",
+    "aspect169": "16:9",
+    "transitionSeconds": "Transition duration (seconds)",
+    "exportAll": "Export all clips",
+    "multiDone": "Multi-export complete — download started."
   }
 }

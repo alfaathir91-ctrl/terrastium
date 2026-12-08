@@ -619,3 +619,376 @@ export async function exportClip(
     cleanup();
   }
 }
+
+export type TransitionType = "none" | "fade" | "slide" | "wipe";
+
+export type MultiClipSegment = {
+  start: number;
+  end: number;
+  title?: string;
+  cues: Cue[];
+  wordCues?: WordCue[];
+  style: CaptionStyle;
+  keywords?: string[];
+};
+
+export type MultiClipOptions = {
+  sourceUrl: string;
+  kind: "audio" | "video";
+  clips: MultiClipSegment[];
+  transition: TransitionType;
+  transitionSeconds: number;
+  aspectRatio: "9:16" | "1:1" | "16:9";
+  width?: number;
+  height?: number;
+  fps?: number;
+  detectFaces?: boolean;
+  offsetX?: number;
+  offsetY?: number;
+  onProgress?: (pct: number) => void;
+  onCanvas?: (canvas: HTMLCanvasElement) => void;
+  onFace?: (found: boolean, x: number, y: number) => void;
+  signal?: AbortSignal;
+};
+
+const ASPECT_SIZES: Record<string, { width: number; height: number }> = {
+  "9:16": { width: 720, height: 1280 },
+  "1:1": { width: 720, height: 720 },
+  "16:9": { width: 1280, height: 720 },
+};
+
+function drawTransitionOverlay(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  transition: TransitionType,
+  t: number, // 0 to 1 progress within transition
+) {
+  ctx.save();
+  if (transition === "fade") {
+    ctx.fillStyle = `rgba(0, 0, 0, ${t})`;
+    ctx.fillRect(0, 0, width, height);
+  } else if (transition === "slide") {
+    const slide = t * width;
+    ctx.fillStyle = "rgba(0, 0, 0, 1)";
+    ctx.fillRect(slide, 0, width, height);
+    ctx.fillRect(-width + slide, 0, width, height);
+  } else if (transition === "wipe") {
+    const wipe = t * height;
+    ctx.fillStyle = "rgba(0, 0, 0, 1)";
+    ctx.fillRect(0, wipe, width, height);
+    ctx.fillRect(0, -height + wipe, width, height);
+  }
+  ctx.restore();
+}
+
+export async function exportMultiClip(
+  options: MultiClipOptions
+): Promise<{ blob: Blob; mime: string }> {
+  const {
+    sourceUrl,
+    kind,
+    clips,
+    transition = "fade",
+    transitionSeconds = 1,
+    aspectRatio = "9:16",
+    width = 720,
+    height = 1280,
+    fps = 30,
+    detectFaces = false,
+    offsetX = 0,
+    offsetY = 0,
+    onProgress,
+    onCanvas,
+    onFace,
+    signal,
+  } = options;
+
+  if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
+  if (clips.length === 0) throw new Error("NO_CLIPS");
+  if (clips.length > 10) throw new Error("TOO_MANY_CLIPS");
+
+  const totalDuration = clips.reduce(
+    (sum, c) => sum + (c.end - c.start) + (c.end > c.start ? transitionSeconds : 0),
+    0
+  );
+  if (totalDuration > MAX_EXPORT_SECONDS) {
+    throw new Error("CLIP_TOO_LONG");
+  }
+
+  const size = ASPECT_SIZES[aspectRatio];
+  const canvas = document.createElement("canvas");
+  canvas.width = size.width;
+  canvas.height = size.height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("NO_CANVAS");
+  onCanvas?.(canvas);
+
+  const mediaA = document.createElement(
+    kind === "video" ? "video" : "audio"
+  ) as HTMLMediaElement;
+  mediaA.src = sourceUrl;
+  mediaA.preload = "auto";
+  mediaA.muted = true;
+  mediaA.style.cssText =
+    "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+  document.body.appendChild(mediaA);
+
+  let canvasStream: MediaStream | null = null;
+  let mediaStreamA: MediaStream | null = null;
+  let recorder: MediaRecorder | null = null;
+  let raf = 0;
+  let currentFace: FaceBox | null = null;
+  let faceDetectFrame = 0;
+
+  const cleanup = () => {
+    if (raf) window.cancelAnimationFrame(raf);
+    try {
+      if (recorder && recorder.state !== "inactive") recorder.stop();
+    } catch {
+      // ignore
+    }
+    canvasStream?.getTracks().forEach((track) => track.stop());
+    mediaStreamA?.getTracks().forEach((track) => track.stop());
+    try {
+      mediaA.pause();
+      mediaA.removeAttribute("src");
+      mediaA.load();
+      mediaA.remove();
+    } catch {
+      // ignore
+    }
+  };
+
+  const waitMedia = async (media: HTMLMediaElement) => {
+    await waitForMetadata(media);
+  };
+
+  try {
+    await waitMedia(mediaA);
+
+    // Sequential export: record each clip and append chunks
+    // MediaRecorder is restarted per clip to handle seeking cleanly
+    const allChunks: Blob[] = [];
+    let overallMime = "";
+
+    for (let i = 0; i < clips.length; i++) {
+      const clip = clips[i];
+      const isFirst = i === 0;
+      const isLast = i === clips.length - 1;
+      const nextClip = clips[i + 1];
+
+      // Determine effective end for this recording segment
+      const clipEnd = isLast
+        ? clip.end
+        : clip.end - Math.min(transitionSeconds, (clip.end - clip.start) / 2);
+
+      if (clipEnd <= clip.start) continue;
+
+      const startOffset = totalDuration > 0 ? 0 : 0;
+      // We track progress by cumulative clip index
+      const clipsBefore = clips.slice(0, i).reduce((sum, c) => sum + (c.end - c.start), 0);
+      const clipDuration = clipEnd - clip.start;
+
+      const run = async () => {
+        await seekTo(mediaA, clip.start);
+        const stream = typeof mediaA.captureStream === "function" ? mediaA.captureStream() : null;
+        if (!stream) throw new Error("NO_CAPTURE_STREAM");
+        overallMime = pickVideoMime(stream.getAudioTracks().length > 0) || "video/webm";
+        const tracks = [canvasStream!.getVideoTracks()[0], ...stream.getAudioTracks()];
+        const output = new MediaStream(tracks.filter(Boolean));
+        recorder = new MediaRecorder(output, {
+          mimeType: overallMime,
+          videoBitsPerSecond: 3_500_000,
+          audioBitsPerSecond: 64_000,
+        });
+
+        const clipChunks: Blob[] = [];
+        recorder.addEventListener("dataavailable", (event) => {
+          if (event.data.size > 0) clipChunks.push(event.data);
+        });
+        const stopped = new Promise<Blob>((resolve) => {
+          recorder!.addEventListener("stop", () => {
+            resolve(new Blob(clipChunks, { type: overallMime }));
+          });
+        });
+
+        let aborted = false;
+        const onAbort = () => { aborted = true; };
+        signal?.addEventListener("abort", onAbort);
+
+        const drawFrame = async () => {
+          const time = mediaA.currentTime;
+          const elapsed = time - clip.start;
+
+          if (kind === "video") {
+            if (detectFaces) {
+              faceDetectFrame += 1;
+              if (faceDetectFrame % 15 === 0) {
+                const face = await detectFacesInFrame(mediaA as HTMLVideoElement);
+                currentFace = face;
+                onFace?.(
+                  !!face,
+                  face ? face.x / (mediaA as HTMLVideoElement).videoWidth : 0,
+                  face ? face.y / (mediaA as HTMLVideoElement).videoHeight : 0
+                );
+              }
+            }
+            drawCover(
+              ctx,
+              mediaA as HTMLVideoElement,
+              size.width,
+              size.height,
+              currentFace,
+              offsetX,
+              offsetY
+            );
+
+            // Transition overlay: fade out at end of clip
+            if (!isLast && elapsed >= clipDuration - transitionSeconds) {
+              const t = (elapsed - (clipDuration - transitionSeconds)) / transitionSeconds;
+              drawTransitionOverlay(ctx, size.width, size.height, transition, Math.min(1, t));
+            }
+
+            const gradient = ctx.createLinearGradient(
+              0,
+              size.height * 0.5,
+              0,
+              size.height
+            );
+            gradient.addColorStop(0, "rgba(0,0,0,0)");
+            gradient.addColorStop(1, "rgba(0,0,0,0.78)");
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, size.height * 0.5, size.width, size.height * 0.5);
+          } else {
+            drawBackdrop(ctx, size.width, size.height, time);
+            const gradient = ctx.createLinearGradient(
+              0,
+              size.height * 0.55,
+              0,
+              size.height
+            );
+            gradient.addColorStop(0, "rgba(0,0,0,0)");
+            gradient.addColorStop(1, "rgba(0,0,0,0.55)");
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, size.height * 0.55, size.width, size.height * 0.45);
+          }
+
+          if (clip.title && elapsed < 3) {
+            ctx.font = '700 30px system-ui, "Segoe UI", Arial, sans-serif';
+            ctx.textAlign = "left";
+            ctx.textBaseline = "middle";
+            ctx.fillStyle = "rgba(255,255,255,0.9)";
+            const lines = wrapLines(ctx, clip.title, size.width * 0.78);
+            const titleY = size.height * 0.1;
+            lines.forEach((line, index) => {
+              ctx.fillText(line, 48, titleY + index * 38);
+            });
+            ctx.fillStyle = "#7c5cff";
+            ctx.fillRect(48, titleY - 30, 8, 24);
+          }
+
+          let activeWord: number | null = null;
+          if (clip.style === "karaoke" && clip.wordCues) {
+            const idx = clip.wordCues.findIndex(
+              (item) => time >= item.start - 0.03 && time <= item.end + 0.03
+            );
+            activeWord = idx >= 0 ? idx : null;
+          }
+
+          const cue = clip.cues.find(
+            (item) => time >= item.start - 0.05 && time <= item.end + 0.08
+          );
+          if (cue) {
+            drawCaption(
+              ctx,
+              cue.text,
+              clip.style,
+              size.width,
+              size.height,
+              activeWord,
+              clip.keywords
+            );
+          }
+        };
+
+        const loop = () => {
+          void drawFrame();
+          raf = window.requestAnimationFrame(loop);
+        };
+
+        recorder!.start(500);
+        loop();
+
+        await new Promise<void>((resolve) => {
+          const tick = window.setInterval(() => {
+            const time = mediaA.currentTime;
+            const elapsed = time - clip.start;
+            const donePct = clipsBefore / totalDuration;
+            const clipPct = (elapsed / Math.max(0.001, clipDuration)) * ((1 / clips.length) * 100);
+            onProgress?.(Math.min(100, donePct * 100 + clipPct));
+            if (
+              aborted ||
+              mediaA.ended ||
+              elapsed >= clipDuration - 0.03 ||
+              (mediaA as HTMLMediaElement).error
+            ) {
+              window.clearInterval(tick);
+              resolve();
+            }
+          }, 100);
+
+          mediaA.play().catch(() => {
+            window.clearInterval(tick);
+            resolve();
+          });
+        });
+
+        window.cancelAnimationFrame(raf);
+        raf = 0;
+        mediaA.pause();
+
+        if (recorder!.state !== "inactive") recorder!.stop();
+        const clipBlob = await stopped;
+        signal?.removeEventListener("abort", onAbort);
+
+        if (aborted) throw new Error("ABORTED");
+        allChunks.push(clipBlob);
+
+        // Transition gap: if not last, insert black transition frames
+        if (!isLast && transition !== "none" && transitionSeconds > 0) {
+          const transitionFrames = Math.max(1, Math.round(fps * transitionSeconds));
+          for (let f = 0; f < transitionFrames; f++) {
+            const t = f / Math.max(1, transitionFrames - 1);
+            ctx.fillStyle = "rgba(0, 0, 0, 1)";
+            ctx.fillRect(0, 0, size.width, size.height);
+            drawTransitionOverlay(ctx, size.width, size.height, transition, t);
+            if (clip.title && f < transitionFrames / 2) {
+              ctx.font = '700 30px system-ui, "Segoe UI", Arial, sans-serif';
+              ctx.textAlign = "left";
+              ctx.fillStyle = "rgba(255,255,255,0.9)";
+              ctx.fillText(clip.title, 48, size.height * 0.1);
+            }
+            const donePct = (clipsBefore + clipDuration + (f / fps)) / totalDuration;
+            onProgress?.(Math.min(100, donePct * 100));
+            // Capture frame by yielding to recorder (dataavailable fires on timer)
+            await new Promise((r) => setTimeout(r, 500 / fps));
+          }
+        }
+      };
+
+      await run();
+    }
+
+    window.cancelAnimationFrame(raf);
+    raf = 0;
+
+    const blob = new Blob(allChunks, { type: overallMime });
+    if (blob.size < 1000) throw new Error("EMPTY_EXPORT");
+
+    onProgress?.(100);
+    return { blob, mime: overallMime };
+  } finally {
+    cleanup();
+  }
+}
