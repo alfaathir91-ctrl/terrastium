@@ -89,6 +89,8 @@ export default function Transcribe() {
     HighlightClip[] | null
   >(null);
   const [editTarget, setEditTarget] = React.useState<HighlightClip | null>(null);
+  const [urlInput, setUrlInput] = React.useState("");
+  const [urlBusy, setUrlBusy] = React.useState(false);
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 180;
   const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
@@ -207,8 +209,61 @@ export default function Transcribe() {
     setExtractPct(0);
     setResult(null);
     setExportTarget(null);
+    setExportMultiTarget(null);
+    setEditTarget(null);
     setError("");
     setCopied(false);
+  }
+
+  async function loadFromUrl() {
+    const raw = urlInput.trim();
+    if (!raw) return;
+    let parsed: URL;
+    try { parsed = new URL(raw); } catch { setError("URL tidak valid."); return; }
+    const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+    const isYT = host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be";
+    const isTwitch = host.endsWith("twitch.tv");
+    const isTikTok = host.endsWith("tiktok.com");
+    const directMedia = /\.(mp4|webm|mov|m4v|mp3|wav|m4a|ogg)(\?|#|$)/i.test(parsed.pathname + parsed.search);
+
+    if ((isYT || isTwitch || isTikTok) && !directMedia) {
+      setError("Link YouTube/Twitch/TikTok terdeteksi. Mode zero-budget ini belum bisa download langsung dari platform tersebut. Gunakan link media langsung (.mp4/.webm/.mp3) yang publik, atau upload file.");
+      return;
+    }
+
+    setUrlBusy(true);
+    setError("");
+    setResult(null);
+    setExportTarget(null);
+    setExportMultiTarget(null);
+    setEditTarget(null);
+    setDuration(0);
+    setExtractPct(0);
+    setExtracting(false);
+    setMediaReady(false);
+    setCopied(false);
+    setUpload(null);
+
+    try {
+      const proxyUrl = `/api/proxy-media?url=${encodeURIComponent(parsed.toString())}`;
+      const res = await fetch(proxyUrl);
+      if (!res.ok) throw new Error("proxy");
+      const blob = await res.blob();
+      const contentType = blob.type || "video/mp4";
+      const kind: "audio" | "video" = contentType.startsWith("audio/") || /\.(mp3|wav|m4a|ogg)(\?|#|$)/i.test(parsed.pathname) ? "audio" : "video";
+      const name = parsed.pathname.split("/").pop() || "media-from-url";
+      const file = new File([blob], name, { type: contentType });
+      setUpload(kind === "audio" ? file : null);
+      setSource({ name, size: blob.size, kind, url: URL.createObjectURL(blob) });
+    } catch {
+      const ext = parsed.pathname.toLowerCase();
+      const kind: "audio" | "video" = /\.(mp3|wav|m4a|ogg)(\?|#|$)/i.test(ext) ? "audio" : "video";
+      const name = parsed.pathname.split("/").pop() || "media-url";
+      setSource({ name, size: 0, kind, url: parsed.toString() });
+      setError("URL dimuat langsung. Jika gagal diputar (CORS), gunakan link media langsung yang mengizinkan CORS atau upload file.");
+    } finally {
+      setUrlBusy(false);
+    }
   }
 
   function onMediaReady(event: React.SyntheticEvent<HTMLMediaElement>) {
@@ -359,15 +414,33 @@ export default function Transcribe() {
       )}
 
       {!source && (
-        <button
-          type="button"
-          className="dropzone"
-          onClick={() => inputRef.current?.click()}
-        >
-          <span className="dropzone-icon">🎧</span>
-          <span className="dropzone-title">{t("transcribe.choose")}</span>
-          <span className="muted">{t("transcribe.dropHint")}</span>
-        </button>
+        <>
+          <button
+            type="button"
+            className="dropzone"
+            onClick={() => inputRef.current?.click()}
+          >
+            <span className="dropzone-icon">🎧</span>
+            <span className="dropzone-title">{t("transcribe.choose")}</span>
+            <span className="muted">{t("transcribe.dropHint")}</span>
+          </button>
+
+          <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <input
+              className="trim-input"
+              style={{ flex: 1, minWidth: 220 }}
+              placeholder="Tempel URL media (mp4/webm/mp3) atau link YouTube/Twitch..."
+              value={urlInput}
+              onChange={(e) => setUrlInput(e.target.value)}
+            />
+            <button type="button" className="btn ghost" onClick={loadFromUrl} disabled={urlBusy || !urlInput.trim()}>
+              {urlBusy ? "Loading..." : "Load URL"}
+            </button>
+          </div>
+          <p className="muted tiny" style={{ marginTop: 6 }}>
+            Zero-budget: URL media langsung didukung penuh. Link YouTube/Twitch/TikTok terdeteksi, tapi butuh file/media URL langsung untuk diproses.
+          </p>
+        </>
       )}
 
       <input

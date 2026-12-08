@@ -224,6 +224,39 @@ export default {
       });
     }
 
+    if (url.pathname === "/api/proxy-media") {
+      const target = url.searchParams.get("url") || "";
+      let parsed: URL;
+      try { parsed = new URL(target); } catch { return json({ error: "Invalid URL" }, 400); }
+      if (!/^https?:$/.test(parsed.protocol)) return json({ error: "Invalid protocol" }, 400);
+      const host = parsed.hostname.toLowerCase();
+      if (host === "localhost" || host.endsWith(".local") || /^10\.|^127\.|^192\.168\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
+        return json({ error: "Blocked host" }, 400);
+      }
+      try {
+        const upstream = await fetch(parsed.toString(), {
+          headers: { "User-Agent": "Terrastium/1.0" },
+          redirect: "follow",
+        });
+        if (!upstream.ok) return json({ error: "Failed to fetch media" }, 502);
+        const ct = upstream.headers.get("content-type") || "application/octet-stream";
+        const len = Number(upstream.headers.get("content-length") || "0");
+        if (len > 8 * 1024 * 1024) return json({ error: "Media too large (max 8 MB for URL import)" }, 413);
+        const buf = await upstream.arrayBuffer();
+        if (buf.byteLength > 8 * 1024 * 1024) return json({ error: "Media too large (max 8 MB for URL import)" }, 413);
+        return new Response(buf, {
+          status: 200,
+          headers: {
+            "Content-Type": ct,
+            "Cache-Control": "no-store",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+      } catch (e: any) {
+        return json({ error: "Proxy failed", detail: String(e?.message || e).slice(0, 200) }, 502);
+      }
+    }
+
     if (url.pathname === "/api/health") {
       return json({
         status: "ok",

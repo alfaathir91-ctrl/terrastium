@@ -120,6 +120,56 @@ export const DEFAULT_EDITOR_DOC: EditorDoc = {
   muted: false,
 };
 
+export type ClipStylePreset = {
+  id: string;
+  name: string;
+  captions: Partial<CaptionStyle>;
+  framing?: Partial<Framing>;
+  effects?: Partial<Effects>;
+};
+
+export const CLIP_STYLE_PRESETS: ClipStylePreset[] = [
+  {
+    id: "viral-bold",
+    name: "Viral Bold",
+    captions: { animation: "pop", size: 62, color: "#ffffff", accent: "#ffd60a", uppercase: true, wordBox: true, strokeWidth: 10, y: 0.78 },
+    framing: { aspect: "vertical", fit: "cover", zoom: 1.05 },
+    effects: { brightness: 1.05, contrast: 1.1, saturation: 1.15 },
+  },
+  {
+    id: "clean-podcast",
+    name: "Clean Podcast",
+    captions: { animation: "fade", size: 46, color: "#ffffff", accent: "#7dd3fc", uppercase: false, wordBox: false, strokeWidth: 6, y: 0.84 },
+    framing: { aspect: "vertical", fit: "cover", zoom: 1 },
+    effects: { brightness: 1, contrast: 1, saturation: 0.95 },
+  },
+  {
+    id: "karaoke-neon",
+    name: "Karaoke Neon",
+    captions: { animation: "karaoke", size: 56, color: "#ffffff", accent: "#00ffcc", uppercase: false, wordBox: true, wordBoxColor: "#0f172a", glow: true, shadow: false, strokeWidth: 4, y: 0.8 },
+    framing: { aspect: "vertical", fit: "cover", zoom: 1 },
+    effects: { brightness: 1, contrast: 1.1, saturation: 1.2 },
+  },
+  {
+    id: "minimal-box",
+    name: "Minimal Box",
+    captions: { animation: "none", size: 42, color: "#111111", accent: "#111111", uppercase: false, wordBox: true, wordBoxColor: "#ffffff", strokeWidth: 0, shadow: false, y: 0.82 },
+    framing: { aspect: "square", fit: "contain", zoom: 1 },
+    effects: { brightness: 1, contrast: 1, saturation: 1 },
+  },
+];
+
+export function applyClipStylePreset(doc: EditorDoc, presetId: string): EditorDoc {
+  const preset = CLIP_STYLE_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return doc;
+  return {
+    ...doc,
+    captions: { ...doc.captions, ...preset.captions },
+    framing: { ...doc.framing, ...(preset.framing || {}) },
+    effects: { ...doc.effects, ...(preset.effects || {}) },
+  };
+}
+
 export function clamp(value: number, min: number, max: number) {
   return Math.max(min, Math.min(max, value));
 }

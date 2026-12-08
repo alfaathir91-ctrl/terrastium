@@ -14,6 +14,8 @@ import {
   splitSegment,
   removeSegment,
   updateSegment,
+  CLIP_STYLE_PRESETS,
+  applyClipStylePreset,
   type EditorDoc,
   type CaptionAnimation,
   type AspectRatio,
@@ -257,6 +259,15 @@ export default function EditorModal({ clip, sourceUrl, kind, segments, onClose }
             <label className="muted tiny">Hook title
               <input className="trim-input" style={{ width: "100%", marginTop: 4 }} value={doc.hookTitle || ""} onChange={(e) => patchDoc({ hookTitle: e.target.value })} />
             </label>
+
+            <div className="style-row">
+              <span className="muted tiny">Style preset</span>
+              <div className="style-chips">
+                {CLIP_STYLE_PRESETS.map((p) => (
+                  <button key={p.id} type="button" className="style-chip" onClick={() => commit(applyClipStylePreset(doc, p.id))}>{p.name}</button>
+                ))}
+              </div>
+            </div>
 
             <div className="style-row">
               <span className="muted tiny">Aspect</span>
