@@ -13,7 +13,7 @@ export default function Nav() {
       <div style={{ display: "flex", gap: "0.5rem" }}>
         <button onClick={() => setLang("en")}>EN</button>
         <button onClick={() => setLang("id")}>ID</button>
-        <button onClick={toggle}>Theme</button>
+        <button onClick={toggle}>{t("nav.theme")}</button>
       </div>
     </nav>
   );

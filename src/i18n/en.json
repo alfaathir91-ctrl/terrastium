@@ -1,6 +1,37 @@
 {
-  "nav": { "home": "Home", "dashboard": "Dashboard" },
+  "nav": { "home": "Home", "dashboard": "Dashboard", "theme": "Theme" },
   "hero": { "title": "Terrastium", "subtitle": "Create viral short-form videos from your own clips." },
   "cta": { "dashboard": "Open Dashboard", "explore": "Explore" },
-  "footer": { "text": "Terrastium MVP — zero cost." }
+  "footer": { "text": "Terrastium MVP — zero cost." },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Turn your own recordings into ready-to-edit text and captions."
+  },
+  "transcribe": {
+    "title": "Transcribe audio",
+    "subtitle": "Upload a clip and Whisper will write it down with timestamps.",
+    "badge": "Workers AI",
+    "choose": "Choose an audio file",
+    "dropHint": "MP3, WAV, M4A, OGG — up to 2 MB and 3 minutes.",
+    "quota": "Daily AI quota",
+    "remaining": "remaining",
+    "start": "Transcribe",
+    "processing": "Transcribing…",
+    "processingHint": "Sending audio to Whisper. This can take a few seconds.",
+    "reset": "Reset",
+    "audioOnly": "Video support (automatic audio extraction) is next.",
+    "transcript": "Transcript",
+    "segments": "Timestamps",
+    "words": "words",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "download": "Download .vtt",
+    "noSpeech": "No speech detected in this clip.",
+    "errorTooBig": "File is too large (max 2 MB).",
+    "errorTooLong": "Audio is too long (max 3 minutes).",
+    "errorAudio": "This audio file could not be read by your browser.",
+    "errorQuota": "Daily AI quota reached. Try again tomorrow (UTC).",
+    "errorGeneric": "Transcription failed. Please try again.",
+    "privacy": "Audio is sent to Cloudflare Workers AI and is not stored by Terrastium."
+  }
 }

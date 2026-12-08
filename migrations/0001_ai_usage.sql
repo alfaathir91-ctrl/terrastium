@@ -1,0 +1,5 @@
+CREATE TABLE IF NOT EXISTS ai_usage (
+  day TEXT PRIMARY KEY,
+  seconds_used REAL NOT NULL DEFAULT 0,
+  requests INTEGER NOT NULL DEFAULT 0
+);

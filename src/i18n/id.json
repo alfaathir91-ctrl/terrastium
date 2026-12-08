@@ -1,6 +1,37 @@
 {
-  "nav": { "home": "Beranda", "dashboard": "Dashboard" },
+  "nav": { "home": "Beranda", "dashboard": "Dashboard", "theme": "Tema" },
   "hero": { "title": "Terrastium", "subtitle": "Buat video pendek viral dari klip Anda sendiri." },
-  "cta": { "dashboard": "Buka Dashboard", "explore": "Jelajai" },
-  "footer": { "text": "Terrastium MVP — zero cost." }
+  "cta": { "dashboard": "Buka Dashboard", "explore": "Jelajahi" },
+  "footer": { "text": "Terrastium MVP — zero cost." },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Ubah rekaman Anda menjadi teks dan caption yang siap diedit."
+  },
+  "transcribe": {
+    "title": "Transkripsi audio",
+    "subtitle": "Unggah klip dan Whisper akan menuliskannya lengkap dengan timestamp.",
+    "badge": "Workers AI",
+    "choose": "Pilih file audio",
+    "dropHint": "MP3, WAV, M4A, OGG — maksimal 2 MB dan 3 menit.",
+    "quota": "Kuota AI harian",
+    "remaining": "tersisa",
+    "start": "Transkripsi",
+    "processing": "Mentranskripsi…",
+    "processingHint": "Mengirim audio ke Whisper. Proses ini butuh beberapa detik.",
+    "reset": "Ulangi",
+    "audioOnly": "Dukungan video (ekstraksi audio otomatis) menyusul.",
+    "transcript": "Transkrip",
+    "segments": "Timestamp",
+    "words": "kata",
+    "copy": "Salin",
+    "copied": "Tersalin!",
+    "download": "Unduh .vtt",
+    "noSpeech": "Tidak ada suara terdeteksi pada klip ini.",
+    "errorTooBig": "File terlalu besar (maksimal 2 MB).",
+    "errorTooLong": "Audio terlalu panjang (maksimal 3 menit).",
+    "errorAudio": "File audio ini tidak bisa dibaca browser Anda.",
+    "errorQuota": "Kuota AI harian habis. Coba lagi besok (UTC).",
+    "errorGeneric": "Transkripsi gagal. Silakan coba lagi.",
+    "privacy": "Audio dikirim ke Cloudflare Workers AI dan tidak disimpan oleh Terrastium."
+  }
 }

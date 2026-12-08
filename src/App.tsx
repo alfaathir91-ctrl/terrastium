@@ -1,15 +1,15 @@
-// M0 auto-deploy smoke test
 import Nav from "./components/Nav";
 import Hero from "./components/Hero";
 import Footer from "./components/Footer";
 import DashboardPreview from "./components/DashboardPreview";
 
 export default function App() {
-  const path = window.location.pathname;
+  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const isDashboard = path === "/dashboard";
   return (
     <div className="app">
       <Nav />
-      {path === "/dashboard" ? (
+      {isDashboard ? (
         <DashboardPreview />
       ) : (
         <>
