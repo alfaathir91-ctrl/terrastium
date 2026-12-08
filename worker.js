@@ -185,9 +185,9 @@ var index_default = {
         if (!upstream.ok) return json({ error: "Failed to fetch media" }, 502);
         const ct = upstream.headers.get("content-type") || "application/octet-stream";
         const len = Number(upstream.headers.get("content-length") || "0");
-        if (len > 8 * 1024 * 1024) return json({ error: "Media too large (max 8 MB for URL import)" }, 413);
+        if (len > 15 * 1024 * 1024) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
         const buf = await upstream.arrayBuffer();
-        if (buf.byteLength > 8 * 1024 * 1024) return json({ error: "Media too large (max 8 MB for URL import)" }, 413);
+        if (buf.byteLength > 15 * 1024 * 1024) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
         return new Response(buf, {
           status: 200,
           headers: {
@@ -199,6 +199,58 @@ var index_default = {
       } catch (e) {
         return json({ error: "Proxy failed", detail: String(e?.message || e).slice(0, 200) }, 502);
       }
+    }
+    if (url.pathname === "/api/resolve-media") {
+      const target = url.searchParams.get("url") || "";
+      let parsed;
+      try {
+        parsed = new URL(target);
+      } catch {
+        return json({ error: "Invalid URL" }, 400);
+      }
+      const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+      const isYT = host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be" || host === "music.youtube.com";
+      if (!isYT) return json({ error: "Only YouTube auto-resolve is supported right now. Use direct media URL for others." }, 400);
+      let videoId = "";
+      if (host === "youtu.be") videoId = parsed.pathname.slice(1);
+      else {
+        videoId = parsed.searchParams.get("v") || "";
+        if (!videoId && parsed.pathname.startsWith("/shorts/")) videoId = parsed.pathname.split("/")[2] || "";
+      }
+      if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) return json({ error: "Invalid YouTube URL" }, 400);
+      const instances = [
+        "https://pipedapi.kavin.rocks",
+        "https://pipedapi.reallyaweso.me",
+        "https://api.piped.private.coffee",
+        "https://pipedapi.darkness.services"
+      ];
+      for (const base of instances) {
+        try {
+          const r = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
+            headers: { "User-Agent": "Terrastium/1.0" }
+          });
+          if (!r.ok) continue;
+          const data = await r.json();
+          const audio = (data.audioStreams || []).filter((s) => s?.url && /m4a|mp4|webm|audio/.test(String(s.mimeType || s.format || ""))).sort((a, b) => Number(a.bitrate || 0) - Number(b.bitrate || 0))[0];
+          const video = (data.videoStreams || []).filter((s) => s?.url && !s.videoOnly).sort((a, b) => Number(a.bitrate || 0) - Number(b.bitrate || 0))[0];
+          const stream = audio || video;
+          if (stream?.url) {
+            return json({
+              ok: true,
+              videoId,
+              title: data.title || null,
+              duration: data.duration || null,
+              mediaUrl: stream.url,
+              mimeType: stream.mimeType || null,
+              kind: audio ? "audio" : "video",
+              source: "piped",
+              instance: base
+            });
+          }
+        } catch {
+        }
+      }
+      return json({ error: "Could not resolve YouTube media. Try another link or upload a file." }, 502);
     }
     if (url.pathname === "/api/youtube-transcript") {
       const target = url.searchParams.get("url") || "";

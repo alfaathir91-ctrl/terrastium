@@ -230,7 +230,27 @@ export default function Transcribe() {
       if (isYT) {
         setUrlBusy(true);
         setError("");
+        setResult(null);
+        setExportTarget(null);
+        setExportMultiTarget(null);
+        setEditTarget(null);
+        setDuration(0);
+        setMediaReady(false);
         try {
+          // 1) Try resolve actual media (best-effort via public Piped instances)
+          const r = await fetch(`/api/resolve-media?url=${encodeURIComponent(parsed.toString())}`);
+          const resolved = await r.json();
+          if (r.ok && resolved?.mediaUrl) {
+            const kind: "audio" | "video" = resolved.kind === "audio" ? "audio" : "video";
+            const name = (resolved.title || `YouTube ${resolved.videoId || ""}`).trim();
+            // Try loading directly; browser will use it if CORS allows
+            setSource({ name, size: 0, kind, url: String(resolved.mediaUrl) });
+            setError("Media YouTube berhasil di-resolve (best-effort). Jika preview/export gagal karena CORS, gunakan upload file atau link media langsung.");
+            setUrlBusy(false);
+            return;
+          }
+
+          // 2) Fallback: transcript-only from captions
           const res = await fetch(`/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`);
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error || "Gagal ambil transcript YouTube");
@@ -250,7 +270,7 @@ export default function Transcribe() {
           setResultId((id) => id + 1);
           setError("Transcript YouTube berhasil dimuat dari captions. Untuk export/preview klip, upload file video/audio yang sesuai.");
         } catch (e: any) {
-          setError(String(e?.message || e) || "Gagal ambil transcript YouTube.");
+          setError(String(e?.message || e) || "Gagal memproses link YouTube.");
         } finally {
           setUrlBusy(false);
         }
