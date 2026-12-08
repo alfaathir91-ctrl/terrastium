@@ -1,5 +1,9 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
+import {
+  canExtractAudio,
+  extractAudioFromVideo,
+} from "../lib/extractAudio";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -23,6 +27,13 @@ type Quota = {
   max_bytes: number;
 };
 
+type Source = {
+  name: string;
+  size: number;
+  kind: "audio" | "video";
+  url: string;
+};
+
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
   const m = Math.floor(safe / 60);
@@ -30,18 +41,45 @@ function formatTime(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function formatVttTime(totalSeconds: number) {
+  const safe = Math.max(0, totalSeconds || 0);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
+  const s = Math.floor(safe % 60);
+  const ms = Math.floor((safe - Math.floor(safe)) * 1000);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(
+    s
+  ).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
+}
+
+function extractionErrorKey(message: string) {
+  if (message.includes("UNSUPPORTED")) return "transcribe.errorUnsupported";
+  if (message.includes("NO_AUDIO") || message.includes("EMPTY_AUDIO")) {
+    return "transcribe.errorNoAudio";
+  }
+  return "transcribe.errorExtract";
+}
+
 export default function Transcribe() {
   const { t } = useLanguage();
-  const [file, setFile] = React.useState<File | null>(null);
-  const [audioUrl, setAudioUrl] = React.useState("");
+  const [source, setSource] = React.useState<Source | null>(null);
+  const [upload, setUpload] = React.useState<File | null>(null);
   const [duration, setDuration] = React.useState(0);
+  const [mediaReady, setMediaReady] = React.useState(false);
+  const [extracting, setExtracting] = React.useState(false);
+  const [extractPct, setExtractPct] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
   const [quota, setQuota] = React.useState<Quota | null>(null);
   const [copied, setCopied] = React.useState(false);
-  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  const mediaRef = React.useRef<HTMLMediaElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+
+  const maxRequestSeconds = quota?.max_request_seconds ?? 180;
+  const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
+  const maxSecondsRef = React.useRef(maxRequestSeconds);
+  maxSecondsRef.current = maxRequestSeconds;
 
   const loadQuota = React.useCallback(async () => {
     try {
@@ -57,39 +95,124 @@ export default function Transcribe() {
   }, [loadQuota]);
 
   React.useEffect(() => {
+    if (!source) return;
+    return () => URL.revokeObjectURL(source.url);
+  }, [source]);
+
+  React.useEffect(() => {
+    if (!source || source.kind !== "video" || !mediaReady) return;
+    const controller = new AbortController();
+    let cancelled = false;
+
+    setExtracting(true);
+    setExtractPct(0);
+    setError("");
+
+    extractAudioFromVideo(
+      source.url,
+      maxSecondsRef.current,
+      (pct) => {
+        if (!cancelled) setExtractPct(pct);
+      },
+      controller.signal
+    )
+      .then(({ blob, mime, duration: extractedDuration }) => {
+        if (cancelled) return;
+        const ext = mime.includes("mp4")
+          ? "m4a"
+          : mime.includes("ogg")
+            ? "ogg"
+            : "webm";
+        const base = source.name.replace(/\.[^.]+$/, "");
+        setUpload(new File([blob], `${base}.${ext}`, { type: mime }));
+        if (extractedDuration > 0) setDuration(extractedDuration);
+        setExtractPct(100);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        const message = String(err?.message || err);
+        if (message.includes("ABORTED")) return;
+        setError(t(extractionErrorKey(message)));
+      })
+      .finally(() => {
+        if (!cancelled) setExtracting(false);
+      });
+
     return () => {
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      cancelled = true;
+      controller.abort();
     };
-  }, [audioUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [source, mediaReady]);
 
   function onPick(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = "";
     if (!picked) return;
+
+    const kind = picked.type.startsWith("video/")
+      ? "video"
+      : picked.type.startsWith("audio/")
+        ? "audio"
+        : null;
+
+    if (!kind) {
+      setError(t("transcribe.errorType"));
+      return;
+    }
+    if (kind === "video" && !canExtractAudio()) {
+      setError(t("transcribe.errorUnsupported"));
+      return;
+    }
+
     setError("");
     setResult(null);
     setDuration(0);
-    setFile(picked);
-    setAudioUrl(URL.createObjectURL(picked));
+    setExtractPct(0);
+    setExtracting(false);
+    setMediaReady(false);
+    setCopied(false);
+    setUpload(kind === "audio" ? picked : null);
+    setSource({
+      name: picked.name,
+      size: picked.size,
+      kind,
+      url: URL.createObjectURL(picked),
+    });
   }
 
   function reset() {
-    setFile(null);
-    setAudioUrl("");
+    setSource(null);
+    setUpload(null);
     setDuration(0);
+    setMediaReady(false);
+    setExtracting(false);
+    setExtractPct(0);
     setResult(null);
     setError("");
     setCopied(false);
   }
 
+  function onMediaReady(event: React.SyntheticEvent<HTMLMediaElement>) {
+    const mediaDuration = event.currentTarget.duration;
+    if (Number.isFinite(mediaDuration) && mediaDuration > 0) {
+      setDuration(mediaDuration);
+    }
+    setMediaReady(true);
+  }
+
   async function transcribe() {
-    if (!file || busy) return;
-    if (file.size > (quota?.max_bytes ?? 2 * 1024 * 1024)) {
+    if (!upload || busy || extracting) return;
+    if (upload.size > maxBytes) {
       setError(t("transcribe.errorTooBig"));
       return;
     }
-    if (duration > (quota?.max_request_seconds ?? 180)) {
+    if (duration > maxRequestSeconds) {
       setError(t("transcribe.errorTooLong"));
+      return;
+    }
+    if (duration <= 0) {
+      setError(t("transcribe.errorGeneric"));
       return;
     }
 
@@ -103,9 +226,9 @@ export default function Transcribe() {
         {
           method: "POST",
           headers: {
-            "Content-Type": file.type || "application/octet-stream",
+            "Content-Type": upload.type || "application/octet-stream",
           },
-          body: file,
+          body: upload,
         }
       );
       const data = await res.json();
@@ -113,7 +236,11 @@ export default function Transcribe() {
       if (!res.ok) {
         if (res.status === 429) setError(t("transcribe.errorQuota"));
         else if (res.status === 413) setError(t("transcribe.errorTooBig"));
-        else setError(data?.detail || data?.error || t("transcribe.errorGeneric"));
+        else {
+          setError(
+            data?.detail || data?.error || t("transcribe.errorGeneric")
+          );
+        }
         return;
       }
 
@@ -164,6 +291,13 @@ export default function Transcribe() {
       )
     : 0;
 
+  let actionHint = t("transcribe.audioReady");
+  if (source?.kind === "video") {
+    if (extracting) actionHint = t("transcribe.extracting");
+    else if (upload) actionHint = t("transcribe.videoNote");
+    else actionHint = t("transcribe.preparing");
+  }
+
   return (
     <section className="tool glass">
       <header className="tool-head">
@@ -188,7 +322,7 @@ export default function Transcribe() {
         </div>
       )}
 
-      {!file && (
+      {!source && (
         <button
           type="button"
           className="dropzone"
@@ -203,19 +337,20 @@ export default function Transcribe() {
       <input
         ref={inputRef}
         type="file"
-        accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.webm"
+        accept="audio/*,video/mp4,video/quicktime,video/webm,video/x-matroska"
         hidden
         onChange={onPick}
       />
 
-      {file && (
+      {source && (
         <div className="file-card">
           <div className="file-meta">
             <div>
-              <strong>{file.name}</strong>
+              <strong>{source.name}</strong>
               <div className="muted mono">
-                {(file.size / 1024 / 1024).toFixed(2)} MB
+                {(source.size / 1024 / 1024).toFixed(2)} MB
                 {duration > 0 && ` · ${formatTime(duration)}`}
+                {source.kind === "video" && ` · ${t("transcribe.video")}`}
               </div>
             </div>
             <button type="button" className="btn ghost" onClick={reset}>
@@ -223,28 +358,52 @@ export default function Transcribe() {
             </button>
           </div>
 
-          <audio
-            ref={audioRef}
-            src={audioUrl}
-            controls
-            preload="metadata"
-            onLoadedMetadata={(e) => {
-              const d = e.currentTarget.duration;
-              if (Number.isFinite(d)) setDuration(d);
-            }}
-            onError={() => setError(t("transcribe.errorAudio"))}
-          />
+          {source.kind === "video" ? (
+            <video
+              ref={mediaRef as React.RefObject<HTMLVideoElement>}
+              src={source.url}
+              controls
+              playsInline
+              preload="metadata"
+              onLoadedMetadata={onMediaReady}
+              onError={() => setError(t("transcribe.errorAudio"))}
+            />
+          ) : (
+            <audio
+              ref={mediaRef as React.RefObject<HTMLAudioElement>}
+              src={source.url}
+              controls
+              preload="metadata"
+              onLoadedMetadata={onMediaReady}
+              onError={() => setError(t("transcribe.errorAudio"))}
+            />
+          )}
+
+          {source.kind === "video" && extracting && (
+            <div className="extract">
+              <div className="quota-row">
+                <span>{t("transcribe.extracting")}</span>
+                <span className="mono">{Math.round(extractPct)}%</span>
+              </div>
+              <div className="quota-bar">
+                <div style={{ width: `${Math.max(2, extractPct)}%` }} />
+              </div>
+              <span className="muted tiny">
+                {t("transcribe.extractingHint")}
+              </span>
+            </div>
+          )}
 
           <div className="tool-actions">
             <button
               type="button"
               className="btn primary"
               onClick={transcribe}
-              disabled={busy || duration <= 0}
+              disabled={busy || extracting || !upload || duration <= 0}
             >
               {busy ? t("transcribe.processing") : t("transcribe.start")}
             </button>
-            <span className="muted">{t("transcribe.audioOnly")}</span>
+            <span className="muted">{actionHint}</span>
           </div>
         </div>
       )}
@@ -268,7 +427,11 @@ export default function Transcribe() {
               </span>
             </div>
             <div className="tool-actions">
-              <button type="button" className="btn ghost" onClick={copyTranscript}>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={copyTranscript}
+              >
                 {copied ? t("transcribe.copied") : t("transcribe.copy")}
               </button>
               <button type="button" className="btn ghost" onClick={downloadVtt}>
@@ -293,9 +456,10 @@ export default function Transcribe() {
                       type="button"
                       className="segment"
                       onClick={() => {
-                        if (!audioRef.current) return;
-                        audioRef.current.currentTime = seg.start;
-                        void audioRef.current.play();
+                        const player = mediaRef.current;
+                        if (!player) return;
+                        player.currentTime = seg.start;
+                        void player.play();
                       }}
                     >
                       <span className="mono time">{formatTime(seg.start)}</span>
@@ -312,15 +476,4 @@ export default function Transcribe() {
       <p className="muted tiny">{t("transcribe.privacy")}</p>
     </section>
   );
-}
-
-function formatVttTime(totalSeconds: number) {
-  const safe = Math.max(0, totalSeconds || 0);
-  const h = Math.floor(safe / 3600);
-  const m = Math.floor((safe % 3600) / 60);
-  const s = Math.floor(safe % 60);
-  const ms = Math.floor((safe - Math.floor(safe)) * 1000);
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(
-    s
-  ).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
 }

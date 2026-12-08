@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build:worker": "esbuild src/worker/index.ts --bundle --outfile=worker.js --platform=neutral --format=esm",
-    "build:frontend": "esbuild src/main.tsx --bundle --outfile=dist/index.js --jsx=automatic --loader:.tsx=tsx --format=esm",
+    "build:frontend": "esbuild src/main.tsx --bundle --outfile=dist/index.js --jsx=automatic --loader:.tsx=tsx --format=esm --minify",
     "build": "npm run build:worker && npm run build:frontend",
     "deploy": "npm run build && npx wrangler deploy"
   },
