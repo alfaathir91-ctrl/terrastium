@@ -1,0 +1,1 @@
+ALTER TABLE ai_usage ADD COLUMN highlight_requests INTEGER NOT NULL DEFAULT 0;

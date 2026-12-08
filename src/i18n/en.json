@@ -42,5 +42,19 @@
     "errorQuota": "Daily AI quota reached. Try again tomorrow (UTC).",
     "errorGeneric": "Transcription failed. Please try again.",
     "privacy": "Media is processed locally for video, and audio is sent to Cloudflare Workers AI. Terrastium does not store it."
+  },
+  "highlights": {
+    "title": "Suggested clips",
+    "hint": "AI picks the strongest moments from your transcript.",
+    "button": "Find highlights",
+    "finding": "Finding highlights…",
+    "empty": "No strong moments found. Try a longer clip.",
+    "error": "Could not generate highlights. Please try again.",
+    "errorQuota": "Daily highlight limit reached. Try again tomorrow (UTC).",
+    "quota": "requests left today",
+    "preview": "Preview",
+    "copyHook": "Copy hook",
+    "copied": "Copied!",
+    "reason": "Why this clip"
   }
 }

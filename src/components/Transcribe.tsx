@@ -1,5 +1,6 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
+import Highlights from "./Highlights";
 import {
   canExtractAudio,
   extractAudioFromVideo,
@@ -71,10 +72,12 @@ export default function Transcribe() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
+  const [resultId, setResultId] = React.useState(0);
   const [quota, setQuota] = React.useState<Quota | null>(null);
   const [copied, setCopied] = React.useState(false);
   const mediaRef = React.useRef<HTMLMediaElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
+  const previewStopRef = React.useRef<number | null>(null);
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 180;
   const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
@@ -201,6 +204,22 @@ export default function Transcribe() {
     setMediaReady(true);
   }
 
+  function onTimeUpdate(event: React.SyntheticEvent<HTMLMediaElement>) {
+    const stop = previewStopRef.current;
+    if (stop !== null && event.currentTarget.currentTime >= stop) {
+      event.currentTarget.pause();
+      previewStopRef.current = null;
+    }
+  }
+
+  function previewClip(start: number, end: number) {
+    const player = mediaRef.current;
+    if (!player) return;
+    previewStopRef.current = end;
+    player.currentTime = start;
+    void player.play();
+  }
+
   async function transcribe() {
     if (!upload || busy || extracting) return;
     if (upload.size > maxBytes) {
@@ -245,6 +264,7 @@ export default function Transcribe() {
       }
 
       setResult(data as TranscribeResult);
+      setResultId((id) => id + 1);
       loadQuota();
     } catch {
       setError(t("transcribe.errorGeneric"));
@@ -366,6 +386,7 @@ export default function Transcribe() {
               playsInline
               preload="metadata"
               onLoadedMetadata={onMediaReady}
+              onTimeUpdate={onTimeUpdate}
               onError={() => setError(t("transcribe.errorAudio"))}
             />
           ) : (
@@ -375,6 +396,7 @@ export default function Transcribe() {
               controls
               preload="metadata"
               onLoadedMetadata={onMediaReady}
+              onTimeUpdate={onTimeUpdate}
               onError={() => setError(t("transcribe.errorAudio"))}
             />
           )}
@@ -458,6 +480,7 @@ export default function Transcribe() {
                       onClick={() => {
                         const player = mediaRef.current;
                         if (!player) return;
+                        previewStopRef.current = null;
                         player.currentTime = seg.start;
                         void player.play();
                       }}
@@ -469,6 +492,15 @@ export default function Transcribe() {
                 ))}
               </ul>
             </>
+          )}
+
+          {result.segments.length > 0 && (
+            <Highlights
+              key={resultId}
+              segments={result.segments}
+              duration={result.duration}
+              onPreview={previewClip}
+            />
           )}
         </div>
       )}

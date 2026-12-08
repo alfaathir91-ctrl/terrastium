@@ -397,6 +397,62 @@ body {
   opacity: 0.6;
 }
 
+.highlights {
+  margin-top: 1.5rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--border);
+}
+
+.highlights-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.highlights h4 {
+  margin: 0 0 0.25rem;
+}
+
+.highlight-list {
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.highlight {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.highlight-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.8rem;
+}
+
+.highlight p {
+  margin: 0;
+}
+
+.highlight .hook {
+  font-style: italic;
+  opacity: 0.9;
+}
+
+.highlight .tool-actions {
+  margin-top: 0.35rem;
+}
+
 @media (max-width: 640px) {
   .app {
     padding: 1rem;

@@ -42,5 +42,19 @@
     "errorQuota": "Kuota AI harian habis. Coba lagi besok (UTC).",
     "errorGeneric": "Transkripsi gagal. Silakan coba lagi.",
     "privacy": "Untuk video, media diproses secara lokal; audio dikirim ke Cloudflare Workers AI. Terrastium tidak menyimpannya."
+  },
+  "highlights": {
+    "title": "Klip yang disarankan",
+    "hint": "AI memilih momen terkuat dari transkrip Anda.",
+    "button": "Cari highlight",
+    "finding": "Mencari highlight…",
+    "empty": "Belum ada momen kuat. Coba klip yang lebih panjang.",
+    "error": "Gagal membuat highlight. Silakan coba lagi.",
+    "errorQuota": "Batas highlight harian habis. Coba lagi besok (UTC).",
+    "quota": "request tersisa hari ini",
+    "preview": "Pratinjau",
+    "copyHook": "Salin hook",
+    "copied": "Tersalin!",
+    "reason": "Alasan"
   }
 }
