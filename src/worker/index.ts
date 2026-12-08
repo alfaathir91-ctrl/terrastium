@@ -257,6 +257,66 @@ export default {
       }
     }
 
+    if (url.pathname === "/api/youtube-transcript") {
+      const target = url.searchParams.get("url") || "";
+      let parsed: URL;
+      try { parsed = new URL(target); } catch { return json({ error: "Invalid URL" }, 400); }
+      const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
+      let videoId = "";
+      if (host === "youtu.be") videoId = parsed.pathname.slice(1);
+      else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
+        videoId = parsed.searchParams.get("v") || "";
+        if (!videoId && parsed.pathname.startsWith("/shorts/")) videoId = parsed.pathname.split("/")[2] || "";
+      }
+      if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) return json({ error: "Invalid YouTube URL" }, 400);
+      try {
+        const watch = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`, {
+          headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9" },
+        });
+        const html = await watch.text();
+        const m = html.match(/ytInitialPlayerResponse\s*=\s*(\{.+?\});/s);
+        if (!m) return json({ error: "Could not read YouTube player data" }, 502);
+        const player = JSON.parse(m[1]);
+        const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+        if (!tracks.length) return json({ error: "No captions available for this video" }, 404);
+        const preferred = tracks.find((t: any) => /(^en|^id)/.test(t.languageCode)) || tracks[0];
+        const capUrl = String(preferred.baseUrl || "").replace(/\\u0026/g, "&");
+        if (!capUrl) return json({ error: "Caption track URL missing" }, 502);
+        const capRes = await fetch(capUrl + "&fmt=json3", { headers: { "User-Agent": "Mozilla/5.0" } });
+        const capText = await capRes.text();
+        let events: any[] = [];
+        try {
+          const capJson = JSON.parse(capText);
+          events = capJson?.events || [];
+        } catch {
+          // xml fallback
+          events = [];
+          const re = /<text start="([^"]+)" dur="([^"]+)"[^>]*>([\s\S]*?)<\/text>/g;
+          let mm: RegExpExecArray | null;
+          while ((mm = re.exec(capText))) {
+            const start = Number(mm[1]);
+            const dur = Number(mm[2]);
+            const text = mm[3].replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\n/g, " ").trim();
+            if (text) events.push({ tStartMs: start * 1000, dDurationMs: dur * 1000, segs: [{ utf8: text }] });
+          }
+        }
+        const segments = events
+          .map((e: any) => {
+            const start = Number(e.tStartMs || 0) / 1000;
+            const dur = Number(e.dDurationMs || 0) / 1000;
+            const text = Array.isArray(e.segs) ? e.segs.map((s: any) => String(s.utf8 || "")).join("") : String(e.utf8 || "");
+            return { start, end: start + dur, text: text.replace(/\s+/g, " ").trim() };
+          })
+          .filter((s: any) => s.text && Number.isFinite(s.start) && Number.isFinite(s.end) && s.end > s.start)
+          .slice(0, 1200);
+        if (!segments.length) return json({ error: "Transcript was empty" }, 404);
+        const fullText = segments.map((s: any) => s.text).join(" ");
+        return json({ videoId, language: preferred.languageCode || null, segments, text: fullText.slice(0, 20000), source: "youtube-captions" });
+      } catch (e: any) {
+        return json({ error: "YouTube transcript fetch failed", detail: String(e?.message || e).slice(0, 200) }, 502);
+      }
+    }
+
     if (url.pathname === "/api/health") {
       return json({
         status: "ok",

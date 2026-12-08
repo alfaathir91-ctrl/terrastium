@@ -227,7 +227,36 @@ export default function Transcribe() {
     const directMedia = /\.(mp4|webm|mov|m4v|mp3|wav|m4a|ogg)(\?|#|$)/i.test(parsed.pathname + parsed.search);
 
     if ((isYT || isTwitch || isTikTok) && !directMedia) {
-      setError("Link YouTube/Twitch/TikTok terdeteksi. Mode zero-budget ini belum bisa download langsung dari platform tersebut. Gunakan link media langsung (.mp4/.webm/.mp3) yang publik, atau upload file.");
+      if (isYT) {
+        setUrlBusy(true);
+        setError("");
+        try {
+          const res = await fetch(`/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`);
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error || "Gagal ambil transcript YouTube");
+          const segs = Array.isArray(data.segments) ? data.segments : [];
+          const dur = segs.length ? Number(segs[segs.length - 1].end || 0) : 0;
+          setDuration(dur);
+          setSource({ name: `YouTube ${data.videoId || ""}`.trim(), size: 0, kind: "video", url: "" });
+          setResult({
+            text: String(data.text || ""),
+            word_count: String(data.text || "").trim().split(/\s+/).filter(Boolean).length,
+            language: data.language || null,
+            language_probability: null,
+            vtt: "",
+            duration: dur,
+            segments: segs.map((s: any) => ({ start: Number(s.start||0), end: Number(s.end||0), text: String(s.text||"") })),
+          });
+          setResultId((id) => id + 1);
+          setError("Transcript YouTube berhasil dimuat dari captions. Untuk export/preview klip, upload file video/audio yang sesuai.");
+        } catch (e: any) {
+          setError(String(e?.message || e) || "Gagal ambil transcript YouTube.");
+        } finally {
+          setUrlBusy(false);
+        }
+        return;
+      }
+      setError("Link Twitch/TikTok terdeteksi. Mode zero-budget ini belum bisa download langsung dari platform tersebut. Gunakan link media langsung (.mp4/.webm/.mp3) yang publik, atau upload file.");
       return;
     }
 
@@ -467,7 +496,7 @@ export default function Transcribe() {
             </button>
           </div>
 
-          {source.kind === "video" ? (
+          {source.url ? (source.kind === "video" ? (
             <video
               ref={mediaRef as React.RefObject<HTMLVideoElement>}
               src={source.url}
@@ -488,6 +517,8 @@ export default function Transcribe() {
               onTimeUpdate={onTimeUpdate}
               onError={() => setError(t("transcribe.errorAudio"))}
             />
+          )) : (
+            <p className="muted tiny">Transcript-only mode (tanpa media). Upload file video/audio untuk preview & export.</p>
           )}
 
           {source.kind === "video" && extracting && (
@@ -589,9 +620,9 @@ export default function Transcribe() {
               segments={result.segments}
               duration={result.duration}
               onPreview={previewClip}
-              onExport={source ? (clip) => setExportTarget(clip) : undefined}
-              onExportMulti={source ? (clips) => setExportMultiTarget(clips) : undefined}
-              onEdit={source ? (clip) => setEditTarget(clip) : undefined}
+              onExport={source?.url ? (clip) => setExportTarget(clip) : undefined}
+              onExportMulti={source?.url ? (clips) => setExportMultiTarget(clips) : undefined}
+              onEdit={source?.url ? (clip) => setEditTarget(clip) : undefined}
             />
           )}
         </div>
