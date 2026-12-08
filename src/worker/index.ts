@@ -14,6 +14,9 @@ function json(data: unknown, status = 200) {
     headers: {
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
     },
   });
 }
@@ -24,20 +27,26 @@ function todayUTC() {
 
 function toBase64(buffer: ArrayBuffer) {
   const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
+  // keep apply() argument count far below the engine stack limit
+  const chunkSize = 4096;
   let binary = "";
   for (let i = 0; i < bytes.length; i += chunkSize) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
   }
   return btoa(binary);
 }
 
 async function usageForDay(env: any, day: string) {
-  const row = await env.DB.prepare(
-    "SELECT seconds_used, requests, highlight_requests FROM ai_usage WHERE day = ?"
-  )
-    .bind(day)
-    .first();
+  let row: any;
+  try {
+    row = await env.DB.prepare(
+      "SELECT seconds_used, requests, highlight_requests FROM ai_usage WHERE day = ?"
+    )
+      .bind(day)
+      .first();
+  } catch {
+    return null;
+  }
   return {
     seconds: row ? Number(row.seconds_used) : 0,
     requests: row ? Number(row.requests) : 0,
@@ -188,11 +197,23 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        status: 204,
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type",
+          "Access-Control-Max-Age": "86400",
+        },
+      });
+    }
+
     if (url.pathname === "/api/health") {
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M1",
+        version: "M3",
         ai: Boolean(env.AI),
         db: Boolean(env.DB),
       });
@@ -205,7 +226,11 @@ export default {
 
     if (url.pathname === "/api/quota") {
       const day = todayUTC();
-      const usage = await usageForDay(env, day);
+      const usage = await usageForDay(env, day) ?? {
+        seconds: 0,
+        requests: 0,
+        highlights: 0,
+      };
       return json({
         day,
         seconds_used: usage.seconds,
@@ -247,6 +272,9 @@ export default {
 
       const day = todayUTC();
       const usage = await usageForDay(env, day);
+      if (usage === null) {
+        return json({ error: "Database unavailable." }, 503);
+      }
       if (usage.seconds + duration > DAILY_SECONDS_LIMIT) {
         return json(
           {
@@ -283,8 +311,12 @@ export default {
         );
       }
 
-      const billedSeconds = Number(
-        result?.transcription_info?.duration ?? duration
+      const billedSeconds = Math.max(
+        0,
+        Math.min(
+          Number(result?.transcription_info?.duration ?? duration),
+          duration
+        )
       );
 
       try {
@@ -355,6 +387,9 @@ export default {
 
       const day = todayUTC();
       const usage = await usageForDay(env, day);
+      if (usage === null) {
+        return json({ error: "Database unavailable." }, 503);
+      }
       if (usage.highlights >= HIGHLIGHT_DAILY_LIMIT) {
         return json(
           {

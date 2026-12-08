@@ -21,6 +21,7 @@ export type ExportOptions = {
 };
 
 const MAX_CUE_CHARS = 42;
+const MAX_EXPORT_SECONDS = 60;
 
 export function buildCues(
   segments: Segment[],
@@ -290,6 +291,9 @@ export async function exportClip(
 
   if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
   if (end - start < 0.5) throw new Error("CLIP_TOO_SHORT");
+  if (end - start > MAX_EXPORT_SECONDS) {
+    throw new Error("CLIP_TOO_LONG");
+  }
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -443,7 +447,12 @@ export async function exportClip(
         onProgress?.(
           Math.min(100, ((time - start) / (end - start)) * 100)
         );
-        if (aborted || media.ended || time >= end - 0.03) {
+        if (
+          aborted ||
+          media.ended ||
+          time >= end - 0.03 ||
+          (media as HTMLMediaElement).error
+        ) {
           window.clearInterval(tick);
           resolve();
         }
