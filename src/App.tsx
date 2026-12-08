@@ -1,3 +1,4 @@
+// M0 auto-deploy smoke test
 import Nav from "./components/Nav";
 import Hero from "./components/Hero";
 import Footer from "./components/Footer";
