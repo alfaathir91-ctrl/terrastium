@@ -1,0 +1,6 @@
+{
+  "nav": { "home": "Home", "dashboard": "Dashboard" },
+  "hero": { "title": "Terrastium", "subtitle": "Create viral short-form videos from your own clips." },
+  "cta": { "dashboard": "Open Dashboard", "explore": "Explore" },
+  "footer": { "text": "Terrastium MVP — zero cost." }
+}

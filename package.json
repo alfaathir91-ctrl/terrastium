@@ -1,0 +1,19 @@
+{
+  "name": "terrastium",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build:worker": "esbuild src/worker/index.ts --bundle --outfile=worker.js --platform=neutral --format=esm",
+    "build:frontend": "esbuild src/main.tsx --bundle --outfile=dist/index.js --jsx=automatic --loader:.tsx=tsx --format=esm",
+    "build": "npm run build:worker && npm run build:frontend",
+    "deploy": "npm run build && npx wrangler deploy"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.24.0",
+    "typescript": "^5.5.0"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "nav": { "home": "Beranda", "dashboard": "Dashboard" },
+  "hero": { "title": "Terrastium", "subtitle": "Buat video pendek viral dari klip Anda sendiri." },
+  "cta": { "dashboard": "Buka Dashboard", "explore": "Jelajai" },
+  "footer": { "text": "Terrastium MVP — zero cost." }
+}

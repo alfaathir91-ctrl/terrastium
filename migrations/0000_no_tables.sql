@@ -1,0 +1,2 @@
+-- M0: no tables yet. Business tables (users, projects, videos, transcripts, highlights, clips)
+-- will be added when those features are implemented.
