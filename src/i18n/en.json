@@ -55,7 +55,15 @@
     "preview": "Preview",
     "copyHook": "Copy hook",
     "copied": "Copied!",
-    "reason": "Why this clip"
+    "reason": "Why this clip",
+    "virality": "Virality",
+    "trim": "Edit duration",
+    "doneTrim": "Done",
+    "trimStart": "Start",
+    "trimEnd": "End",
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "keywords": "Keywords"
   },
   "export": {
     "clipButton": "Export clip",
@@ -65,6 +73,7 @@
     "clean": "Clean",
     "bold": "Bold",
     "box": "Box",
+    "karaoke": "Karaoke",
     "previewHint": "Your 9:16 preview will appear here during export.",
     "exporting": "Exporting…",
     "note": "Keep this tab open until it finishes.",

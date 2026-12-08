@@ -1,6 +1,7 @@
 export type Cue = { start: number; end: number; text: string };
+export type WordCue = { start: number; end: number; text: string };
 
-export type CaptionStyle = "clean" | "bold" | "box";
+export type CaptionStyle = "clean" | "bold" | "box" | "karaoke";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -10,8 +11,10 @@ export type ExportOptions = {
   start: number;
   end: number;
   cues: Cue[];
+  wordCues?: WordCue[];
   style: CaptionStyle;
   title?: string;
+  keywords?: string[];
   width?: number;
   height?: number;
   fps?: number;
@@ -57,6 +60,35 @@ export function buildCues(
     for (const chunk of chunks) {
       const share = (chunk.length / totalChars) * duration;
       cues.push({ start: cursor, end: cursor + share, text: chunk });
+      cursor += share;
+    }
+  }
+
+  return cues;
+}
+
+export function buildWordCues(
+  segments: Segment[],
+  clipStart: number,
+  clipEnd: number
+): WordCue[] {
+  const cues: WordCue[] = [];
+
+  for (const segment of segments) {
+    const start = Math.max(segment.start, clipStart);
+    const end = Math.min(segment.end, clipEnd);
+    if (end - start < 0.2) continue;
+
+    const words = segment.text.replace(/\s+/g, " ").trim().split(/\s+/);
+    if (!words.length) continue;
+
+    const duration = end - start;
+    let cursor = start;
+    for (const word of words) {
+      const clean = word.replace(/[.,!?;:]$/, "").trim();
+      if (!clean) continue;
+      const share = (clean.length / segment.text.replace(/\s+/g, " ").trim().length) * duration;
+      cues.push({ start: cursor, end: cursor + share, text: clean });
       cursor += share;
     }
   }
@@ -210,63 +242,94 @@ function drawBackdrop(
   ctx.globalAlpha = 1;
 }
 
+function isKeyword(word: string, keywords: string[] | undefined) {
+  if (!keywords || !keywords.length) return false;
+  const clean = word.toLowerCase().replace(/[.,!?;:]$/, "");
+  return keywords.some((k) => k.toLowerCase() === clean);
+}
+
+function drawCaptionLine(
+  ctx: CanvasRenderingContext2D,
+  line: string,
+  style: CaptionStyle,
+  width: number,
+  y: number,
+  lineHeight: number,
+  activeWordIndex: number | null,
+  keywords: string[] | undefined
+) {
+  const fontSize = style === "clean" ? 46 : style === "bold" ? 50 : 42;
+  ctx.font = `800 ${fontSize}px system-ui, "Segoe UI", Arial, sans-serif`;
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "center";
+
+  const words = line.split(/\s+/);
+  const totalWidth = ctx.measureText(line).width;
+  let x = width / 2 - totalWidth / 2;
+
+  words.forEach((word, wi) => {
+    const wordWidth = ctx.measureText(word).width;
+    const active = style === "karaoke" && activeWordIndex !== null && wi === activeWordIndex;
+    const key = isKeyword(word, keywords);
+
+    if (style === "bold") {
+      ctx.fillStyle = "rgba(255, 214, 10, 0.95)";
+      roundRect(ctx, x - 12, y - lineHeight / 2 + 6, wordWidth + 24, lineHeight - 10, 10);
+      ctx.fill();
+      ctx.fillStyle = "#111111";
+      ctx.fillText(word, x + wordWidth / 2, y);
+    } else if (style === "box") {
+      ctx.fillStyle = key ? "rgba(255, 214, 10, 0.9)" : "rgba(0, 0, 0, 0.58)";
+      roundRect(ctx, x - 10, y - lineHeight / 2 + 4, wordWidth + 20, lineHeight - 8, 8);
+      ctx.fill();
+      ctx.fillStyle = key ? "#111111" : "#ffffff";
+      ctx.fillText(word, x + wordWidth / 2, y);
+    } else if (style === "karaoke") {
+      ctx.fillStyle = active ? "#ffd60a" : "#ffffff";
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = active ? "#ffd60a" : "rgba(0, 0, 0, 0.85)";
+      ctx.lineJoin = "round";
+      ctx.strokeText(word, x + wordWidth / 2, y);
+      ctx.fillText(word, x + wordWidth / 2, y);
+      if (key) {
+        ctx.fillStyle = "#ff4d4d";
+        ctx.fillRect(x, y + 8, wordWidth, 3);
+      }
+    } else {
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = key ? "rgba(255, 214, 10, 0.9)" : "rgba(0, 0, 0, 0.85)";
+      ctx.lineJoin = "round";
+      ctx.strokeText(word, x + wordWidth / 2, y);
+      ctx.fillStyle = key ? "#ffd60a" : "#ffffff";
+      ctx.fillText(word, x + wordWidth / 2, y);
+    }
+
+    x += wordWidth + ctx.measureText(" ").width;
+  });
+}
+
 function drawCaption(
   ctx: CanvasRenderingContext2D,
   text: string,
   style: CaptionStyle,
   width: number,
-  height: number
+  height: number,
+  activeWordIndex: number | null,
+  keywords: string[] | undefined
 ) {
-  const display = style === "bold" ? text.toUpperCase() : text;
   const fontSize = style === "clean" ? 46 : style === "bold" ? 50 : 42;
-
   ctx.font = `800 ${fontSize}px system-ui, "Segoe UI", Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const lines = wrapLines(ctx, display, width * 0.86);
+  const lines = wrapLines(ctx, text, width * 0.86);
   const lineHeight = fontSize * 1.3;
   const totalHeight = lines.length * lineHeight;
   const centerStart = height * 0.78 - totalHeight / 2;
 
   lines.forEach((line, index) => {
     const y = centerStart + index * lineHeight + lineHeight / 2;
-    const textWidth = ctx.measureText(line).width;
-
-    if (style === "bold") {
-      ctx.fillStyle = "rgba(255, 214, 10, 0.95)";
-      roundRect(
-        ctx,
-        width / 2 - textWidth / 2 - 18,
-        y - lineHeight / 2 + 6,
-        textWidth + 36,
-        lineHeight - 10,
-        12
-      );
-      ctx.fill();
-      ctx.fillStyle = "#111111";
-      ctx.fillText(line, width / 2, y);
-    } else if (style === "box") {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.58)";
-      roundRect(
-        ctx,
-        width / 2 - textWidth / 2 - 20,
-        y - lineHeight / 2 + 4,
-        textWidth + 40,
-        lineHeight - 8,
-        10
-      );
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(line, width / 2, y);
-    } else {
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.85)";
-      ctx.lineJoin = "round";
-      ctx.strokeText(line, width / 2, y);
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(line, width / 2, y);
-    }
+    drawCaptionLine(ctx, line, style, width, y, lineHeight, activeWordIndex, keywords);
   });
 }
 
@@ -279,8 +342,10 @@ export async function exportClip(
     start,
     end,
     cues,
+    wordCues,
     style,
     title,
+    keywords,
     width = 720,
     height = 1280,
     fps = 30,
@@ -427,10 +492,20 @@ export async function exportClip(
         ctx.fillRect(48, titleY - 30, 8, 24);
       }
 
+      let activeWord: number | null = null;
+      if (style === "karaoke" && wordCues) {
+        const idx = wordCues.findIndex(
+          (item) => time >= item.start - 0.03 && time <= item.end + 0.03
+        );
+        activeWord = idx >= 0 ? idx : null;
+      }
+
       const cue = cues.find(
         (item) => time >= item.start - 0.05 && time <= item.end + 0.08
       );
-      if (cue) drawCaption(ctx, cue.text, style, width, height);
+      if (cue) {
+        drawCaption(ctx, cue.text, style, width, height, activeWord, keywords);
+      }
     };
 
     const loop = () => {

@@ -1,6 +1,11 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
-import { buildCues, canExportVideo, exportClip } from "../lib/exportVideo";
+import {
+  buildCues,
+  buildWordCues,
+  canExportVideo,
+  exportClip,
+} from "../lib/exportVideo";
 import type { CaptionStyle } from "../lib/exportVideo";
 import type { HighlightClip } from "./Highlights";
 
@@ -14,7 +19,7 @@ type Props = {
   onClose: () => void;
 };
 
-const STYLES: CaptionStyle[] = ["clean", "bold", "box"];
+const STYLES: CaptionStyle[] = ["clean", "bold", "box", "karaoke"];
 
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
@@ -80,6 +85,7 @@ export default function ExportModal({
     }
 
     const cues = buildCues(segments, clip.start, clip.end);
+    const wordCues = styleRef.current === "karaoke" ? buildWordCues(segments, clip.start, clip.end) : undefined;
 
     try {
       const { blob } = await exportClip({
@@ -88,8 +94,10 @@ export default function ExportModal({
         start: clip.start,
         end: clip.end,
         cues,
+        wordCues,
         style: styleRef.current,
         title: clip.title,
+        keywords: clip.keywords,
         onProgress: (value) => setPct(value),
         onCanvas: (canvas) => {
           const host = canvasHost.current;

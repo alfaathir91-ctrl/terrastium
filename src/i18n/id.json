@@ -55,7 +55,15 @@
     "preview": "Pratinjau",
     "copyHook": "Salin hook",
     "copied": "Tersalin!",
-    "reason": "Alasan"
+    "reason": "Alasan",
+    "virality": "Potensi viral",
+    "trim": "Ubah durasi",
+    "doneTrim": "Selesai",
+    "trimStart": "Mulai",
+    "trimEnd": "Akhir",
+    "apply": "Terapkan",
+    "cancel": "Batal",
+    "keywords": "Kata kunci"
   },
   "export": {
     "clipButton": "Ekspor klip",
@@ -65,6 +73,7 @@
     "clean": "Bersih",
     "bold": "Tebal",
     "box": "Kotak",
+    "karaoke": "Karaoke",
     "previewHint": "Pratinjau 9:16 akan muncul di sini saat ekspor.",
     "exporting": "Mengekspor…",
     "note": "Biarkan tab ini terbuka sampai selesai.",

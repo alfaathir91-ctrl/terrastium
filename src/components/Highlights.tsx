@@ -9,6 +9,9 @@ export type HighlightClip = {
   title: string;
   hook: string;
   reason: string;
+  virality: number;
+  emoji: string;
+  keywords: string[];
 };
 
 type Clip = HighlightClip;
@@ -40,6 +43,8 @@ export default function Highlights({
   const [error, setError] = React.useState("");
   const [remaining, setRemaining] = React.useState<number | null>(null);
   const [copiedIndex, setCopiedIndex] = React.useState<number | null>(null);
+  const [trimTarget, setTrimTarget] = React.useState<number | null>(null);
+  const [trimValues, setTrimValues] = React.useState<{ [key: number]: { start: number; end: number } }>({});
 
   async function findHighlights() {
     if (loading) return;
@@ -87,6 +92,43 @@ export default function Highlights({
     }
   }
 
+  function getTrim(clip: Clip) {
+    const saved = trimValues[clip.start];
+    return saved ? { start: saved.start, end: saved.end } : { start: clip.start, end: clip.end };
+  }
+
+  function startTrim(index: number) {
+    const clip = clips[index];
+    setTrimTarget(index);
+    setTrimValues((prev) => ({
+      ...prev,
+      [clip.start]: getTrim(clip),
+    }));
+  }
+
+  function updateTrim(field: "start" | "end", value: number) {
+    if (trimTarget === null) return;
+    const clip = clips[trimTarget];
+    const cur = getTrim(clip);
+    const next = { ...cur, [field]: Math.max(0, Math.min(duration, value)) };
+    if (next.end - next.start < 1) return;
+    setTrimValues((prev) => ({ ...prev, [clip.start]: next }));
+  }
+
+  function applyTrim() {
+    if (trimTarget === null) return;
+    const clip = clips[trimTarget];
+    const next = getTrim(clip);
+    setClips((list) =>
+      list.map((c) => (c.start === clip.start ? { ...c, start: next.start, end: next.end } : c))
+    );
+    setTrimTarget(null);
+  }
+
+  function cancelTrim() {
+    setTrimTarget(null);
+  }
+
   return (
     <div className="highlights">
       <div className="highlights-head">
@@ -125,54 +167,122 @@ export default function Highlights({
 
       {clips.length > 0 && (
         <ul className="highlight-list">
-          {clips.map((clip, index) => (
-            <li className="highlight" key={`${clip.start}-${clip.end}-${index}`}>
-              <div className="highlight-top">
-                <span className="mono">
-                  {formatTime(clip.start)} – {formatTime(clip.end)}
-                </span>
-                <span className="muted tiny">
-                  {Math.max(1, Math.round(clip.end - clip.start))}s
-                </span>
-              </div>
-              <strong>{clip.title}</strong>
-              {clip.hook && <p className="hook">“{clip.hook}”</p>}
-              {clip.reason && (
-                <p className="muted tiny">
-                  {t("highlights.reason")}: {clip.reason}
-                </p>
-              )}
-              <div className="tool-actions">
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => onPreview(clip.start, clip.end)}
-                >
-                  {t("highlights.preview")}
-                </button>
-                {clip.hook && (
+          {clips.map((clip, index) => {
+            const isTrimming = trimTarget === index;
+            const { start: tStart, end: tEnd } = getTrim(clip);
+            return (
+              <li
+                className={`highlight ${isTrimming ? "trimming" : ""}`}
+                key={`${clip.start}-${clip.end}-${index}`}
+              >
+                <div className="highlight-top">
+                  <span className="mono">
+                    {formatTime(tStart)} – {formatTime(tEnd)}
+                  </span>
+                  <span className="muted tiny">
+                    {Math.max(1, Math.round(tEnd - tStart))}s
+                  </span>
+                  <span className="virality-badge">
+                    {clip.emoji || "🎯"} {clip.virality}%
+                  </span>
+                </div>
+                <strong>{clip.title}</strong>
+                {clip.hook && <p className="hook">“{clip.hook}”</p>}
+                {clip.reason && (
+                  <p className="muted tiny">
+                    {t("highlights.reason")}: {clip.reason}
+                  </p>
+                )}
+                {clip.keywords.length > 0 && (
+                  <div className="keyword-chips">
+                    {clip.keywords.map((kw) => (
+                      <span key={kw} className="keyword-chip">{kw}</span>
+                    ))}
+                  </div>
+                )}
+                <div className="tool-actions">
                   <button
                     type="button"
                     className="btn ghost"
-                    onClick={() => copyHook(clip, index)}
+                    onClick={() => onPreview(tStart, tEnd)}
                   >
-                    {copiedIndex === index
-                      ? t("highlights.copied")
-                      : t("highlights.copyHook")}
+                    {t("highlights.preview")}
                   </button>
-                )}
-                {onExport && (
+                  {clip.hook && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => copyHook(clip, index)}
+                    >
+                      {copiedIndex === index
+                        ? t("highlights.copied")
+                        : t("highlights.copyHook")}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="btn"
-                    onClick={() => onExport(clip)}
+                    className="btn ghost"
+                    onClick={() => startTrim(index)}
                   >
-                    {t("export.clipButton")}
+                    {isTrimming ? t("highlights.doneTrim") : t("highlights.trim")}
                   </button>
-                )}
-              </div>
-            </li>
-          ))}
+                  {isTrimming && (
+                    <div className="trim-editor">
+                      <div className="trim-row">
+                        <label>{t("highlights.trimStart")}</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max={duration}
+                          value={tStart}
+                          onChange={(e) => updateTrim("start", Number(e.target.value))}
+                          className="trim-input"
+                        />
+                      </div>
+                      <div className="trim-row">
+                        <label>{t("highlights.trimEnd")}</label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          min="0"
+                          max={duration}
+                          value={tEnd}
+                          onChange={(e) => updateTrim("end", Number(e.target.value))}
+                          className="trim-input"
+                        />
+                      </div>
+                      <div className="trim-actions">
+                        <button
+                          type="button"
+                          className="btn ghost"
+                          onClick={cancelTrim}
+                        >
+                          {t("highlights.cancel")}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn primary"
+                          onClick={applyTrim}
+                        >
+                          {t("highlights.apply")}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {onExport && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => onExport({ ...clip, start: tStart, end: tEnd })}
+                    >
+                      {t("export.clipButton")}
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>
