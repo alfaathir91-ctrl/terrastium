@@ -278,6 +278,9 @@ export default {
         "https://pipedapi.reallyaweso.me",
         "https://api.piped.private.coffee",
         "https://pipedapi.darkness.services",
+        "https://pipedapi.drgns.space",
+        "https://pipedapi.lunar.icu",
+        "https://piped-api.lunar.icu",
       ];
 
       for (const base of instances) {
