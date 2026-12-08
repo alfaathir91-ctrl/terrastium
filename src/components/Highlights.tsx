@@ -22,6 +22,7 @@ type Props = {
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
+  onEdit?: (clip: HighlightClip) => void;
 };
 
 function formatTime(totalSeconds: number) {
@@ -36,6 +37,8 @@ export default function Highlights({
   duration,
   onPreview,
   onExport,
+  onExportMulti,
+  onEdit,
 }: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>([]);
@@ -332,6 +335,15 @@ export default function Highlights({
                         </button>
                       </div>
                     </div>
+                  )}
+                  {onEdit && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => onEdit({ ...clip, start: tStart, end: tEnd })}
+                    >
+                      Edit
+                    </button>
                   )}
                   {onExport && (
                     <button

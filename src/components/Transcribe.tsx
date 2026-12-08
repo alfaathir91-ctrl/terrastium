@@ -4,6 +4,7 @@ import Highlights from "./Highlights";
 import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
+import EditorModal from "./EditorModal";
 import {
   canExtractAudio,
   extractAudioFromVideo,
@@ -87,6 +88,7 @@ export default function Transcribe() {
   const [exportMultiTarget, setExportMultiTarget] = React.useState<
     HighlightClip[] | null
   >(null);
+  const [editTarget, setEditTarget] = React.useState<HighlightClip | null>(null);
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 180;
   const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
@@ -181,6 +183,7 @@ export default function Transcribe() {
     setResult(null);
     setExportTarget(null);
     setExportMultiTarget(null);
+    setEditTarget(null);
     setDuration(0);
     setExtractPct(0);
     setExtracting(false);
@@ -515,6 +518,7 @@ export default function Transcribe() {
               onPreview={previewClip}
               onExport={source ? (clip) => setExportTarget(clip) : undefined}
               onExportMulti={source ? (clips) => setExportMultiTarget(clips) : undefined}
+              onEdit={source ? (clip) => setEditTarget(clip) : undefined}
             />
           )}
         </div>
@@ -536,6 +540,15 @@ export default function Transcribe() {
           kind={source.kind}
           segments={result?.segments ?? []}
           onClose={() => setExportMultiTarget(null)}
+        />
+      )}
+      {editTarget && source && (
+        <EditorModal
+          clip={editTarget}
+          sourceUrl={source.url}
+          kind={source.kind}
+          segments={result?.segments ?? []}
+          onClose={() => setEditTarget(null)}
         />
       )}
 

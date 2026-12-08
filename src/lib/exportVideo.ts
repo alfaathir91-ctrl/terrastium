@@ -5,6 +5,8 @@ export type CaptionStyle = "clean" | "bold" | "box" | "karaoke";
 
 type Segment = { start: number; end: number; text: string };
 
+import type { EditorDoc, CaptionStyle as EditorCaptionStyle } from "./editor";
+
 export type ExportOptions = {
   sourceUrl: string;
   kind: "audio" | "video";
@@ -21,6 +23,9 @@ export type ExportOptions = {
   detectFaces?: boolean;
   offsetX?: number; // -1 (left) to 1 (right), 0 = center
   offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
+  /** Full supoclip-style editor document. Overrides style/framing/effects when set. */
+  editorDoc?: EditorDoc;
+  aspectRatio?: "9:16" | "1:1" | "16:9";
   onProgress?: (pct: number) => void;
   onCanvas?: (canvas: HTMLCanvasElement) => void;
   onFace?: (found: boolean, x: number, y: number) => void;
@@ -242,31 +247,24 @@ function drawCover(
   height: number,
   face: FaceBox | null,
   offsetX: number,
-  offsetY: number
+  offsetY: number,
+  framing?: Framing
 ) {
   const vw = media.videoWidth;
   const vh = media.videoHeight;
   if (!vw || !vh) return;
 
-  const scale = Math.max(width / vw, height / vh);
-  const sw = width / scale;
-  const sh = height / scale;
+  const fr = framing ?? DEFAULT_FRAMING;
+  const { sx, sy, sw, sh, tw, th } = computeFramedCrop(
+    vw, vh, width, height, fr, face, offsetX, offsetY
+  );
+  ctx.drawImage(media, sx, sy, sw, sh, 0, 0, tw, th);
 
-  // Target center: face center if available, otherwise frame center
-  let cx = vw / 2;
-  let cy = vh / 2;
-  if (face) {
-    cx = face.x + face.w / 2;
-    cy = face.y + face.h / 2;
+  if (tw < width || th < height) {
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(media, sx, sy, sw, sh, (width - tw) / 2, (height - th) / 2, tw, th);
   }
-
-  // Apply manual offset (-1 to 1) relative to the crop box size
-  cx += offsetX * sw * 0.5;
-  cy += offsetY * sh * 0.5;
-
-  const sx = clamp(cx - sw / 2, 0, vw - sw);
-  const sy = clamp(cy - sh / 2, 0, vh - sh);
-  ctx.drawImage(media, sx, sy, sw, sh, 0, 0, width, height);
 }
 
 function drawBackdrop(
@@ -290,10 +288,83 @@ function drawBackdrop(
   ctx.globalAlpha = 1;
 }
 
+function applyEffects(ctx: CanvasRenderingContext2D, effects: Effects) {
+  const b = clamp(effects.brightness, 0, 2) * 100;
+  const c = clamp(effects.contrast, 0, 2) * 100;
+  const s = clamp(effects.saturation, 0, 2) * 100;
+  const bl = clamp(effects.blur, 0, 20);
+  const h = clamp(effects.hue, 0, 360);
+  ctx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%) blur(${bl}px) hue-rotate(${h}deg)`;
+}
+
+function computeFramedCrop(
+  vw: number,
+  vh: number,
+  width: number,
+  height: number,
+  framing: Framing,
+  face: FaceBox | null,
+  offsetX: number,
+  offsetY: number
+) {
+  const { aspect, fit, zoom, x: offX, y: offY } = framing;
+
+  let tw = width;
+  let th = height;
+  if (aspect === "vertical") {
+    tw = width;
+    th = height;
+  } else if (aspect === "square") {
+    tw = Math.min(width, height);
+    th = tw;
+  } else {
+    tw = width;
+    th = Math.round(width * (9 / 16));
+    if (th > height) th = height;
+  }
+
+  let scale: number;
+  if (fit === "cover") {
+    scale = Math.max(tw / vw, th / vh);
+  } else if (fit === "contain") {
+    scale = Math.min(tw / vw, th / vh);
+  } else {
+    scale = Math.max(tw / vw, th / vh);
+  }
+  scale *= clamp(zoom, 0.5, 2);
+
+  const sw = tw / scale;
+  const sh = th / scale;
+
+  let cx = vw / 2;
+  let cy = vh / 2;
+  if (face) {
+    cx = face.x + face.w / 2;
+    cy = face.y + face.h / 2;
+  }
+  cx += offX * sw * 0.5;
+  cy += offY * sh * 0.5;
+
+  const sx = clamp(cx - sw / 2, 0, Math.max(0, vw - sw));
+  const sy = clamp(cy - sh / 2, 0, Math.max(0, vh - sh));
+  return { sx, sy, sw, sh, tw, th, scale };
+}
+
 function isKeyword(word: string, keywords: string[] | undefined) {
   if (!keywords || !keywords.length) return false;
   const clean = word.toLowerCase().replace(/[.,!?;:]$/, "");
   return keywords.some((k) => k.toLowerCase() === clean);
+}
+
+function measureWordBox(
+  ctx: CanvasRenderingContext2D,
+  word: string,
+  fontSize: number,
+  lineHeight: number
+) {
+  ctx.font = `800 ${fontSize}px system-ui, "Segoe UI", Arial, sans-serif`;
+  const w = ctx.measureText(word).width;
+  return { w, h: lineHeight * 0.85 };
 }
 
 function drawCaptionLine(
@@ -304,12 +375,28 @@ function drawCaptionLine(
   y: number,
   lineHeight: number,
   activeWordIndex: number | null,
-  keywords: string[] | undefined
+  keywords: string[] | undefined,
+  cap?: EditorCaptionStyle
 ) {
-  const fontSize = style === "clean" ? 46 : style === "bold" ? 50 : 42;
-  ctx.font = `800 ${fontSize}px system-ui, "Segoe UI", Arial, sans-serif`;
+  const useEditor = !!cap;
+  const fs = useEditor ? cap.size : style === "clean" ? 46 : style === "bold" ? 50 : 42;
+  ctx.font = `800 ${fs}px system-ui, "Segoe UI", Arial, sans-serif`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
+
+  const color = useEditor ? cap.color : "#ffffff";
+  const accent = useEditor ? cap.accent : "#ffd60a";
+  const stroke = useEditor ? cap.strokeColor : "#000000";
+  const sw = useEditor ? cap.strokeWidth : 8;
+  const shadow = useEditor ? cap.shadow : true;
+  const glow = useEditor ? cap.glow : false;
+  const wordBox = useEditor ? cap.wordBox : true;
+  const wordPop = useEditor ? cap.wordPop : true;
+  const highlightColor = useEditor ? cap.highlightColor : null;
+  const wordBoxColor = useEditor ? cap.wordBoxColor : null;
+  const animation = useEditor ? cap.animation : "karaoke";
+  const uppercase = useEditor ? cap.uppercase : false;
+  const drawY = y;
 
   const words = line.split(/\s+/);
   const totalWidth = ctx.measureText(line).width;
@@ -317,39 +404,63 @@ function drawCaptionLine(
 
   words.forEach((word, wi) => {
     const wordWidth = ctx.measureText(word).width;
-    const active = style === "karaoke" && activeWordIndex !== null && wi === activeWordIndex;
+    const active = animation === "karaoke" && activeWordIndex !== null && wi === activeWordIndex;
     const key = isKeyword(word, keywords);
+    const display = uppercase ? word.toUpperCase() : word;
 
-    if (style === "bold") {
-      ctx.fillStyle = "rgba(255, 214, 10, 0.95)";
-      roundRect(ctx, x - 12, y - lineHeight / 2 + 6, wordWidth + 24, lineHeight - 10, 10);
-      ctx.fill();
-      ctx.fillStyle = "#111111";
-      ctx.fillText(word, x + wordWidth / 2, y);
-    } else if (style === "box") {
-      ctx.fillStyle = key ? "rgba(255, 214, 10, 0.9)" : "rgba(0, 0, 0, 0.58)";
-      roundRect(ctx, x - 10, y - lineHeight / 2 + 4, wordWidth + 20, lineHeight - 8, 8);
-      ctx.fill();
-      ctx.fillStyle = key ? "#111111" : "#ffffff";
-      ctx.fillText(word, x + wordWidth / 2, y);
-    } else if (style === "karaoke") {
-      ctx.fillStyle = active ? "#ffd60a" : "#ffffff";
-      ctx.lineWidth = 6;
-      ctx.strokeStyle = active ? "#ffd60a" : "rgba(0, 0, 0, 0.85)";
-      ctx.lineJoin = "round";
-      ctx.strokeText(word, x + wordWidth / 2, y);
-      ctx.fillText(word, x + wordWidth / 2, y);
-      if (key) {
-        ctx.fillStyle = "#ff4d4d";
-        ctx.fillRect(x, y + 8, wordWidth, 3);
-      }
+    ctx.save();
+    ctx.translate(x + wordWidth / 2, drawY);
+
+    // Pop animation scale
+    let scale = 1;
+    if (animation === "pop" && wordPop && activeWordIndex !== null && wi === activeWordIndex) {
+      scale = 1.15;
+    }
+    if (animation === "bounce" && wordPop && activeWordIndex !== null && wi === activeWordIndex) {
+      scale = 1.08;
+    }
+    if (scale !== 1) ctx.scale(scale, scale);
+
+    if (shadow) {
+      ctx.shadowColor = "rgba(0,0,0,0.7)";
+      ctx.shadowBlur = 6;
+      ctx.shadowOffsetX = 2;
+      ctx.shadowOffsetY = 2;
+    } else if (glow) {
+      ctx.shadowColor = accent;
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
     } else {
-      ctx.lineWidth = 8;
-      ctx.strokeStyle = key ? "rgba(255, 214, 10, 0.9)" : "rgba(0, 0, 0, 0.85)";
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+    }
+
+    if (stroke && sw > 0) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = sw;
       ctx.lineJoin = "round";
-      ctx.strokeText(word, x + wordWidth / 2, y);
-      ctx.fillStyle = key ? "#ffd60a" : "#ffffff";
-      ctx.fillText(word, x + wordWidth / 2, y);
+      ctx.strokeText(display, 0, 0);
+    }
+
+    let fill = color;
+    if (active) fill = accent;
+    else if (key && highlightColor) fill = highlightColor;
+    ctx.fillStyle = fill;
+    ctx.fillText(display, 0, 0);
+
+    ctx.restore();
+
+    // Word box highlight
+    if (wordBox && (key || active)) {
+      const { w: bw, h: bh } = measureWordBox(ctx, display, fs, lineHeight);
+      const boxColor = wordBoxColor || (active ? accent : (highlightColor || "#ffd60a"));
+      ctx.save();
+      ctx.translate(x + wordWidth / 2, drawY + bh / 2 + 4);
+      ctx.fillStyle = boxColor;
+      roundRect(ctx, -bw / 2 - 6, -bh / 2 - 2, bw + 12, bh + 4, 6);
+      ctx.fill();
+      ctx.restore();
     }
 
     x += wordWidth + ctx.measureText(" ").width;
@@ -363,21 +474,33 @@ function drawCaption(
   width: number,
   height: number,
   activeWordIndex: number | null,
-  keywords: string[] | undefined
+  keywords: string[] | undefined,
+  cap?: EditorCaptionStyle
 ) {
-  const fontSize = style === "clean" ? 46 : style === "bold" ? 50 : 42;
-  ctx.font = `800 ${fontSize}px system-ui, "Segoe UI", Arial, sans-serif`;
+  const useEditor = !!cap;
+  const fs = useEditor ? cap.size : style === "clean" ? 46 : style === "bold" ? 50 : 42;
+  ctx.font = `800 ${fs}px system-ui, "Segoe UI", Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
   const lines = wrapLines(ctx, text, width * 0.86);
-  const lineHeight = fontSize * 1.3;
+  const lineHeight = fs * 1.3;
   const totalHeight = lines.length * lineHeight;
-  const centerStart = height * 0.78 - totalHeight / 2;
+  const centerStart = height * (useEditor ? cap!.y : 0.82) - totalHeight / 2;
 
   lines.forEach((line, index) => {
     const y = centerStart + index * lineHeight + lineHeight / 2;
-    drawCaptionLine(ctx, line, style, width, y, lineHeight, activeWordIndex, keywords);
+    drawCaptionLine(
+      ctx,
+      line,
+      style,
+      width,
+      y,
+      lineHeight,
+      activeWordIndex,
+      keywords,
+      cap
+    );
   });
 }
 
@@ -400,6 +523,7 @@ export async function exportClip(
     detectFaces = false,
     offsetX = 0,
     offsetY = 0,
+    editorDoc,
     onProgress,
     onCanvas,
     onFace,
@@ -516,7 +640,18 @@ export async function exportClip(
       }
 
       if (kind === "video") {
-        drawCover(ctx, media as HTMLVideoElement, width, height, currentFace, offsetX, offsetY);
+        if (editorDoc) applyEffects(ctx, editorDoc.effects);
+        drawCover(
+          ctx,
+          media as HTMLVideoElement,
+          width,
+          height,
+          currentFace,
+          offsetX,
+          offsetY,
+          editorDoc ? editorDoc.framing : undefined
+        );
+        ctx.filter = "none";
         const gradient = ctx.createLinearGradient(
           0,
           height * 0.5,
@@ -567,7 +702,16 @@ export async function exportClip(
         (item) => time >= item.start - 0.05 && time <= item.end + 0.08
       );
       if (cue) {
-        drawCaption(ctx, cue.text, style, width, height, activeWord, keywords);
+        drawCaption(
+          ctx,
+          cue.text,
+          style,
+          width,
+          height,
+          activeWord,
+          keywords,
+          editorDoc ? editorDoc.captions : undefined
+        );
       }
     };
 
@@ -698,6 +842,7 @@ export async function exportMultiClip(
     detectFaces = false,
     offsetX = 0,
     offsetY = 0,
+    editorDoc,
     onProgress,
     onCanvas,
     onFace,
@@ -834,6 +979,7 @@ export async function exportMultiClip(
                 );
               }
             }
+            if (editorDoc) applyEffects(ctx, editorDoc.effects);
             drawCover(
               ctx,
               mediaA as HTMLVideoElement,
@@ -841,8 +987,10 @@ export async function exportMultiClip(
               size.height,
               currentFace,
               offsetX,
-              offsetY
+              offsetY,
+              editorDoc ? editorDoc.framing : undefined
             );
+            ctx.filter = "none";
 
             // Transition overlay: fade out at end of clip
             if (!isLast && elapsed >= clipDuration - transitionSeconds) {
@@ -907,7 +1055,8 @@ export async function exportMultiClip(
               size.width,
               size.height,
               activeWord,
-              clip.keywords
+              clip.keywords,
+              editorDoc ? editorDoc.captions : undefined
             );
           }
         };
