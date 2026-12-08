@@ -43,9 +43,17 @@ export default function ExportModal({
   const [error, setError] = React.useState("");
   const [blobUrl, setBlobUrl] = React.useState("");
   const [done, setDone] = React.useState(false);
+  const [detectFaces, setDetectFaces] = React.useState(false);
+  const [offsetX, setOffsetX] = React.useState(0);
+  const [offsetY, setOffsetY] = React.useState(0);
+  const [faceStatus, setFaceStatus] = React.useState<"idle" | "found" | "none">("idle");
   const canvasHost = React.useRef<HTMLDivElement | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const supported = React.useMemo(() => canExportVideo(), []);
+  const faceDetectSupported = React.useMemo(
+    () => typeof window !== "undefined" && !!((window as any).FaceDetector),
+    []
+  );
 
   React.useEffect(() => {
     return () => {
@@ -98,6 +106,12 @@ export default function ExportModal({
         style: styleRef.current,
         title: clip.title,
         keywords: clip.keywords,
+        detectFaces: kind === "video" ? detectFaces : false,
+        offsetX,
+        offsetY,
+        onFace: (found, fx, fy) => {
+          setFaceStatus(found ? "found" : "none");
+        },
         onProgress: (value) => setPct(value),
         onCanvas: (canvas) => {
           const host = canvasHost.current;
@@ -183,6 +197,52 @@ export default function ExportModal({
             ))}
           </div>
         </div>
+
+        {kind === "video" && faceDetectSupported && (
+          <div className="style-row">
+            <label className="frame-control">
+              <input
+                type="checkbox"
+                checked={detectFaces}
+                onChange={(e) => setDetectFaces(e.target.checked)}
+                disabled={running}
+              />
+              {t("export.faceDetect")}
+              {faceStatus === "found" && (
+                <span className="muted tiny">✓ {t("export.faceFound")}</span>
+              )}
+              {faceStatus === "none" && detectFaces && (
+                <span className="muted tiny">{t("export.faceNone")}</span>
+              )}
+            </label>
+            <div className="frame-sliders">
+              <div className="slider-row">
+                <label>{t("export.frameX")}</label>
+                <input
+                  type="range"
+                  min="-100"
+                  max="100"
+                  step="5"
+                  value={offsetX * 100}
+                  onChange={(e) => setOffsetX(Number(e.target.value) / 100)}
+                  disabled={running || !detectFaces}
+                />
+              </div>
+              <div className="slider-row">
+                <label>{t("export.frameY")}</label>
+                <input
+                  type="range"
+                  min="-100"
+                  max="100"
+                  step="5"
+                  value={offsetY * 100}
+                  onChange={(e) => setOffsetY(Number(e.target.value) / 100)}
+                  disabled={running || !detectFaces}
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="preview-box">
           {!running && !done && (

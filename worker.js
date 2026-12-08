@@ -1,8 +1,8 @@
 // src/worker/index.ts
-var DAILY_SECONDS_LIMIT = 300;
-var MAX_AUDIO_SECONDS = 180;
-var MAX_AUDIO_BYTES = 2 * 1024 * 1024;
-var HIGHLIGHT_DAILY_LIMIT = 10;
+var DAILY_SECONDS_LIMIT = 600;
+var MAX_AUDIO_SECONDS = 300;
+var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+var HIGHLIGHT_DAILY_LIMIT = 20;
 var WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 var HIGHLIGHT_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
 function json(data, status = 200) {

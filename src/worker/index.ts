@@ -1,7 +1,7 @@
-const DAILY_SECONDS_LIMIT = 300; // conservative free-tier guard (5 min/day)
-const MAX_AUDIO_SECONDS = 180; // 3 min per request
-const MAX_AUDIO_BYTES = 2 * 1024 * 1024; // 2 MB
-const HIGHLIGHT_DAILY_LIMIT = 10;
+const DAILY_SECONDS_LIMIT = 600; // free-tier guard (10 min/day)
+const MAX_AUDIO_SECONDS = 300; // 5 min per request
+const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // 5 MB
+const HIGHLIGHT_DAILY_LIMIT = 20;
 
 const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const HIGHLIGHT_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";

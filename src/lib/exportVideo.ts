@@ -18,13 +18,17 @@ export type ExportOptions = {
   width?: number;
   height?: number;
   fps?: number;
+  detectFaces?: boolean;
+  offsetX?: number; // -1 (left) to 1 (right), 0 = center
+  offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
   onProgress?: (pct: number) => void;
   onCanvas?: (canvas: HTMLCanvasElement) => void;
+  onFace?: (found: boolean, x: number, y: number) => void;
   signal?: AbortSignal;
 };
 
 const MAX_CUE_CHARS = 42;
-const MAX_EXPORT_SECONDS = 60;
+const MAX_EXPORT_SECONDS = 120;
 
 export function buildCues(
   segments: Segment[],
@@ -203,11 +207,42 @@ function wrapLines(
   return lines;
 }
 
+type FaceBox = { x: number; y: number; w: number; h: number };
+
+async function detectFacesInFrame(
+  video: HTMLVideoElement
+): Promise<FaceBox | null> {
+  const detector = (window as any).FaceDetector;
+  if (!detector) return null;
+  try {
+    const fd = new detector({ fastMode: true });
+    const faces = await fd.detect(video);
+    if (!faces || faces.length === 0) return null;
+    let best = faces[0];
+    for (const f of faces) {
+      const area = f.boundingBox.width * f.boundingBox.height;
+      const bestArea = best.boundingBox.width * best.boundingBox.height;
+      if (area > bestArea) best = f;
+    }
+    const { x, y, width: fw, height: fh } = best.boundingBox;
+    return { x, y, w: fw, h: fh };
+  } catch {
+    return null;
+  }
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
 function drawCover(
   ctx: CanvasRenderingContext2D,
   media: HTMLVideoElement,
   width: number,
-  height: number
+  height: number,
+  face: FaceBox | null,
+  offsetX: number,
+  offsetY: number
 ) {
   const vw = media.videoWidth;
   const vh = media.videoHeight;
@@ -216,8 +251,21 @@ function drawCover(
   const scale = Math.max(width / vw, height / vh);
   const sw = width / scale;
   const sh = height / scale;
-  const sx = (vw - sw) / 2;
-  const sy = (vh - sh) / 2;
+
+  // Target center: face center if available, otherwise frame center
+  let cx = vw / 2;
+  let cy = vh / 2;
+  if (face) {
+    cx = face.x + face.w / 2;
+    cy = face.y + face.h / 2;
+  }
+
+  // Apply manual offset (-1 to 1) relative to the crop box size
+  cx += offsetX * sw * 0.5;
+  cy += offsetY * sh * 0.5;
+
+  const sx = clamp(cx - sw / 2, 0, vw - sw);
+  const sy = clamp(cy - sh / 2, 0, vh - sh);
   ctx.drawImage(media, sx, sy, sw, sh, 0, 0, width, height);
 }
 
@@ -349,8 +397,12 @@ export async function exportClip(
     width = 720,
     height = 1280,
     fps = 30,
+    detectFaces = false,
+    offsetX = 0,
+    offsetY = 0,
     onProgress,
     onCanvas,
+    onFace,
     signal,
   } = options;
 
@@ -382,6 +434,8 @@ export async function exportClip(
   let mediaStream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
   let raf = 0;
+  let currentFace: FaceBox | null = null;
+  let faceDetectFrame = 0;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
@@ -449,11 +503,20 @@ export async function exportClip(
     };
     signal?.addEventListener("abort", onAbort);
 
-    const drawFrame = () => {
+    const drawFrame = async () => {
       const time = media.currentTime;
 
+      if (kind === "video" && detectFaces) {
+        faceDetectFrame += 1;
+        if (faceDetectFrame % 15 === 0) {
+          const face = await detectFacesInFrame(media as HTMLVideoElement);
+          currentFace = face;
+          onFace?.(!!face, face ? face.x / (media as HTMLVideoElement).videoWidth : 0, face ? face.y / (media as HTMLVideoElement).videoHeight : 0);
+        }
+      }
+
       if (kind === "video") {
-        drawCover(ctx, media as HTMLVideoElement, width, height);
+        drawCover(ctx, media as HTMLVideoElement, width, height, currentFace, offsetX, offsetY);
         const gradient = ctx.createLinearGradient(
           0,
           height * 0.5,
@@ -509,7 +572,7 @@ export async function exportClip(
     };
 
     const loop = () => {
-      drawFrame();
+      void drawFrame();
       raf = window.requestAnimationFrame(loop);
     };
 

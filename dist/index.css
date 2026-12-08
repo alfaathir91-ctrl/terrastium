@@ -530,6 +530,50 @@ body {
   margin-top: 0.1rem;
 }
 
+.frame-control {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.frame-control input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+.frame-control:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.frame-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.slider-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+.slider-row label {
+  width: 55px;
+  color: inherit;
+  opacity: 0.9;
+}
+
+.slider-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
