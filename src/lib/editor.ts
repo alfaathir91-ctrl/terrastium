@@ -172,3 +172,38 @@ export function buildEditorDoc(
     words,
   };
 }
+
+export function uid(prefix = "id") {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export function splitSegment(doc: EditorDoc, segId: string, at: number): EditorDoc {
+  const idx = doc.segments.findIndex((s) => s.id === segId);
+  if (idx < 0) return doc;
+  const seg = doc.segments[idx];
+  const cut = clamp(at, seg.start + 0.2, seg.end - 0.2);
+  if (cut <= seg.start || cut >= seg.end) return doc;
+  const left: Segment = { ...seg, end: cut };
+  const right: Segment = { id: uid("s"), start: cut, end: seg.end };
+  const next = [...doc.segments];
+  next.splice(idx, 1, left, right);
+  return { ...doc, segments: next };
+}
+
+export function removeSegment(doc: EditorDoc, segId: string): EditorDoc {
+  if (doc.segments.length <= 1) return doc;
+  return { ...doc, segments: doc.segments.filter((s) => s.id !== segId) };
+}
+
+export function updateSegment(doc: EditorDoc, segId: string, patch: Partial<Pick<Segment, "start" | "end">>): EditorDoc {
+  return {
+    ...doc,
+    segments: doc.segments.map((s) => {
+      if (s.id !== segId) return s;
+      const start = clamp(patch.start ?? s.start, 0, 99999);
+      const end = clamp(patch.end ?? s.end, 0, 99999);
+      if (end - start < 0.2) return s;
+      return { ...s, start, end };
+    }),
+  };
+}
