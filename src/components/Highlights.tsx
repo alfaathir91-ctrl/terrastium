@@ -3,7 +3,7 @@ import { useLanguage } from "../hooks/useLanguage";
 
 type Segment = { start: number; end: number; text: string };
 
-type Clip = {
+export type HighlightClip = {
   start: number;
   end: number;
   title: string;
@@ -11,10 +11,13 @@ type Clip = {
   reason: string;
 };
 
+type Clip = HighlightClip;
+
 type Props = {
   segments: Segment[];
   duration: number;
   onPreview: (start: number, end: number) => void;
+  onExport?: (clip: HighlightClip) => void;
 };
 
 function formatTime(totalSeconds: number) {
@@ -24,7 +27,12 @@ function formatTime(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export default function Highlights({ segments, duration, onPreview }: Props) {
+export default function Highlights({
+  segments,
+  duration,
+  onPreview,
+  onExport,
+}: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>([]);
   const [loading, setLoading] = React.useState(false);
@@ -151,6 +159,15 @@ export default function Highlights({ segments, duration, onPreview }: Props) {
                     {copiedIndex === index
                       ? t("highlights.copied")
                       : t("highlights.copyHook")}
+                  </button>
+                )}
+                {onExport && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => onExport(clip)}
+                  >
+                    {t("export.clipButton")}
                   </button>
                 )}
               </div>

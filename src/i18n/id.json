@@ -56,5 +56,23 @@
     "copyHook": "Salin hook",
     "copied": "Tersalin!",
     "reason": "Alasan"
+  },
+  "export": {
+    "clipButton": "Ekspor klip",
+    "title": "Ekspor klip 9:16",
+    "subtitle": "Dirender di browser Anda — tanpa unggah, tanpa biaya server.",
+    "style": "Gaya caption",
+    "clean": "Bersih",
+    "bold": "Tebal",
+    "box": "Kotak",
+    "previewHint": "Pratinjau 9:16 akan muncul di sini saat ekspor.",
+    "exporting": "Mengekspor…",
+    "note": "Biarkan tab ini terbuka sampai selesai.",
+    "done": "Ekspor selesai — unduhan sudah dimulai.",
+    "start": "Mulai ekspor",
+    "again": "Unduh lagi",
+    "close": "Tutup",
+    "error": "Ekspor gagal. Silakan coba lagi.",
+    "unsupported": "Browser ini tidak bisa merekam video canvas. Coba Chrome atau Edge."
   }
 }

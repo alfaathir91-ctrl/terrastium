@@ -56,5 +56,23 @@
     "copyHook": "Copy hook",
     "copied": "Copied!",
     "reason": "Why this clip"
+  },
+  "export": {
+    "clipButton": "Export clip",
+    "title": "Export 9:16 clip",
+    "subtitle": "Rendered in your browser — no upload, no server cost.",
+    "style": "Caption style",
+    "clean": "Clean",
+    "bold": "Bold",
+    "box": "Box",
+    "previewHint": "Your 9:16 preview will appear here during export.",
+    "exporting": "Exporting…",
+    "note": "Keep this tab open until it finishes.",
+    "done": "Export complete — your download has started.",
+    "start": "Start export",
+    "again": "Download again",
+    "close": "Close",
+    "error": "Export failed. Please try again.",
+    "unsupported": "This browser cannot record canvas video. Try Chrome or Edge."
   }
 }

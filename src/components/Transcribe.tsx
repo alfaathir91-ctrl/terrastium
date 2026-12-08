@@ -1,6 +1,8 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import Highlights from "./Highlights";
+import type { HighlightClip } from "./Highlights";
+import ExportModal from "./ExportModal";
 import {
   canExtractAudio,
   extractAudioFromVideo,
@@ -78,6 +80,9 @@ export default function Transcribe() {
   const mediaRef = React.useRef<HTMLMediaElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const previewStopRef = React.useRef<number | null>(null);
+  const [exportTarget, setExportTarget] = React.useState<HighlightClip | null>(
+    null
+  );
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 180;
   const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
@@ -170,6 +175,7 @@ export default function Transcribe() {
 
     setError("");
     setResult(null);
+    setExportTarget(null);
     setDuration(0);
     setExtractPct(0);
     setExtracting(false);
@@ -192,6 +198,7 @@ export default function Transcribe() {
     setExtracting(false);
     setExtractPct(0);
     setResult(null);
+    setExportTarget(null);
     setError("");
     setCopied(false);
   }
@@ -265,6 +272,7 @@ export default function Transcribe() {
 
       setResult(data as TranscribeResult);
       setResultId((id) => id + 1);
+      setExportTarget(null);
       loadQuota();
     } catch {
       setError(t("transcribe.errorGeneric"));
@@ -500,9 +508,20 @@ export default function Transcribe() {
               segments={result.segments}
               duration={result.duration}
               onPreview={previewClip}
+              onExport={source ? (clip) => setExportTarget(clip) : undefined}
             />
           )}
         </div>
+      )}
+
+      {exportTarget && source && (
+        <ExportModal
+          clip={exportTarget}
+          sourceUrl={source.url}
+          kind={source.kind}
+          segments={result?.segments ?? []}
+          onClose={() => setExportTarget(null)}
+        />
       )}
 
       <p className="muted tiny">{t("transcribe.privacy")}</p>
