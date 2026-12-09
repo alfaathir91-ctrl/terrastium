@@ -22,6 +22,7 @@ type Props = {
   segments: Segment[];
   duration: number;
   language?: string | null;
+  highlightRemaining?: number | null;
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
@@ -60,6 +61,7 @@ export default function Highlights({
   segments,
   duration,
   language,
+  highlightRemaining,
   onPreview,
   onExport,
   onExportMulti,
@@ -70,7 +72,14 @@ export default function Highlights({
   const [loading, setLoading] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState("");
-  const [remaining, setRemaining] = React.useState<number | null>(null);
+  const [remaining, setRemaining] = React.useState<number | null>(
+    typeof highlightRemaining === "number" ? highlightRemaining : null
+  );
+  React.useEffect(() => {
+    if (typeof highlightRemaining === "number") {
+      setRemaining(highlightRemaining);
+    }
+  }, [highlightRemaining]);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [source, setSource] = React.useState<"ai" | "mixed" | "heuristic" | "">("");
   const [clipCount, setClipCount] = React.useState(3);

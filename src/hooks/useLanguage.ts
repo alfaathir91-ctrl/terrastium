@@ -42,7 +42,13 @@ if (typeof window !== "undefined") {
 export function useLanguage() {
   const lang = React.useSyncExternalStore(subscribeLang, readLang, readLang);
 
-  const t = (key: string) => {
+  React.useEffect(() => {
+    if (typeof document !== "undefined") {
+      document.documentElement.lang = lang;
+    }
+  }, [lang]);
+
+  const t = (key: string, params?: Record<string, string | number>) => {
     const dict = (lang === "en" ? en : id) as Record<string, unknown>;
     const parts = key.split(".");
     let value: unknown = dict;
@@ -50,7 +56,11 @@ export function useLanguage() {
       if (value == null || typeof value !== "object") return key;
       value = (value as Record<string, unknown>)[p];
     }
-    return typeof value === "string" ? value : key;
+    if (typeof value !== "string") return key;
+    if (!params) return value;
+    return value.replace(/\{(\w+)\}/g, (match, name) =>
+      name in params ? String(params[name]) : match
+    );
   };
 
   return {

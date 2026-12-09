@@ -9,7 +9,6 @@ import {
   canExtractAudio,
   extractAudioFromVideo,
 } from "../lib/extractAudio";
-import { synthesizeSpeech } from "../lib/tts";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -31,6 +30,8 @@ type Quota = {
   requests: number;
   max_request_seconds: number;
   max_bytes: number;
+  highlight_limit: number;
+  highlight_remaining: number;
 };
 
 type Source = {
@@ -92,11 +93,11 @@ export default function Transcribe() {
   const [editTarget, setEditTarget] = React.useState<HighlightClip | null>(null);
   const [urlInput, setUrlInput] = React.useState("");
   const [urlBusy, setUrlBusy] = React.useState(false);
-  const [ttsBusy, setTtsBusy] = React.useState(false);
-  const [ttsUrl, setTtsUrl] = React.useState("");
 
-  const maxRequestSeconds = quota?.max_request_seconds ?? 180;
-  const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
+  const maxRequestSeconds = quota?.max_request_seconds ?? 300;
+  const maxBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
+  const maxMb = Math.round((maxBytes / 1024 / 1024) * 10) / 10;
+  const maxMin = Math.round((maxRequestSeconds / 60) * 10) / 10;
   const maxSecondsRef = React.useRef(maxRequestSeconds);
   maxSecondsRef.current = maxRequestSeconds;
 
@@ -216,16 +217,13 @@ export default function Transcribe() {
     setEditTarget(null);
     setError("");
     setCopied(false);
-    if (ttsUrl) URL.revokeObjectURL(ttsUrl);
-    setTtsUrl("");
-    setTtsBusy(false);
   }
 
   async function loadFromUrl() {
     const raw = urlInput.trim();
     if (!raw) return;
     let parsed: URL;
-    try { parsed = new URL(raw); } catch { setError("URL tidak valid."); return; }
+    try { parsed = new URL(raw); } catch { setError(t("transcribe.errorUrlInvalid")); return; }
     const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
     const isYT = host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be";
     const isTwitch = host.endsWith("twitch.tv");
@@ -251,7 +249,7 @@ export default function Transcribe() {
             const name = (resolved.title || `YouTube ${resolved.videoId || ""}`).trim();
             // Try loading directly; browser will use it if CORS allows
             setSource({ name, size: 0, kind, url: String(resolved.mediaUrl) });
-            setError("Media YouTube berhasil di-resolve (best-effort). Jika preview/export gagal karena CORS, gunakan upload file atau link media langsung.");
+            setError(t("transcribe.errorYoutubeResolved"));
             setUrlBusy(false);
             return;
           }
@@ -259,7 +257,7 @@ export default function Transcribe() {
           // 2) Fallback: transcript-only from captions
           const res = await fetch(`/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`);
           const data = await res.json();
-          if (!res.ok) throw new Error(data?.error || "Gagal ambil transcript YouTube");
+          if (!res.ok) throw new Error(data?.error || t("transcribe.errorYoutube"));
           const segs = Array.isArray(data.segments) ? data.segments : [];
           const dur = segs.length ? Number(segs[segs.length - 1].end || 0) : 0;
           setDuration(dur);
@@ -274,15 +272,15 @@ export default function Transcribe() {
             segments: segs.map((s: any) => ({ start: Number(s.start||0), end: Number(s.end||0), text: String(s.text||"") })),
           });
           setResultId((id) => id + 1);
-          setError("Transcript YouTube berhasil dimuat dari captions. Untuk export/preview klip, upload file video/audio yang sesuai.");
+          setError(t("transcribe.errorYoutubeTranscript"));
         } catch (e: any) {
-          setError(String(e?.message || e) || "Gagal memproses link YouTube.");
+          setError(String(e?.message || e) || t("transcribe.errorYoutube"));
         } finally {
           setUrlBusy(false);
         }
         return;
       }
-      setError("Link Twitch/TikTok terdeteksi. Mode zero-budget ini belum bisa download langsung dari platform tersebut. Gunakan link media langsung (.mp4/.webm/.mp3) yang publik, atau upload file.");
+      setError(t("transcribe.errorPlatform"));
       return;
     }
 
@@ -315,7 +313,7 @@ export default function Transcribe() {
       const kind: "audio" | "video" = /\.(mp3|wav|m4a|ogg)(\?|#|$)/i.test(ext) ? "audio" : "video";
       const name = parsed.pathname.split("/").pop() || "media-url";
       setSource({ name, size: 0, kind, url: parsed.toString() });
-      setError("URL dimuat langsung. Jika gagal diputar (CORS), gunakan link media langsung yang mengizinkan CORS atau upload file.");
+      setError(t("transcribe.errorUrlLoaded"));
     } finally {
       setUrlBusy(false);
     }
@@ -348,11 +346,11 @@ export default function Transcribe() {
   async function transcribe() {
     if (!upload || busy || extracting) return;
     if (upload.size > maxBytes) {
-      setError(t("transcribe.errorTooBig"));
+      setError(t("transcribe.errorTooBig", { maxMb }));
       return;
     }
     if (duration > maxRequestSeconds) {
-      setError(t("transcribe.errorTooLong"));
+      setError(t("transcribe.errorTooLong", { maxMin }));
       return;
     }
     if (duration <= 0) {
@@ -430,21 +428,6 @@ export default function Transcribe() {
     URL.revokeObjectURL(url);
   }
 
-  async function speakTranscript() {
-    if (!result?.text || ttsBusy) return;
-    setTtsBusy(true);
-    setError("");
-    try {
-      const blob = await synthesizeSpeech(result.text.slice(0, 5000), "athena");
-      if (ttsUrl) URL.revokeObjectURL(ttsUrl);
-      setTtsUrl(URL.createObjectURL(blob));
-    } catch (e: any) {
-      setError(String(e?.message || e) || t("transcribe.errorGeneric"));
-    } finally {
-      setTtsBusy(false);
-    }
-  }
-
   const usedPct = quota
     ? Math.min(
         100,
@@ -455,7 +438,7 @@ export default function Transcribe() {
   let actionHint = t("transcribe.audioReady");
   if (source?.kind === "video") {
     if (extracting) actionHint = t("transcribe.extracting");
-    else if (upload) actionHint = t("transcribe.videoNote");
+    else if (upload) actionHint = t("transcribe.videoNote", { maxMin });
     else actionHint = t("transcribe.preparing");
   }
 
@@ -492,23 +475,23 @@ export default function Transcribe() {
           >
             <span className="dropzone-icon">🎧</span>
             <span className="dropzone-title">{t("transcribe.choose")}</span>
-            <span className="muted">{t("transcribe.dropHint")}</span>
+            <span className="muted">{t("transcribe.dropHint", { maxMb, maxMin })}</span>
           </button>
 
           <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <input
               className="trim-input"
               style={{ flex: 1, minWidth: 220 }}
-              placeholder="Tempel URL media (mp4/webm/mp3) atau link YouTube/Twitch..."
+              placeholder={t("transcribe.urlPlaceholder")}
               value={urlInput}
               onChange={(e) => setUrlInput(e.target.value)}
             />
             <button type="button" className="btn ghost" onClick={loadFromUrl} disabled={urlBusy || !urlInput.trim()}>
-              {urlBusy ? "Loading..." : "Load URL"}
+              {urlBusy ? t("transcribe.urlLoading") : t("transcribe.urlLoad")}
             </button>
           </div>
           <p className="muted tiny" style={{ marginTop: 6 }}>
-            Zero-budget: URL media langsung didukung penuh. Link YouTube/Twitch/TikTok terdeteksi, tapi butuh file/media URL langsung untuk diproses.
+            {t("transcribe.urlNote")}
           </p>
         </>
       )}
@@ -559,7 +542,7 @@ export default function Transcribe() {
               onError={() => setError(t("transcribe.errorAudio"))}
             />
           )) : (
-            <p className="muted tiny">Transcript-only mode (tanpa media). Upload file video/audio untuk preview & export.</p>
+            <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
           )}
 
           {source.kind === "video" && extracting && (
@@ -613,14 +596,6 @@ export default function Transcribe() {
               <button
                 type="button"
                 className="btn ghost"
-                onClick={speakTranscript}
-                disabled={ttsBusy || !result.text}
-              >
-                {ttsBusy ? t("transcribe.speaking") : t("transcribe.speak")}
-              </button>
-              <button
-                type="button"
-                className="btn ghost"
                 onClick={copyTranscript}
               >
                 {copied ? t("transcribe.copied") : t("transcribe.copy")}
@@ -635,10 +610,6 @@ export default function Transcribe() {
             <p className="transcript">{result.text}</p>
           ) : (
             <p className="muted">{t("transcribe.noSpeech")}</p>
-          )}
-
-          {ttsUrl && (
-            <audio controls autoPlay src={ttsUrl} style={{ width: "100%", marginTop: 8 }} />
           )}
 
           {result.segments.length > 0 && (
@@ -673,6 +644,7 @@ export default function Transcribe() {
               segments={result.segments}
               duration={result.duration}
               language={result.language}
+              highlightRemaining={quota?.highlight_remaining ?? null}
               onPreview={previewClip}
               onExport={source?.url ? (clip) => setExportTarget(clip) : undefined}
               onExportMulti={source?.url ? (clips) => setExportMultiTarget(clips) : undefined}

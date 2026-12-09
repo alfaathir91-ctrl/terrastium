@@ -6,9 +6,6 @@ const HIGHLIGHT_DAILY_LIMIT = 15;
 const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const HIGHLIGHT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 const HIGHLIGHT_FALLBACK_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
-const TTS_MODELS = ["@cf/deepgram/aura-1", "@cf/deepgram/aura-2-en"];
-const TTS_SPEAKERS = ["amalthea", "andromeda", "apollo", "arcas", "aries", "asteria", "athena", "atlas", "aurora", "callista", "cora", "cordelia", "delia", "draco", "electra", "harmonia", "helena", "hera", "hermes", "hyperion", "iris", "janus", "juno", "jupiter", "luna", "mars", "minerva", "neptune", "odysseus", "ophelia", "orion", "orpheus", "pandora", "phoebe", "pluto", "saturn", "thalia", "theia", "vesta", "zeus"];
-const MAX_TTS_CHARS = 5000;
 
 type Segment = { start: number; end: number; text: string };
 
@@ -912,54 +909,13 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
     }
 
-    if (url.pathname === "/api/tts") {
-      if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-      if (!env.AI) return json({ error: "Workers AI binding is not configured." }, 503);
-      let data: any;
-      try { data = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
-      const text = typeof data?.text === "string" ? data.text.trim() : "";
-      if (!text) return json({ error: "Missing text." }, 400);
-      if (text.length > MAX_TTS_CHARS) return json({ error: `Text too long (max ${MAX_TTS_CHARS} characters).` }, 413);
-      const speaker = typeof data?.speaker === "string" && TTS_SPEAKERS.includes(data.speaker) ? data.speaker : "athena";
-      const attempts: { model: string; reason: string }[] = [];
-      const tryModel = async (model: string) => {
-        try {
-          const res = await env.AI.run(model, { text, speaker }, { returnRawResponse: true });
-          if (!(res instanceof Response)) throw new Error("unexpected response shape");
-          const ct = res.headers?.get("Content-Type") || "";
-          if (!res.ok || !/^audio\//i.test(ct)) {
-            const detail = await res.text().catch(() => "");
-            throw new Error(`${model} failed (${res.status}): ${detail.slice(0, 200)}`);
-          }
-          return new Response(res.body, {
-            status: 200,
-            headers: {
-              "Content-Type": ct || "audio/mpeg",
-              "Cache-Control": "no-store",
-              "Access-Control-Allow-Origin": "*",
-            },
-          });
-        } catch (e: any) {
-          attempts.push({ model, reason: String(e?.message || e).slice(0, 120) });
-          throw e;
-        }
-      };
-      try {
-        const found = await Promise.any(TTS_MODELS.map(tryModel));
-        return found;
-      } catch {
-        return json({ error: "Text-to-speech failed.", attempts }, 502);
-      }
-    }
-
     if (url.pathname === "/api/health") {
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M13",
+        version: "M14",
         ai: Boolean(env.AI),
         db: Boolean(env.DB),
-        tts: TTS_MODELS[0],
         highlights: HIGHLIGHT_MODEL,
       });
     }
