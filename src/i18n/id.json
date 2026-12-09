@@ -81,7 +81,28 @@
     "selected": "terpilih",
     "selectAll": "Pilih semua",
     "selectNone": "Batal pilih",
-    "exportSelected": "Ekspor yang dipilih"
+    "exportSelected": "Ekspor yang dipilih",
+    "clipCount": "Jumlah klip",
+    "duration": "Durasi",
+    "durationShort": "Pendek 10–25s",
+    "durationMedium": "Sedang 20–45s",
+    "durationLong": "Panjang 40–80s",
+    "focus": "Fokus",
+    "focusPlaceholder": "Opsional: tips, cerita lucu, kontroversi…",
+    "transcript": "Lihat transkrip klip",
+    "copyCaption": "Salin caption",
+    "sourceMixed": "Sebagian klip disusun dari sinyal transkrip karena AI tidak mengembalikan cukup klip.",
+    "sourceHeuristic": "AI tidak mengembalikan klip valid. Klip di bawah disusun dari sinyal transkrip, bukan AI.",
+    "heuristicTag": "dari transkrip",
+    "signal": {
+      "question": "pertanyaan",
+      "numbers": "angka",
+      "hook": "hook",
+      "you": "menyapa audiens",
+      "steps": "langkah praktis",
+      "emotion": "emosi",
+      "pace": "tempo padat"
+    }
   },
   "export": {
     "clipButton": "Ekspor klip",

@@ -12,6 +12,8 @@ export type HighlightClip = {
   virality: number;
   emoji: string;
   keywords: string[];
+  signals?: string[];
+  origin?: "ai" | "heuristic";
 };
 
 type Clip = HighlightClip;
@@ -19,6 +21,7 @@ type Clip = HighlightClip;
 type Props = {
   segments: Segment[];
   duration: number;
+  language?: string | null;
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
@@ -32,9 +35,31 @@ function formatTime(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function clipExcerpt(segments: Segment[], start: number, end: number) {
+  const text = segments
+    .filter((segment) => segment.end > start + 0.05 && segment.start < end - 0.05)
+    .map((segment) => segment.text)
+    .join(" ");
+  return text.length > 420 ? `${text.slice(0, 417).trimEnd()}…` : text;
+}
+
+function hashtagsFor(clip: HighlightClip) {
+  return clip.keywords
+    .map((keyword) => `#${keyword.replace(/[^\p{L}\p{N}]+/gu, "")}`)
+    .filter((tag) => tag.length > 2)
+    .slice(0, 5)
+    .join(" ");
+}
+
+function buildCaption(clip: HighlightClip) {
+  const tags = hashtagsFor(clip);
+  return [clip.hook || clip.title, tags].filter(Boolean).join("\n\n");
+}
+
 export default function Highlights({
   segments,
   duration,
+  language,
   onPreview,
   onExport,
   onExportMulti,
@@ -46,7 +71,13 @@ export default function Highlights({
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState("");
   const [remaining, setRemaining] = React.useState<number | null>(null);
-  const [copiedIndex, setCopiedIndex] = React.useState<number | null>(null);
+  const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
+  const [source, setSource] = React.useState<"ai" | "mixed" | "heuristic" | "">("");
+  const [clipCount, setClipCount] = React.useState(3);
+  const [durationPreset, setDurationPreset] = React.useState<
+    "short" | "medium" | "long"
+  >("medium");
+  const [focus, setFocus] = React.useState("");
   const [trimTarget, setTrimTarget] = React.useState<number | null>(null);
   const [trimValues, setTrimValues] = React.useState<{ [key: number]: { start: number; end: number } }>({});
   const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
@@ -56,12 +87,20 @@ export default function Highlights({
     setLoading(true);
     setError("");
     setLoaded(false);
+    setSource("");
 
     try {
       const res = await fetch("/api/highlights", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ duration, segments }),
+        body: JSON.stringify({
+          duration,
+          segments,
+          language: language || undefined,
+          count: clipCount,
+          duration_preset: durationPreset,
+          focus: focus.trim() || undefined,
+        }),
       });
       const data = await res.json();
 
@@ -78,6 +117,9 @@ export default function Highlights({
       if (typeof data.highlight_remaining === "number") {
         setRemaining(data.highlight_remaining);
       }
+      if (data.source === "ai" || data.source === "mixed" || data.source === "heuristic") {
+        setSource(data.source);
+      }
       setLoaded(true);
     } catch {
       setError(t("highlights.error"));
@@ -86,12 +128,14 @@ export default function Highlights({
     }
   }
 
-  async function copyHook(clip: Clip, index: number) {
-    if (!clip.hook) return;
+  async function copyText(text: string, key: string) {
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(clip.hook);
-      setCopiedIndex(index);
-      window.setTimeout(() => setCopiedIndex(null), 1500);
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      window.setTimeout(() => {
+        setCopiedKey((current) => (current === key ? null : current));
+      }, 1500);
     } catch {
       setError(t("highlights.error"));
     }
@@ -209,6 +253,46 @@ export default function Highlights({
         </div>
       </div>
 
+      <div className="clip-options">
+        <label className="clip-option">
+          <span>{t("highlights.clipCount")}</span>
+          <select
+            value={clipCount}
+            onChange={(event) => setClipCount(Number(event.target.value))}
+            disabled={loading}
+          >
+            <option value={3}>3</option>
+            <option value={5}>5</option>
+            <option value={8}>8</option>
+          </select>
+        </label>
+        <label className="clip-option">
+          <span>{t("highlights.duration")}</span>
+          <select
+            value={durationPreset}
+            onChange={(event) =>
+              setDurationPreset(event.target.value as "short" | "medium" | "long")
+            }
+            disabled={loading}
+          >
+            <option value="short">{t("highlights.durationShort")}</option>
+            <option value="medium">{t("highlights.durationMedium")}</option>
+            <option value="long">{t("highlights.durationLong")}</option>
+          </select>
+        </label>
+        <label className="clip-option clip-focus">
+          <span>{t("highlights.focus")}</span>
+          <input
+            type="text"
+            value={focus}
+            maxLength={120}
+            onChange={(event) => setFocus(event.target.value)}
+            placeholder={t("highlights.focusPlaceholder")}
+            disabled={loading}
+          />
+        </label>
+      </div>
+
       {loading && (
         <div className="status">
           <span className="spinner" /> {t("highlights.finding")}
@@ -216,6 +300,14 @@ export default function Highlights({
       )}
 
       {error && <p className="status error">{error}</p>}
+
+      {source && source !== "ai" && !loading && !error && (
+        <p className="clip-source-note">
+          {source === "mixed"
+            ? t("highlights.sourceMixed")
+            : t("highlights.sourceHeuristic")}
+        </p>
+      )}
 
       {loaded && clips.length === 0 && !error && (
         <p className="muted">{t("highlights.empty")}</p>
@@ -226,6 +318,7 @@ export default function Highlights({
           {clips.map((clip, index) => {
             const isTrimming = trimTarget === index;
             const { start: tStart, end: tEnd } = getTrim(clip);
+            const excerpt = clipExcerpt(segments, tStart, tEnd);
             return (
               <li
                 className={`highlight ${isTrimming ? "trimming" : ""} ${
@@ -251,6 +344,9 @@ export default function Highlights({
                   <span className="virality-badge">
                     {clip.emoji || "🎯"} {clip.virality}%
                   </span>
+                  {clip.origin === "heuristic" && (
+                    <span className="muted tiny">{t("highlights.heuristicTag")}</span>
+                  )}
                 </div>
                 <strong>{clip.title}</strong>
                 {clip.hook && <p className="hook">“{clip.hook}”</p>}
@@ -259,12 +355,27 @@ export default function Highlights({
                     {t("highlights.reason")}: {clip.reason}
                   </p>
                 )}
+                {clip.signals && clip.signals.length > 0 && (
+                  <div className="keyword-chips clip-signals">
+                    {clip.signals.map((signal) => (
+                      <span key={signal} className="keyword-chip signal-chip">
+                        {t(`highlights.signal.${signal}`)}
+                      </span>
+                    ))}
+                  </div>
+                )}
                 {clip.keywords.length > 0 && (
                   <div className="keyword-chips">
                     {clip.keywords.map((kw) => (
                       <span key={kw} className="keyword-chip">{kw}</span>
                     ))}
                   </div>
+                )}
+                {excerpt && (
+                  <details className="clip-transcript">
+                    <summary>{t("highlights.transcript")}</summary>
+                    <p>{excerpt}</p>
+                  </details>
                 )}
                 <div className="tool-actions">
                   <button
@@ -278,13 +389,22 @@ export default function Highlights({
                     <button
                       type="button"
                       className="btn ghost"
-                      onClick={() => copyHook(clip, index)}
+                      onClick={() => copyText(clip.hook, `${index}:hook`)}
                     >
-                      {copiedIndex === index
+                      {copiedKey === `${index}:hook`
                         ? t("highlights.copied")
                         : t("highlights.copyHook")}
                     </button>
                   )}
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => copyText(buildCaption(clip), `${index}:caption`)}
+                  >
+                    {copiedKey === `${index}:caption`
+                      ? t("highlights.copied")
+                      : t("highlights.copyCaption")}
+                  </button>
                   <button
                     type="button"
                     className="btn ghost"

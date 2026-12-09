@@ -4,12 +4,43 @@ import id from "../i18n/id.json";
 
 export type Lang = "en" | "id";
 
-export function useLanguage() {
-  const [lang, setLang] = React.useState<Lang>(() => {
-    const saved = localStorage.getItem("terrastium-lang");
-    if (saved === "en" || saved === "id") return saved;
-    return navigator.language.startsWith("id") ? "id" : "en";
+const LANG_KEY = "terrastium-lang";
+let cachedLang: Lang | null = null;
+const listeners = new Set<() => void>();
+
+function readLang(): Lang {
+  if (cachedLang) return cachedLang;
+  try {
+    const saved = localStorage.getItem(LANG_KEY);
+    if (saved === "en" || saved === "id") {
+      cachedLang = saved;
+    } else {
+      cachedLang = navigator.language.startsWith("id") ? "id" : "en";
+    }
+  } catch {
+    cachedLang = "en";
+  }
+  return cachedLang;
+}
+
+function subscribeLang(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== LANG_KEY) return;
+    cachedLang =
+      event.newValue === "en" || event.newValue === "id" ? event.newValue : null;
+    listeners.forEach((listener) => listener());
   });
+}
+
+export function useLanguage() {
+  const lang = React.useSyncExternalStore(subscribeLang, readLang, readLang);
 
   const t = (key: string) => {
     const dict = (lang === "en" ? en : id) as Record<string, unknown>;
@@ -24,9 +55,14 @@ export function useLanguage() {
 
   return {
     lang,
-    setLang: (l: Lang) => {
-      localStorage.setItem("terrastium-lang", l);
-      setLang(l);
+    setLang: (next: Lang) => {
+      cachedLang = next;
+      try {
+        localStorage.setItem(LANG_KEY, next);
+      } catch {
+        // Storage can be unavailable; the in-memory value still applies.
+      }
+      listeners.forEach((listener) => listener());
     },
     t,
   };

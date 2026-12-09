@@ -672,6 +672,7 @@ export default function Transcribe() {
               key={resultId}
               segments={result.segments}
               duration={result.duration}
+              language={result.language}
               onPreview={previewClip}
               onExport={source?.url ? (clip) => setExportTarget(clip) : undefined}
               onExportMulti={source?.url ? (clips) => setExportMultiTarget(clips) : undefined}

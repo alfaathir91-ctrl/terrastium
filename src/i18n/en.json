@@ -81,7 +81,28 @@
     "selected": "selected",
     "selectAll": "Select all",
     "selectNone": "Select none",
-    "exportSelected": "Export selected"
+    "exportSelected": "Export selected",
+    "clipCount": "Clip count",
+    "duration": "Duration",
+    "durationShort": "Short 10–25s",
+    "durationMedium": "Medium 20–45s",
+    "durationLong": "Long 40–80s",
+    "focus": "Focus",
+    "focusPlaceholder": "Optional: tips, funny story, controversy…",
+    "transcript": "Show clip transcript",
+    "copyCaption": "Copy caption",
+    "sourceMixed": "Some clips were built from transcript signals because the AI did not return enough clips.",
+    "sourceHeuristic": "The AI returned no valid clips. The clips below were built from transcript signals, not AI.",
+    "heuristicTag": "from transcript",
+    "signal": {
+      "question": "question",
+      "numbers": "numbers",
+      "hook": "hook",
+      "you": "speaks to viewer",
+      "steps": "practical steps",
+      "emotion": "emotion",
+      "pace": "dense pacing"
+    }
   },
   "export": {
     "clipButton": "Export clip",
