@@ -45,18 +45,6 @@
     "errorGeneric": "Transkripsi gagal. Silakan coba lagi.",
     "privacy": "Untuk video, media diproses secara lokal; audio dikirim ke Cloudflare Workers AI. Terrastium tidak menyimpannya."
   },
-  "tts": {
-    "title": "Text to Speech",
-    "subtitle": "Teks Anda dibacakan dengan Workers AI (tanpa API key berbayar).",
-    "label": "Teks",
-    "placeholder": "Ketik teks yang ingin dibacakan…",
-    "speaker": "Pembaca suara",
-    "generate": "Generate suara",
-    "busy": "Membuat audio…",
-    "error": "Gagal membuat audio. Coba lagi.",
-    "audio": "Audio",
-    "download": "Unduh audio"
-  },
   "highlights": {
     "title": "Klip yang disarankan",
     "hint": "AI memilih momen terkuat dari transkrip Anda.",

@@ -45,18 +45,6 @@
     "errorGeneric": "Transcription failed. Please try again.",
     "privacy": "Media is processed locally for video, and audio is sent to Cloudflare Workers AI. Terrastium does not store it."
   },
-  "tts": {
-    "title": "Text to Speech",
-    "subtitle": "Turn your text into speech using Workers AI (no paid API key).",
-    "label": "Text",
-    "placeholder": "Type the text you want to hear…",
-    "speaker": "Voice",
-    "generate": "Generate speech",
-    "busy": "Generating audio…",
-    "error": "Could not generate audio. Try again.",
-    "audio": "Audio",
-    "download": "Download audio"
-  },
   "highlights": {
     "title": "Suggested clips",
     "hint": "AI picks the strongest moments from your transcript.",
