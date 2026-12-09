@@ -9,6 +9,7 @@ import {
   canExtractAudio,
   extractAudioFromVideo,
 } from "../lib/extractAudio";
+import { synthesizeSpeech } from "../lib/tts";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -91,6 +92,8 @@ export default function Transcribe() {
   const [editTarget, setEditTarget] = React.useState<HighlightClip | null>(null);
   const [urlInput, setUrlInput] = React.useState("");
   const [urlBusy, setUrlBusy] = React.useState(false);
+  const [ttsBusy, setTtsBusy] = React.useState(false);
+  const [ttsUrl, setTtsUrl] = React.useState("");
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 180;
   const maxBytes = quota?.max_bytes ?? 2 * 1024 * 1024;
@@ -213,6 +216,9 @@ export default function Transcribe() {
     setEditTarget(null);
     setError("");
     setCopied(false);
+    if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+    setTtsUrl("");
+    setTtsBusy(false);
   }
 
   async function loadFromUrl() {
@@ -424,6 +430,21 @@ export default function Transcribe() {
     URL.revokeObjectURL(url);
   }
 
+  async function speakTranscript() {
+    if (!result?.text || ttsBusy) return;
+    setTtsBusy(true);
+    setError("");
+    try {
+      const blob = await synthesizeSpeech(result.text.slice(0, 5000), "athena");
+      if (ttsUrl) URL.revokeObjectURL(ttsUrl);
+      setTtsUrl(URL.createObjectURL(blob));
+    } catch (e: any) {
+      setError(String(e?.message || e) || t("transcribe.errorGeneric"));
+    } finally {
+      setTtsBusy(false);
+    }
+  }
+
   const usedPct = quota
     ? Math.min(
         100,
@@ -592,6 +613,14 @@ export default function Transcribe() {
               <button
                 type="button"
                 className="btn ghost"
+                onClick={speakTranscript}
+                disabled={ttsBusy || !result.text}
+              >
+                {ttsBusy ? t("transcribe.speaking") : t("transcribe.speak")}
+              </button>
+              <button
+                type="button"
+                className="btn ghost"
                 onClick={copyTranscript}
               >
                 {copied ? t("transcribe.copied") : t("transcribe.copy")}
@@ -606,6 +635,10 @@ export default function Transcribe() {
             <p className="transcript">{result.text}</p>
           ) : (
             <p className="muted">{t("transcribe.noSpeech")}</p>
+          )}
+
+          {ttsUrl && (
+            <audio controls autoPlay src={ttsUrl} style={{ width: "100%", marginTop: 8 }} />
           )}
 
           {result.segments.length > 0 && (

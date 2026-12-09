@@ -1,5 +1,6 @@
 import { useLanguage } from "../hooks/useLanguage";
 import Transcribe from "./Transcribe";
+import TextToSpeech from "./TextToSpeech";
 
 export default function DashboardPreview() {
   const { t } = useLanguage();
@@ -10,6 +11,7 @@ export default function DashboardPreview() {
         <p className="muted">{t("dashboard.subtitle")}</p>
       </header>
       <Transcribe />
+      <TextToSpeech />
     </main>
   );
 }
