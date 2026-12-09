@@ -5,6 +5,129 @@ var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 var HIGHLIGHT_DAILY_LIMIT = 20;
 var WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 var HIGHLIGHT_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+var MAX_PROXY_BYTES = 15 * 1024 * 1024;
+var UPSTREAM_TIMEOUT_MS = 15e3;
+var MAX_REDIRECTS = 4;
+var MEDIA_TYPE_RE = /^(video\/|audio\/|application\/(octet-stream|mp4|ogg|x-mpegurl|vnd\.apple\.mpegurl)|binary\/octet-stream)/i;
+function isBlockedHost(rawHost, port) {
+  const host = rawHost.toLowerCase().replace(/\.$/, "");
+  if (port && port !== "80" && port !== "443") return true;
+  if (!host || host.startsWith("[") || host.includes(":")) return true;
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".lan")) return true;
+  if (!host.includes(".")) return true;
+  const m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 192 && b === 0) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+  }
+  return false;
+}
+function checkPublicUrl(u) {
+  if (!/^https?:$/.test(u.protocol)) return "Invalid protocol";
+  if (u.username || u.password) return "Credentials in URL not allowed";
+  if (isBlockedHost(u.hostname, u.port)) return "Blocked host";
+  return null;
+}
+async function safeFetch(start, init) {
+  let current = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const bad = checkPublicUrl(current);
+    if (bad) return { error: bad };
+    const res = await fetch(current.toString(), {
+      ...init,
+      redirect: "manual",
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+    });
+    if (res.status >= 300 && res.status < 400 && res.headers.get("location")) {
+      try {
+        current = new URL(res.headers.get("location"), current);
+      } catch {
+        return { error: "Bad redirect" };
+      }
+      try {
+        await res.body?.cancel();
+      } catch {
+      }
+      continue;
+    }
+    return { res };
+  }
+  return { error: "Too many redirects" };
+}
+async function readLimited(res, max) {
+  if (!res.body) {
+    const b = new Uint8Array(await res.arrayBuffer());
+    return b.byteLength > max ? null : b;
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (; ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      try {
+        await reader.cancel();
+      } catch {
+      }
+      return null;
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.byteLength;
+  }
+  return out;
+}
+function parseYouTubeId(u) {
+  const host = u.hostname.replace(/^www\./, "").toLowerCase();
+  let id = "";
+  if (host === "youtu.be") id = u.pathname.split("/")[1] || "";
+  else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com" || host === "youtube-nocookie.com") {
+    id = u.searchParams.get("v") || "";
+    if (!id) {
+      const parts = u.pathname.split("/");
+      if (["shorts", "embed", "live", "v"].includes(parts[1])) id = parts[2] || "";
+    }
+  }
+  return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : "";
+}
+function extractBalancedJson(text, marker) {
+  const at = text.indexOf(marker);
+  if (at === -1) return null;
+  const start = text.indexOf("{", at + marker.length);
+  if (start === -1) return null;
+  let depth = 0, inStr = false, esc = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (c === "\\") esc = true;
+      else if (c === '"') inStr = false;
+      continue;
+    }
+    if (c === '"') inStr = true;
+    else if (c === "{") depth++;
+    else if (c === "}" && --depth === 0) {
+      try {
+        return JSON.parse(text.slice(start, i + 1));
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -117,6 +240,13 @@ function normalizeClips(raw, segments, duration) {
   }
   return clips;
 }
+function dedupeOverlap(list) {
+  const kept = [];
+  for (const c of list) {
+    if (!kept.some((k) => c.start < k.end && c.end > k.start)) kept.push(c);
+  }
+  return kept;
+}
 function extractSegments(result) {
   if (Array.isArray(result?.segments) && result.segments.length) {
     return result.segments.map((s) => ({
@@ -148,7 +278,17 @@ function extractSegments(result) {
   return segments;
 }
 var index_default = {
-  async fetch(request, env, _ctx) {
+  async fetch(request, env, ctx) {
+    try {
+      return await handle(request, env, ctx);
+    } catch (e) {
+      console.error("unhandled", e);
+      return json({ error: "Internal error." }, 500);
+    }
+  }
+};
+async function handle(request, env, _ctx) {
+  {
     const url = new URL(request.url);
     if (!url.pathname.startsWith("/api/")) {
       return env.ASSETS.fetch(request);
@@ -165,59 +305,51 @@ var index_default = {
       });
     }
     if (url.pathname === "/api/proxy-media") {
-      const target = url.searchParams.get("url") || "";
+      if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
       let parsed;
       try {
-        parsed = new URL(target);
+        parsed = new URL(url.searchParams.get("url") || "");
       } catch {
         return json({ error: "Invalid URL" }, 400);
       }
-      if (!/^https?:$/.test(parsed.protocol)) return json({ error: "Invalid protocol" }, 400);
-      const host = parsed.hostname.toLowerCase();
-      if (host === "localhost" || host.endsWith(".local") || /^10\.|^127\.|^192\.168\.|^172\.(1[6-9]|2\d|3[0-1])\./.test(host)) {
-        return json({ error: "Blocked host" }, 400);
-      }
+      const bad = checkPublicUrl(parsed);
+      if (bad) return json({ error: bad }, 400);
       try {
-        const upstream = await fetch(parsed.toString(), {
-          headers: { "User-Agent": "Terrastium/1.0" },
-          redirect: "follow"
-        });
-        if (!upstream.ok) return json({ error: "Failed to fetch media" }, 502);
+        const { res: upstream, error } = await safeFetch(parsed, { headers: { "User-Agent": "Terrastium/1.0" } });
+        if (error || !upstream) return json({ error: error || "Failed to fetch media" }, error === "Too many redirects" ? 502 : 400);
+        if (!upstream.ok) return json({ error: "Failed to fetch media", upstream_status: upstream.status }, 502);
         const ct = upstream.headers.get("content-type") || "application/octet-stream";
+        if (!MEDIA_TYPE_RE.test(ct)) return json({ error: "Not a media file", content_type: ct.slice(0, 80) }, 415);
         const len = Number(upstream.headers.get("content-length") || "0");
-        if (len > 15 * 1024 * 1024) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
-        const buf = await upstream.arrayBuffer();
-        if (buf.byteLength > 15 * 1024 * 1024) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
-        return new Response(buf, {
+        if (len > MAX_PROXY_BYTES) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
+        const body = await readLimited(upstream, MAX_PROXY_BYTES);
+        if (!body) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
+        return new Response(body, {
           status: 200,
           headers: {
             "Content-Type": ct,
             "Cache-Control": "no-store",
-            "Access-Control-Allow-Origin": "*"
+            "Access-Control-Allow-Origin": "*",
+            "X-Content-Type-Options": "nosniff"
           }
         });
       } catch (e) {
-        return json({ error: "Proxy failed", detail: String(e?.message || e).slice(0, 200) }, 502);
+        const timeout = e?.name === "TimeoutError" || e?.name === "AbortError";
+        return json({ error: timeout ? "Upstream timed out" : "Proxy failed", detail: String(e?.message || e).slice(0, 200) }, timeout ? 504 : 502);
       }
     }
     if (url.pathname === "/api/resolve-media") {
-      const target = url.searchParams.get("url") || "";
       let parsed;
       try {
-        parsed = new URL(target);
+        parsed = new URL(url.searchParams.get("url") || "");
       } catch {
         return json({ error: "Invalid URL" }, 400);
       }
       const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
-      const isYT = host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be" || host === "music.youtube.com";
-      if (!isYT) return json({ error: "Only YouTube auto-resolve is supported right now. Use direct media URL for others." }, 400);
-      let videoId = "";
-      if (host === "youtu.be") videoId = parsed.pathname.slice(1);
-      else {
-        videoId = parsed.searchParams.get("v") || "";
-        if (!videoId && parsed.pathname.startsWith("/shorts/")) videoId = parsed.pathname.split("/")[2] || "";
-      }
-      if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) return json({ error: "Invalid YouTube URL" }, 400);
+      const isYT = host === "youtube.com" || host === "m.youtube.com" || host === "youtu.be" || host === "music.youtube.com" || host === "youtube-nocookie.com";
+      if (!isYT) return json({ error: "Only YouTube auto-resolve is supported right now. Use direct media URL for others.", code: "unsupported_platform" }, 400);
+      const videoId = parseYouTubeId(parsed);
+      if (!videoId) return json({ error: "Invalid YouTube URL", code: "invalid_url" }, 400);
       const instances = [
         "https://pipedapi.kavin.rocks",
         "https://pipedapi.reallyaweso.me",
@@ -227,64 +359,68 @@ var index_default = {
         "https://pipedapi.lunar.icu",
         "https://piped-api.lunar.icu"
       ];
-      for (const base of instances) {
+      const attempts = [];
+      const tryInstance = async (base) => {
         try {
           const r = await fetch(`${base}/streams/${encodeURIComponent(videoId)}`, {
-            headers: { "User-Agent": "Terrastium/1.0" }
+            headers: { "User-Agent": "Terrastium/1.0" },
+            signal: AbortSignal.timeout(5e3)
           });
-          if (!r.ok) continue;
+          if (!r.ok) throw new Error(`http ${r.status}`);
           const data = await r.json();
           const audio = (data.audioStreams || []).filter((s) => s?.url && /m4a|mp4|webm|audio/.test(String(s.mimeType || s.format || ""))).sort((a, b) => Number(a.bitrate || 0) - Number(b.bitrate || 0))[0];
           const video = (data.videoStreams || []).filter((s) => s?.url && !s.videoOnly).sort((a, b) => Number(a.bitrate || 0) - Number(b.bitrate || 0))[0];
           const stream = audio || video;
-          if (stream?.url) {
-            return json({
-              ok: true,
-              videoId,
-              title: data.title || null,
-              duration: data.duration || null,
-              mediaUrl: stream.url,
-              mimeType: stream.mimeType || null,
-              kind: audio ? "audio" : "video",
-              source: "piped",
-              instance: base
-            });
-          }
-        } catch {
+          if (!stream?.url) throw new Error("no playable stream");
+          return {
+            ok: true,
+            videoId,
+            title: data.title || null,
+            duration: data.duration || null,
+            mediaUrl: stream.url,
+            mimeType: stream.mimeType || null,
+            kind: audio ? "audio" : "video",
+            source: "piped",
+            instance: base
+          };
+        } catch (e) {
+          attempts.push({ instance: new URL(base).hostname, reason: String(e?.name === "TimeoutError" ? "timeout" : e?.message || e).slice(0, 60) });
+          throw e;
         }
+      };
+      try {
+        const found = await Promise.any(instances.map(tryInstance));
+        return json(found);
+      } catch {
+        return json({ error: "Could not resolve YouTube media. Try another link or upload a file.", code: "resolve_failed", attempts }, 502);
       }
-      return json({ error: "Could not resolve YouTube media. Try another link or upload a file." }, 502);
     }
     if (url.pathname === "/api/youtube-transcript") {
-      const target = url.searchParams.get("url") || "";
       let parsed;
       try {
-        parsed = new URL(target);
+        parsed = new URL(url.searchParams.get("url") || "");
       } catch {
         return json({ error: "Invalid URL" }, 400);
       }
-      const host = parsed.hostname.replace(/^www\./, "").toLowerCase();
-      let videoId = "";
-      if (host === "youtu.be") videoId = parsed.pathname.slice(1);
-      else if (host === "youtube.com" || host === "m.youtube.com" || host === "music.youtube.com") {
-        videoId = parsed.searchParams.get("v") || "";
-        if (!videoId && parsed.pathname.startsWith("/shorts/")) videoId = parsed.pathname.split("/")[2] || "";
-      }
-      if (!videoId || !/^[a-zA-Z0-9_-]{6,20}$/.test(videoId)) return json({ error: "Invalid YouTube URL" }, 400);
+      const videoId = parseYouTubeId(parsed);
+      if (!videoId) return json({ error: "Invalid YouTube URL", code: "invalid_url" }, 400);
       try {
         const watch = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`, {
-          headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9" }
+          headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9", Cookie: "CONSENT=YES+1; SOCS=CAI" },
+          signal: AbortSignal.timeout(1e4)
         });
         const html = await watch.text();
-        const m = html.match(/ytInitialPlayerResponse\s*=\s*(\{.+?\});/s);
-        if (!m) return json({ error: "Could not read YouTube player data" }, 502);
-        const player = JSON.parse(m[1]);
+        if (/consent\.youtube\.com/.test(watch.url) || /action="https:\/\/consent\.youtube\.com/.test(html)) {
+          return json({ error: "YouTube blocked this request (consent wall).", code: "blocked" }, 502);
+        }
+        const player = extractBalancedJson(html, "ytInitialPlayerResponse");
+        if (!player) return json({ error: "Could not read YouTube player data", code: "player_unreadable" }, 502);
         const tracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
-        if (!tracks.length) return json({ error: "No captions available for this video" }, 404);
+        if (!tracks.length) return json({ error: "No captions available for this video", code: "no_captions" }, 404);
         const preferred = tracks.find((t) => /(^en|^id)/.test(t.languageCode)) || tracks[0];
         const capUrl = String(preferred.baseUrl || "").replace(/\\u0026/g, "&");
         if (!capUrl) return json({ error: "Caption track URL missing" }, 502);
-        const capRes = await fetch(capUrl + "&fmt=json3", { headers: { "User-Agent": "Mozilla/5.0" } });
+        const capRes = await fetch(capUrl + "&fmt=json3", { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(1e4) });
         const capText = await capRes.text();
         let events = [];
         try {
@@ -318,22 +454,23 @@ var index_default = {
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M3",
+        version: "M11",
         ai: Boolean(env.AI),
         db: Boolean(env.DB)
       });
     }
     if (url.pathname === "/api/db") {
-      const result = await env.DB.prepare("SELECT 1 AS ok").all();
-      return json({ ok: result.results[0].ok });
+      try {
+        const result = await env.DB.prepare("SELECT 1 AS ok").all();
+        return json({ ok: result.results[0].ok });
+      } catch {
+        return json({ error: "Database unavailable." }, 503);
+      }
     }
     if (url.pathname === "/api/quota") {
       const day = todayUTC();
-      const usage = await usageForDay(env, day) ?? {
-        seconds: 0,
-        requests: 0,
-        highlights: 0
-      };
+      const usage = await usageForDay(env, day);
+      if (usage === null) return json({ error: "Database unavailable." }, 503);
       return json({
         day,
         seconds_used: usage.seconds,
@@ -356,7 +493,7 @@ var index_default = {
       }
       const contentLength = Number(request.headers.get("content-length") || "0");
       if (contentLength > MAX_AUDIO_BYTES) {
-        return json({ error: "Audio too large (max 2 MB)." }, 413);
+        return json({ error: `Audio too large (max ${MAX_AUDIO_BYTES / 1024 / 1024} MB).` }, 413);
       }
       const duration = Number(url.searchParams.get("duration") || "0");
       if (!Number.isFinite(duration) || duration <= 0) {
@@ -388,7 +525,7 @@ var index_default = {
         return json({ error: "Empty audio body." }, 400);
       }
       if (audio.byteLength > MAX_AUDIO_BYTES) {
-        return json({ error: "Audio too large (max 2 MB)." }, 413);
+        return json({ error: `Audio too large (max ${MAX_AUDIO_BYTES / 1024 / 1024} MB).` }, 413);
       }
       let result;
       try {
@@ -406,16 +543,12 @@ var index_default = {
           502
         );
       }
-      const billedSeconds = Math.max(
-        0,
-        Math.min(
-          Number(result?.transcription_info?.duration ?? duration),
-          duration
-        )
-      );
+      const reported = Number(result?.transcription_info?.duration);
+      const billedSeconds = Number.isFinite(reported) && reported > 0 ? Math.min(reported, MAX_AUDIO_SECONDS) : duration;
       try {
         await addUsage(env, day, billedSeconds);
-      } catch {
+      } catch (e) {
+        console.error("addUsage failed", e);
       }
       return json({
         text: result?.text ?? "",
@@ -505,13 +638,15 @@ Pick the strongest clips and return the JSON now.`;
         );
       }
       const rawText = typeof result?.response === "string" && result.response.length > 0 ? result.response : String(result?.choices?.[0]?.message?.content ?? "");
-      const clips = normalizeClips(rawText, segments, duration);
+      const clips = dedupeOverlap(normalizeClips(rawText, segments, duration));
       try {
         await addHighlightUsage(env, day);
-      } catch {
+      } catch (e) {
+        console.error("addHighlightUsage failed", e);
       }
       return json({
         clips,
+        ...clips.length ? {} : { warning: "no_valid_clips" },
         model: HIGHLIGHT_MODEL,
         highlight_remaining: Math.max(
           0,
@@ -522,7 +657,7 @@ Pick the strongest clips and return the JSON now.`;
     }
     return json({ error: "Not Found" }, 404);
   }
-};
+}
 export {
   index_default as default
 };

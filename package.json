@@ -5,6 +5,7 @@
   "scripts": {
     "build:worker": "esbuild src/worker/index.ts --bundle --outfile=worker.js --platform=neutral --format=esm",
     "build:frontend": "esbuild src/main.tsx --bundle --outfile=dist/index.js --jsx=automatic --loader:.tsx=tsx --format=esm --minify",
+    "typecheck:worker": "tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM --skipLibCheck src/worker/index.ts",
     "build": "npm run build:worker && npm run build:frontend",
     "deploy": "npm run build && npx wrangler deploy"
   },
