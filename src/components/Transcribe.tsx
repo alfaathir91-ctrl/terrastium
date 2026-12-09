@@ -377,7 +377,7 @@ export default function Transcribe() {
 
       if (!res.ok) {
         if (res.status === 429) setError(t("transcribe.errorQuota"));
-        else if (res.status === 413) setError(t("transcribe.errorTooBig"));
+        else if (res.status === 413) setError(t("transcribe.errorTooBig", { maxMb }));
         else {
           setError(
             data?.detail || data?.error || t("transcribe.errorGeneric")

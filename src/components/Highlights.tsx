@@ -97,6 +97,9 @@ export default function Highlights({
     setError("");
     setLoaded(false);
     setSource("");
+    setSelectedClips(new Set());
+    setTrimTarget(null);
+    setTrimValues({});
 
     try {
       const res = await fetch("/api/highlights", {
@@ -187,17 +190,17 @@ export default function Highlights({
     setTrimTarget(null);
   }
 
-  function toggleSelect(clip: Clip) {
+  function toggleSelect(index: number) {
     setSelectedClips((prev) => {
       const next = new Set(prev);
-      if (next.has(clip.start)) next.delete(clip.start);
-      else next.add(clip.start);
+      if (next.has(index)) next.delete(index);
+      else next.add(index);
       return next;
     });
   }
 
   function selectAll() {
-    setSelectedClips(new Set(clips.map((c) => c.start)));
+    setSelectedClips(new Set(clips.map((_, index) => index)));
   }
 
   function selectNone() {
@@ -233,7 +236,7 @@ export default function Highlights({
                 type="button"
                 className="btn primary"
                 onClick={() => onExportMulti?.(
-                  clips.filter((c) => selectedClips.has(c.start))
+                  clips.filter((_, index) => selectedClips.has(index))
                 )}
                 disabled={loading}
               >
@@ -331,15 +334,15 @@ export default function Highlights({
             return (
               <li
                 className={`highlight ${isTrimming ? "trimming" : ""} ${
-                  selectedClips.has(clip.start) ? "selected" : ""
+                  selectedClips.has(index) ? "selected" : ""
                 }`}
                 key={`${clip.start}-${clip.end}-${index}`}
               >
                 <label className="clip-select">
                   <input
                     type="checkbox"
-                    checked={selectedClips.has(clip.start)}
-                    onChange={() => toggleSelect(clip)}
+                    checked={selectedClips.has(index)}
+                    onChange={() => toggleSelect(index)}
                     disabled={isTrimming}
                   />
                 </label>
