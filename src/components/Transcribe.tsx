@@ -48,17 +48,6 @@ function formatTime(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function formatVttTime(totalSeconds: number) {
-  const safe = Math.max(0, totalSeconds || 0);
-  const h = Math.floor(safe / 3600);
-  const m = Math.floor((safe % 3600) / 60);
-  const s = Math.floor(safe % 60);
-  const ms = Math.floor((safe - Math.floor(safe)) * 1000);
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(
-    s
-  ).padStart(2, "0")}.${String(ms).padStart(3, "0")}`;
-}
-
 function extractionErrorKey(message: string) {
   if (message.includes("UNSUPPORTED")) return "transcribe.errorUnsupported";
   if (message.includes("NO_AUDIO") || message.includes("EMPTY_AUDIO")) {
@@ -80,7 +69,6 @@ export default function Transcribe() {
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
   const [resultId, setResultId] = React.useState(0);
   const [quota, setQuota] = React.useState<Quota | null>(null);
-  const [copied, setCopied] = React.useState(false);
   const mediaRef = React.useRef<HTMLMediaElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const previewStopRef = React.useRef<number | null>(null);
@@ -93,6 +81,7 @@ export default function Transcribe() {
   const [editTarget, setEditTarget] = React.useState<HighlightClip | null>(null);
   const [urlInput, setUrlInput] = React.useState("");
   const [urlBusy, setUrlBusy] = React.useState(false);
+  const autoRunRef = React.useRef<File | null>(null);
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 300;
   const maxBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
@@ -194,7 +183,7 @@ export default function Transcribe() {
     setExtractPct(0);
     setExtracting(false);
     setMediaReady(false);
-    setCopied(false);
+    autoRunRef.current = null;
     setUpload(kind === "audio" ? picked : null);
     setSource({
       name: picked.name,
@@ -205,6 +194,7 @@ export default function Transcribe() {
   }
 
   function reset() {
+    autoRunRef.current = null;
     setSource(null);
     setUpload(null);
     setDuration(0);
@@ -216,7 +206,6 @@ export default function Transcribe() {
     setExportMultiTarget(null);
     setEditTarget(null);
     setError("");
-    setCopied(false);
   }
 
   async function loadFromUrl() {
@@ -240,6 +229,7 @@ export default function Transcribe() {
         setEditTarget(null);
         setDuration(0);
         setMediaReady(false);
+        autoRunRef.current = null;
         try {
           // 1) Try resolve actual media (best-effort via public Piped instances)
           const r = await fetch(`/api/resolve-media?url=${encodeURIComponent(parsed.toString())}`);
@@ -294,7 +284,7 @@ export default function Transcribe() {
     setExtractPct(0);
     setExtracting(false);
     setMediaReady(false);
-    setCopied(false);
+    autoRunRef.current = null;
     setUpload(null);
 
     try {
@@ -360,7 +350,6 @@ export default function Transcribe() {
 
     setBusy(true);
     setError("");
-    setCopied(false);
 
     try {
       const res = await fetch(
@@ -397,36 +386,14 @@ export default function Transcribe() {
     }
   }
 
-  async function copyTranscript() {
-    if (!result?.text) return;
-    try {
-      await navigator.clipboard.writeText(result.text);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setError(t("transcribe.errorGeneric"));
-    }
-  }
-
-  function downloadVtt() {
-    if (!result) return;
-    const vtt =
-      result.vtt ||
-      "WEBVTT\n\n" +
-        result.segments
-          .map(
-            (s) =>
-              `${formatVttTime(s.start)} --> ${formatVttTime(s.end)}\n${s.text}`
-          )
-          .join("\n\n");
-    const blob = new Blob([vtt], { type: "text/vtt" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "terrastium-transcript.vtt";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  React.useEffect(() => {
+    if (!upload || busy || extracting || result || duration <= 0) return;
+    if (autoRunRef.current === upload) return;
+    autoRunRef.current = upload;
+    void transcribe();
+    // Auto-run once per uploaded file so the dashboard goes straight to clips.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [upload, busy, extracting, duration, result]);
 
   const usedPct = quota
     ? Math.min(
@@ -560,23 +527,25 @@ export default function Transcribe() {
             </div>
           )}
 
-          <div className="tool-actions">
-            <button
-              type="button"
-              className="btn primary"
-              onClick={transcribe}
-              disabled={busy || extracting || !upload || duration <= 0}
-            >
-              {busy ? t("transcribe.processing") : t("transcribe.start")}
-            </button>
-            <span className="muted">{actionHint}</span>
-          </div>
+          {(!result || !!error) && (
+            <div className="tool-actions">
+              <button
+                type="button"
+                className="btn primary"
+                onClick={transcribe}
+                disabled={busy || extracting || !upload || duration <= 0}
+              >
+                {busy ? t("transcribe.processing") : t("transcribe.start")}
+              </button>
+              <span className="muted">{actionHint}</span>
+            </div>
+          )}
         </div>
       )}
 
       {error && <p className="status error">{error}</p>}
 
-      {busy && (
+      {busy && !result && (
         <div className="status">
           <span className="spinner" /> {t("transcribe.processingHint")}
         </div>
@@ -584,67 +553,16 @@ export default function Transcribe() {
 
       {result && (
         <div className="result">
-          <div className="result-head">
-            <div>
-              <h3>{t("transcribe.transcript")}</h3>
-              <span className="muted mono">
-                {result.word_count} {t("transcribe.words")}
-                {result.language ? ` · ${result.language}` : ""}
-              </span>
-            </div>
-            <div className="tool-actions">
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={copyTranscript}
-              >
-                {copied ? t("transcribe.copied") : t("transcribe.copy")}
-              </button>
-              <button type="button" className="btn ghost" onClick={downloadVtt}>
-                {t("transcribe.download")}
-              </button>
-            </div>
-          </div>
-
-          {result.text ? (
-            <p className="transcript">{result.text}</p>
-          ) : (
+          {result.segments.length === 0 ? (
             <p className="muted">{t("transcribe.noSpeech")}</p>
-          )}
-
-          {result.segments.length > 0 && (
-            <>
-              <h4>{t("transcribe.segments")}</h4>
-              <ul className="segments">
-                {result.segments.map((seg, i) => (
-                  <li key={i}>
-                    <button
-                      type="button"
-                      className="segment"
-                      onClick={() => {
-                        const player = mediaRef.current;
-                        if (!player) return;
-                        previewStopRef.current = null;
-                        player.currentTime = seg.start;
-                        void player.play();
-                      }}
-                    >
-                      <span className="mono time">{formatTime(seg.start)}</span>
-                      <span>{seg.text}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-
-          {result.segments.length > 0 && (
+          ) : (
             <Highlights
               key={resultId}
               segments={result.segments}
               duration={result.duration}
               language={result.language}
               highlightRemaining={quota?.highlight_remaining ?? null}
+              autoRun
               onPreview={previewClip}
               onExport={source?.url ? (clip) => setExportTarget(clip) : undefined}
               onExportMulti={source?.url ? (clips) => setExportMultiTarget(clips) : undefined}

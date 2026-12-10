@@ -23,6 +23,7 @@ type Props = {
   duration: number;
   language?: string | null;
   highlightRemaining?: number | null;
+  autoRun?: boolean;
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
@@ -34,14 +35,6 @@ function formatTime(totalSeconds: number) {
   const m = Math.floor(safe / 60);
   const s = safe % 60;
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
-}
-
-function clipExcerpt(segments: Segment[], start: number, end: number) {
-  const text = segments
-    .filter((segment) => segment.end > start + 0.05 && segment.start < end - 0.05)
-    .map((segment) => segment.text)
-    .join(" ");
-  return text.length > 420 ? `${text.slice(0, 417).trimEnd()}…` : text;
 }
 
 function hashtagsFor(clip: HighlightClip) {
@@ -62,6 +55,7 @@ export default function Highlights({
   duration,
   language,
   highlightRemaining,
+  autoRun,
   onPreview,
   onExport,
   onExportMulti,
@@ -90,9 +84,28 @@ export default function Highlights({
   const [trimTarget, setTrimTarget] = React.useState<number | null>(null);
   const [trimValues, setTrimValues] = React.useState<{ [key: number]: { start: number; end: number } }>({});
   const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
+  const [moreLoading, setMoreLoading] = React.useState(false);
+  const [moreInfo, setMoreInfo] = React.useState("");
+  const autoRanRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!autoRun || autoRanRef.current) return;
+    autoRanRef.current = true;
+    if (remaining === 0) {
+      setError(t("highlights.errorQuota"));
+      return;
+    }
+    void findHighlights();
+    // Run once per mounted result; later refreshes stay manual.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoRun]);
 
   async function findHighlights() {
-    if (loading) return;
+    if (loading || moreLoading) return;
+    if (remaining === 0) {
+      setError(t("highlights.errorQuota"));
+      return;
+    }
     setLoading(true);
     setError("");
     setLoaded(false);
@@ -100,6 +113,7 @@ export default function Highlights({
     setSelectedClips(new Set());
     setTrimTarget(null);
     setTrimValues({});
+    setMoreInfo("");
 
     try {
       const res = await fetch("/api/highlights", {
@@ -137,6 +151,64 @@ export default function Highlights({
       setError(t("highlights.error"));
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function findMore() {
+    if (loading || moreLoading || clips.length === 0) return;
+    if (remaining === 0) {
+      setError(t("highlights.errorQuota"));
+      return;
+    }
+    setMoreLoading(true);
+    setMoreInfo("");
+    setError("");
+
+    try {
+      const res = await fetch("/api/highlights", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          duration,
+          segments,
+          language: language || undefined,
+          count: clipCount,
+          duration_preset: durationPreset,
+          focus: focus.trim() || undefined,
+          exclude: clips.map((clip) => ({ start: clip.start, end: clip.end })),
+        }),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(
+          res.status === 429
+            ? t("highlights.errorQuota")
+            : data?.detail || data?.error || t("highlights.error")
+        );
+        return;
+      }
+
+      if (typeof data.highlight_remaining === "number") {
+        setRemaining(data.highlight_remaining);
+      }
+
+      const incoming = Array.isArray(data.clips) ? (data.clips as Clip[]) : [];
+      if (!incoming.length) {
+        setMoreInfo(t("highlights.moreEmpty"));
+        return;
+      }
+
+      const nextClips = [...clips, ...incoming];
+      setClips(nextClips);
+      setLoaded(true);
+      const hasHeuristic = nextClips.some((clip) => clip.origin === "heuristic");
+      const hasAi = nextClips.some((clip) => clip.origin !== "heuristic");
+      setSource(hasHeuristic ? (hasAi ? "mixed" : "heuristic") : hasAi ? "ai" : "");
+    } catch {
+      setError(t("highlights.error"));
+    } finally {
+      setMoreLoading(false);
     }
   }
 
@@ -238,7 +310,7 @@ export default function Highlights({
                 onClick={() => onExportMulti?.(
                   clips.filter((_, index) => selectedClips.has(index))
                 )}
-                disabled={loading}
+                disabled={loading || moreLoading}
               >
                 {t("highlights.exportSelected")}
               </button>
@@ -254,13 +326,27 @@ export default function Highlights({
               {t("highlights.selectAll")}
             </button>
           )}
+          {clips.length > 0 && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={findMore}
+              disabled={loading || moreLoading || remaining === 0}
+            >
+              {moreLoading ? t("highlights.findingMore") : t("highlights.more")}
+            </button>
+          )}
           <button
             type="button"
             className="btn"
             onClick={findHighlights}
-            disabled={loading}
+            disabled={loading || moreLoading}
           >
-            {loading ? t("highlights.finding") : t("highlights.button")}
+            {loading
+              ? t("highlights.finding")
+              : clips.length > 0
+                ? t("highlights.regenerate")
+                : t("highlights.button")}
           </button>
         </div>
       </div>
@@ -271,7 +357,7 @@ export default function Highlights({
           <select
             value={clipCount}
             onChange={(event) => setClipCount(Number(event.target.value))}
-            disabled={loading}
+            disabled={loading || moreLoading}
           >
             <option value={3}>3</option>
             <option value={5}>5</option>
@@ -285,7 +371,7 @@ export default function Highlights({
             onChange={(event) =>
               setDurationPreset(event.target.value as "short" | "medium" | "long")
             }
-            disabled={loading}
+            disabled={loading || moreLoading}
           >
             <option value="short">{t("highlights.durationShort")}</option>
             <option value="medium">{t("highlights.durationMedium")}</option>
@@ -300,7 +386,7 @@ export default function Highlights({
             maxLength={120}
             onChange={(event) => setFocus(event.target.value)}
             placeholder={t("highlights.focusPlaceholder")}
-            disabled={loading}
+            disabled={loading || moreLoading}
           />
         </label>
       </div>
@@ -308,6 +394,12 @@ export default function Highlights({
       {loading && (
         <div className="status">
           <span className="spinner" /> {t("highlights.finding")}
+        </div>
+      )}
+
+      {moreLoading && (
+        <div className="status">
+          <span className="spinner" /> {t("highlights.findingMore")}
         </div>
       )}
 
@@ -321,6 +413,10 @@ export default function Highlights({
         </p>
       )}
 
+      {moreInfo && !loading && !error && (
+        <p className="muted tiny">{moreInfo}</p>
+      )}
+
       {loaded && clips.length === 0 && !error && (
         <p className="muted">{t("highlights.empty")}</p>
       )}
@@ -330,7 +426,6 @@ export default function Highlights({
           {clips.map((clip, index) => {
             const isTrimming = trimTarget === index;
             const { start: tStart, end: tEnd } = getTrim(clip);
-            const excerpt = clipExcerpt(segments, tStart, tEnd);
             return (
               <li
                 className={`highlight ${isTrimming ? "trimming" : ""} ${
@@ -382,12 +477,6 @@ export default function Highlights({
                       <span key={kw} className="keyword-chip">{kw}</span>
                     ))}
                   </div>
-                )}
-                {excerpt && (
-                  <details className="clip-transcript">
-                    <summary>{t("highlights.transcript")}</summary>
-                    <p>{excerpt}</p>
-                  </details>
                 )}
                 <div className="tool-actions">
                   <button

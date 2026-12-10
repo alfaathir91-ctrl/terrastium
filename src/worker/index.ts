@@ -305,6 +305,12 @@ type ClipCandidate = {
   origin: ClipOrigin;
 };
 
+type TimeRange = { start: number; end: number };
+
+function overlapsAny(start: number, end: number, ranges: TimeRange[]) {
+  return ranges.some((range) => start < range.end - 0.05 && end > range.start + 0.05);
+}
+
 function clipRangeFor(preset: unknown): ClipRange {
   if (preset === "short") return { min: 10, max: 25 };
   if (preset === "long") return { min: 40, max: 80 };
@@ -437,6 +443,44 @@ function emojiForTags(tags: string[]) {
   return "✨";
 }
 
+const CONTINUATION_START =
+  /^(dan|tapi|tetapi|padahal|namun|karena|jadi|makanya|sebaliknya|bahkan|hasilnya|itulah|itu|ini|mereka|dia|ia|hal ini|oleh karena itu|selain itu|di samping itu|dengan begitu|artinya|maksudnya|sementara itu)\b/i;
+
+const NEW_TOPIC_START =
+  /^(?:(?:kebiasaan|tips|trik|langkah|poin|cara|hal|fakta|alasan|kesalahan|rahasia)\s+(?:ke[- ]?(?:\d+|satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh)|pertama|kedua|ketiga|keempat|kelima|keenam|ketujuh|kedelapan|kesembilan|kesepuluh|selanjutnya|berikutnya|terakhir)|(?:pertama|kedua|ketiga|keempat|kelima|keenam|ketujuh|kedelapan|kesembilan|kesepuluh|selanjutnya|berikutnya|terakhir|selain itu|di sisi lain|sebaliknya|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|next|then|finally|lastly))\b/i;
+
+const OUTRO_START =
+  /^(kalau video ini|jika video ini|jangan lupa (like|subscribe|follow|simpan|bagikan)|like and subscribe|subscribe (to|for)|follow (me|us|for more)|simpan dan bagikan|bagikan video ini|terima kasih sudah menonton|sampai jumpa|see you (next|in)|thanks for watching|don't forget to)\b/i;
+
+const RESULT_OPENER =
+  /^(your (blood sugar|stress|sleep|energy|focus|mood|health|weight|productivity)|the (result|effect|benefit)|this (means|is why|happens)|that (means|is why|happens)|as a result|because of (this|that)|which means|it (helps|works|means)|gula darah|kadar gula|otak kita|hasilnya|alhasil|efeknya|dampaknya|itu berarti|ini berarti|itu sebabnya)\b/i;
+
+function opensMidThought(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  const core = trimmed.replace(/^[^\p{L}\p{N}]+/u, "");
+  if (/^\p{Ll}/u.test(core)) return true;
+  return CONTINUATION_START.test(trimmed);
+}
+
+function startsNewTopic(text: string) {
+  return NEW_TOPIC_START.test(text.trim());
+}
+
+function isOutro(text: string) {
+  return OUTRO_START.test(text.trim());
+}
+
+function opensWithResult(text: string) {
+  return RESULT_OPENER.test(text.trim());
+}
+
+function endsMidSentence(text: string) {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+  return !/[.!?…]["'”’)\]]?$/.test(trimmed);
+}
+
 function fitWindow(
   segments: Segment[],
   startIndex: number,
@@ -448,8 +492,9 @@ function fitWindow(
   let endIdx = Math.min(endIndex, segments.length - 1);
   if (startIdx > endIdx) return null;
 
-  const start = segments[startIdx].start;
+  let start = segments[startIdx].start;
   let end = Math.min(segments[endIdx].end, duration);
+  const stopAtNewTopic = range.max <= 45;
 
   // Trim from the end on segment boundaries instead of cutting a sentence in half.
   while (endIdx > startIdx && end - start > range.max) {
@@ -457,8 +502,57 @@ function fitWindow(
     end = Math.min(segments[endIdx].end, duration);
   }
 
-  // Extend only when the model window is shorter than the requested minimum.
+  // Never end a clip on an outro or call to action.
+  while (endIdx > startIdx && isOutro(segments[endIdx].text)) {
+    endIdx--;
+    end = Math.min(segments[endIdx].end, duration);
+  }
+
+  // Pull in up to two setup lines when the window would open mid-thought.
+  let contextLines = 0;
+  while (startIdx > 0 && contextLines < 2 && opensMidThought(segments[startIdx].text)) {
+    const prevStart = segments[startIdx - 1].start;
+    if (end - prevStart > range.max) break;
+    startIdx--;
+    start = prevStart;
+    contextLines++;
+  }
+
+  // If the clip opens on a result that refers to the previous action, include
+  // that action so the payoff has context.
+  if (startIdx > 0 && opensWithResult(segments[startIdx].text)) {
+    const prevStart = segments[startIdx - 1].start;
+    if (end - prevStart <= range.max) {
+      startIdx--;
+      start = prevStart;
+    }
+  }
+
+  // A short window usually starts on a payoff line. Add one setup line from
+  // before it instead of jumping forward into the next topic.
+  if (end - start < range.min && startIdx > 0) {
+    const prevStart = segments[startIdx - 1].start;
+    if (end - prevStart <= range.max) {
+      startIdx--;
+      start = prevStart;
+    }
+  }
+
+  // Extend to the requested minimum, but never cross into a new enumerator.
   while (endIdx + 1 < segments.length && end - start < range.min) {
+    if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
+    if (isOutro(segments[endIdx + 1].text)) break;
+    const nextEnd = Math.min(segments[endIdx + 1].end, duration);
+    if (nextEnd - start > range.max) break;
+    endIdx++;
+    end = nextEnd;
+  }
+
+  // Finish a sentence that the transcript split before its terminal punctuation.
+  while (
+    endIdx + 1 < segments.length &&
+    endsMidSentence(segments[endIdx].text)
+  ) {
     const nextEnd = Math.min(segments[endIdx + 1].end, duration);
     if (nextEnd - start > range.max) break;
     endIdx++;
@@ -522,11 +616,16 @@ function buildCandidate(params: {
   };
 }
 
-function rankClips(list: ClipCandidate[], count: number) {
+function rankClips(
+  list: ClipCandidate[],
+  count: number,
+  blocked: TimeRange[] = []
+) {
   const sorted = [...list].sort((a, b) => b.virality - a.virality);
   const kept: ClipCandidate[] = [];
   for (const clip of sorted) {
     if (kept.length >= count) break;
+    if (overlapsAny(clip.start, clip.end, blocked)) continue;
     if (kept.some((other) => clip.start < other.end && clip.end > other.start)) {
       continue;
     }
@@ -540,7 +639,8 @@ function normalizeClips(
   segments: Segment[],
   duration: number,
   count: number,
-  range: ClipRange
+  range: ClipRange,
+  blocked: TimeRange[] = []
 ) {
   const parsed = extractJson(raw);
   const extracted = extractClipObjects(raw);
@@ -638,28 +738,39 @@ function normalizeClips(
     );
   }
 
-  return rankClips(clips, count);
+  return rankClips(clips, count, blocked);
 }
 
 function heuristicClips(
   segments: Segment[],
   duration: number,
   count: number,
-  range: ClipRange
+  range: ClipRange,
+  blocked: TimeRange[] = []
 ) {
   const candidates: ClipCandidate[] = [];
   const seen = new Set<string>();
+  const target = Math.min(
+    range.max,
+    range.min + Math.round((range.max - range.min) * 0.2)
+  );
+  const stopAtNewTopic = range.max <= 45;
 
   for (let i = 0; i < segments.length; i++) {
+    if (isOutro(segments[i].text)) continue;
     const start = segments[i].start;
     let endIdx = i;
     let end = Math.min(segments[endIdx].end, duration);
 
     while (endIdx + 1 < segments.length && end - start < range.min) {
+      if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
+      if (isOutro(segments[endIdx + 1].text)) break;
       endIdx++;
       end = Math.min(segments[endIdx].end, duration);
     }
-    while (endIdx + 1 < segments.length) {
+    while (endIdx + 1 < segments.length && end - start < target) {
+      if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
+      if (isOutro(segments[endIdx + 1].text)) break;
       const nextEnd = Math.min(segments[endIdx + 1].end, duration);
       if (nextEnd - start > range.max) break;
       endIdx++;
@@ -668,6 +779,7 @@ function heuristicClips(
 
     const seconds = end - start;
     if (seconds < Math.min(range.min, 8) || seconds > range.max) continue;
+    if (overlapsAny(start, end, blocked)) continue;
 
     const text = segments
       .slice(i, endIdx + 1)
@@ -678,19 +790,22 @@ function heuristicClips(
     seen.add(key);
 
     const signal = analyzeWindow(text, seconds);
+    let score = signal.score;
+    if (i > 0 && opensMidThought(segments[i].text)) score -= 10;
+    if (endsMidSentence(segments[endIdx].text)) score -= 6;
     candidates.push(
       buildCandidate({
         text,
         start,
         end,
-        score: signal.score,
+        score,
         tags: signal.tags,
         origin: "heuristic",
       })
     );
   }
 
-  return rankClips(candidates, count);
+  return rankClips(candidates, count, blocked);
 }
 
 function extractSegments(result: any): Segment[] {
@@ -913,7 +1028,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M14",
+        version: "M16",
         ai: Boolean(env.AI),
         db: Boolean(env.DB),
         highlights: HIGHLIGHT_MODEL,
@@ -1116,6 +1231,18 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const range = clipRangeFor(body?.duration_preset);
       const focus = cleanText(body?.focus, 120);
       const language = languageLabel(body?.language);
+      const blocked: TimeRange[] = (Array.isArray(body?.exclude) ? body.exclude : [])
+        .slice(0, 20)
+        .map((item: any) => ({
+          start: Number(item?.start),
+          end: Number(item?.end),
+        }))
+        .filter(
+          (item: TimeRange) =>
+            Number.isFinite(item.start) &&
+            Number.isFinite(item.end) &&
+            item.end > item.start
+        );
 
       const systemPrompt =
         "You are a short-form video editor selecting clips for TikTok, Reels and Shorts. " +
@@ -1126,8 +1253,16 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         "Never return a single short line unless the transcript ends. " +
         "Spread the clips across different parts of the video and return exactly the requested number when there is enough material. " +
         "Copy the first line's start and the last line's end from the transcript timestamps so each clip starts and ends on a complete sentence. " +
-        "The hook must be spoken in the first three seconds. " +
+        "Every clip must be understandable on its own: open with the line that sets up the topic and close after the payoff. " +
+        "Never open on a continuation, consequence, or pronoun that refers to something outside the clip; include the setup line or two before it instead. " +
+        "Avoid starting a clip with a line that begins with a conjunction such as 'and', 'but', 'so', 'because', 'this' or 'that' in the transcript's language. " +
+        "The hook must be an intriguing, self-contained sentence spoken inside the clip; it does not have to be the literal first line. " +
         "Prefer strong hooks, surprising claims, practical tips, or emotional moments. " +
+        (blocked.length
+          ? `Do not return clips that overlap these existing time ranges: ${blocked
+              .map((item) => `${item.start}-${item.end}s`)
+              .join(", ")}. `
+          : "") +
         (language
           ? `Write title, hook, reason and keywords in ${language}, the language spoken in the transcript. `
           : "Write title, hook, reason and keywords in the same language as the transcript. ") +
@@ -1142,7 +1277,10 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
 
       const userPrompt =
         `Transcript (start-end seconds | text):\n${transcript}\n\n` +
-        `Pick up to ${count} strongest clips. Copy start and end from the timestamps above.`;
+        `Pick up to ${count} strongest clips. Copy start and end from the timestamps above.` +
+        (blocked.length
+          ? " Choose different moments that do not overlap the existing time ranges."
+          : "");
 
       const clipSchema = {
         type: "object",
@@ -1217,7 +1355,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
                 ? JSON.stringify(responseValue)
                 : String(result?.choices?.[0]?.message?.content ?? "");
           modelUsed = attempt.model;
-          clips = normalizeClips(rawText, segments, duration, count, range);
+          clips = normalizeClips(rawText, segments, duration, count, range, blocked);
           if (clips.length === 0) lastError = "empty result";
         } catch (e: any) {
           lastError = String(e?.message || e);
@@ -1240,7 +1378,17 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       // Keep the tool useful when the model returns truncated or unusable JSON:
       // fill the remaining slots from transcript signals and label them honestly.
       if (clips.length < count) {
-        const extras = heuristicClips(segments, duration, count, range).filter(
+        const blockedByExisting = [
+          ...blocked,
+          ...clips.map((clip) => ({ start: clip.start, end: clip.end })),
+        ];
+        const extras = heuristicClips(
+          segments,
+          duration,
+          count,
+          range,
+          blockedByExisting
+        ).filter(
           (candidate) =>
             !clips.some(
               (clip) =>
@@ -1248,7 +1396,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
             )
         );
         extrasCount = extras.length;
-        clips = rankClips([...clips, ...extras], count);
+        clips = rankClips([...clips, ...extras], count, blocked);
       }
 
       const source =
