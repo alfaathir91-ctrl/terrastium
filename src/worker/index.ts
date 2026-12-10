@@ -84,13 +84,10 @@ async function readLimited(res: Response, max: number): Promise<Uint8Array | nul
 
 
 const PIPED_INSTANCES = [
+  "https://pipedapi.ducks.party",
+  "https://api.piped.private.coffee",
   "https://pipedapi.kavin.rocks",
   "https://pipedapi.reallyaweso.me",
-  "https://api.piped.private.coffee",
-  "https://pipedapi.darkness.services",
-  "https://pipedapi.drgns.space",
-  "https://pipedapi.lunar.icu",
-  "https://piped-api.lunar.icu",
 ];
 
 function decodeEntities(t: string) {
@@ -163,6 +160,29 @@ function parseYouTubeId(u: URL): string {
     }
   }
   return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : "";
+}
+
+async function youtubeMeta(videoId: string): Promise<{
+  title: string | null;
+  author: string | null;
+  thumbnail: string | null;
+}> {
+  try {
+    const watch = encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`);
+    const r = await fetch(`https://www.youtube.com/oembed?url=${watch}&format=json`, {
+      headers: { "User-Agent": "Terrastium/1.0" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!r.ok) throw new Error(`http ${r.status}`);
+    const d: any = await r.json();
+    return {
+      title: typeof d?.title === "string" && d.title.trim() ? d.title.trim() : null,
+      author: typeof d?.author_name === "string" && d.author_name.trim() ? d.author_name.trim() : null,
+      thumbnail: typeof d?.thumbnail_url === "string" ? d.thumbnail_url : null,
+    };
+  } catch {
+    return { title: null, author: null, thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` };
+  }
 }
 
 function extractBalancedJson(text: string, marker: string): any | null {
@@ -963,11 +983,13 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const videoId = parseYouTubeId(parsed);
       if (!videoId) return json({ error: "Invalid YouTube URL", code: "invalid_url" }, 400);
 
+      // Best-effort metadata for the in-app YouTube player. Never blocks captions for long.
+      const meta = await youtubeMeta(videoId);
       const finish = (segs: Segment[], language: string | null, source: string, extra: Record<string, unknown> = {}) => {
         const segments = segs.filter((x) => x.text).slice(0, 1200);
         if (!segments.length) return json({ error: "Transcript was empty", code: "empty" }, 404);
         const fullText = segments.map((x) => x.text).join(" ");
-        return json({ videoId, language, segments, text: fullText.slice(0, 20000), source, ...extra });
+        return json({ videoId, language, segments, text: fullText.slice(0, 20000), source, ...meta, ...extra });
       };
 
       // 1) Direct from YouTube (often blocked from datacenter IPs)
@@ -1007,9 +1029,14 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         directFail = e?.name === "TimeoutError" ? "timeout" : "fetch_failed";
       }
 
-      // 2) Fallback: captions via Piped
+      // 2) Fallback: captions via Piped. A second round absorbs transient 502s.
       try {
-        const via = await transcriptViaPiped(videoId);
+        let via: { segments: Segment[]; language: string | null; instance: string };
+        try {
+          via = await transcriptViaPiped(videoId);
+        } catch {
+          via = await transcriptViaPiped(videoId);
+        }
         return finish(via.segments, via.language, "piped-captions", { instance: via.instance });
       } catch {
         const noCaps = directFail === "no_captions";

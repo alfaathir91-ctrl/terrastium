@@ -5,6 +5,8 @@ import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
 import EditorModal from "./EditorModal";
+import YouTubePlayer from "./YouTubePlayer";
+import type { YouTubeHandle } from "./YouTubePlayer";
 import Icon from "./Icon";
 import {
   canExtractAudio,
@@ -38,8 +40,11 @@ type Quota = {
 type Source = {
   name: string;
   size: number;
-  kind: "audio" | "video";
+  kind: "audio" | "video" | "youtube";
   url: string;
+  youtubeId?: string;
+  poster?: string;
+  author?: string | null;
 };
 
 function formatTime(totalSeconds: number) {
@@ -83,6 +88,12 @@ export default function Transcribe() {
   const [urlInput, setUrlInput] = React.useState("");
   const [urlBusy, setUrlBusy] = React.useState(false);
   const autoRunRef = React.useRef<File | null>(null);
+  const hasResultRef = React.useRef(false);
+  const ytRef = React.useRef<YouTubeHandle | null>(null);
+  const ytWrapRef = React.useRef<HTMLDivElement | null>(null);
+  const attachRef = React.useRef<HTMLInputElement | null>(null);
+
+  hasResultRef.current = !!result;
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 300;
   const maxBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
@@ -105,12 +116,15 @@ export default function Transcribe() {
   }, [loadQuota]);
 
   React.useEffect(() => {
-    if (!source) return;
+    if (!source?.url) return;
     return () => URL.revokeObjectURL(source.url);
   }, [source]);
 
   React.useEffect(() => {
     if (!source || source.kind !== "video" || !mediaReady) return;
+    // A YouTube transcript already exists: the attached file is only the export
+    // source, so there is no need to re-extract or re-transcribe it.
+    if (hasResultRef.current) return;
     const controller = new AbortController();
     let cancelled = false;
 
@@ -160,32 +174,43 @@ export default function Transcribe() {
     event.target.value = "";
     if (!picked) return;
 
+    const ext = picked.name.split(".").pop()?.toLowerCase() || "";
     const kind = picked.type.startsWith("video/")
       ? "video"
       : picked.type.startsWith("audio/")
         ? "audio"
-        : null;
+        : ["mp4", "mov", "m4v", "webm", "mkv"].includes(ext)
+          ? "video"
+          : ["mp3", "wav", "m4a", "ogg", "aac", "flac"].includes(ext)
+            ? "audio"
+            : null;
 
     if (!kind) {
       setError(t("transcribe.errorType"));
       return;
     }
-    if (kind === "video" && !canExtractAudio()) {
+
+    // When a YouTube transcript is already loaded, the picked file only becomes
+    // the export source. Keep the clips and timestamps intact.
+    const keepTranscript = hasResultRef.current;
+    if (kind === "video" && !keepTranscript && !canExtractAudio()) {
       setError(t("transcribe.errorUnsupported"));
       return;
     }
 
     setError("");
-    setResult(null);
-    setExportTarget(null);
-    setExportMultiTarget(null);
-    setEditTarget(null);
-    setDuration(0);
-    setExtractPct(0);
-    setExtracting(false);
+    if (!keepTranscript) {
+      setResult(null);
+      setExportTarget(null);
+      setExportMultiTarget(null);
+      setEditTarget(null);
+      setDuration(0);
+      setExtractPct(0);
+      setExtracting(false);
+      autoRunRef.current = null;
+    }
     setMediaReady(false);
-    autoRunRef.current = null;
-    setUpload(kind === "audio" ? picked : null);
+    setUpload(kind === "audio" && !keepTranscript ? picked : null);
     setSource({
       name: picked.name,
       size: picked.size,
@@ -230,29 +255,35 @@ export default function Transcribe() {
         setEditTarget(null);
         setDuration(0);
         setMediaReady(false);
+        setUpload(null);
         autoRunRef.current = null;
         try {
-          // 1) Try resolve actual media (best-effort via public Piped instances)
-          const r = await fetch(`/api/resolve-media?url=${encodeURIComponent(parsed.toString())}`);
-          const resolved = await r.json();
-          if (r.ok && resolved?.mediaUrl) {
-            const kind: "audio" | "video" = resolved.kind === "audio" ? "audio" : "video";
-            const name = (resolved.title || `YouTube ${resolved.videoId || ""}`).trim();
-            // Try loading directly; browser will use it if CORS allows
-            setSource({ name, size: 0, kind, url: String(resolved.mediaUrl) });
-            setError(t("transcribe.errorYoutubeResolved"));
-            setUrlBusy(false);
-            return;
-          }
-
-          // 2) Fallback: transcript-only from captions
-          const res = await fetch(`/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`);
+          // Captions are the reliable zero-budget path. Media playback happens
+          // through the official YouTube embed, never a scraped stream URL.
+          const res = await fetch(
+            `/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`
+          );
           const data = await res.json();
           if (!res.ok) throw new Error(data?.error || t("transcribe.errorYoutube"));
           const segs = Array.isArray(data.segments) ? data.segments : [];
-          const dur = segs.length ? Number(segs[segs.length - 1].end || 0) : 0;
+          if (!segs.length) throw new Error(t("transcribe.errorYoutube"));
+
+          const id = String(data.videoId || "");
+          const lastEnd = Number(segs[segs.length - 1]?.end || 0);
+          const dur = Number(data.duration) > 0 ? Number(data.duration) : lastEnd;
+
           setDuration(dur);
-          setSource({ name: `YouTube ${data.videoId || ""}`.trim(), size: 0, kind: "video", url: "" });
+          setSource({
+            name: String(data.title || `YouTube ${id}`).trim(),
+            size: 0,
+            kind: "youtube",
+            url: "",
+            youtubeId: id,
+            poster:
+              data.thumbnail ||
+              (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : undefined),
+            author: data.author || null,
+          });
           setResult({
             text: String(data.text || ""),
             word_count: String(data.text || "").trim().split(/\s+/).filter(Boolean).length,
@@ -260,10 +291,13 @@ export default function Transcribe() {
             language_probability: null,
             vtt: "",
             duration: dur,
-            segments: segs.map((s: any) => ({ start: Number(s.start||0), end: Number(s.end||0), text: String(s.text||"") })),
+            segments: segs.map((s: any) => ({
+              start: Number(s.start || 0),
+              end: Number(s.end || 0),
+              text: String(s.text || ""),
+            })),
           });
-          setResultId((id) => id + 1);
-          setError(t("transcribe.errorYoutubeTranscript"));
+          setResultId((value) => value + 1);
         } catch (e: any) {
           setError(String(e?.message || e) || t("transcribe.errorYoutube"));
         } finally {
@@ -327,6 +361,17 @@ export default function Transcribe() {
   }
 
   function previewClip(start: number, end: number) {
+    if (source?.kind === "youtube") {
+      const wrap = ytWrapRef.current;
+      if (wrap) {
+        const rect = wrap.getBoundingClientRect();
+        if (rect.top < 0 || rect.bottom > window.innerHeight) {
+          wrap.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      }
+      ytRef.current?.playRange(start, end);
+      return;
+    }
     const player = mediaRef.current;
     if (!player) return;
     previewStopRef.current = end;
@@ -539,12 +584,23 @@ export default function Transcribe() {
           <div className="file-meta">
             <div className="file-title">
               <span className="file-icon">
-                <Icon name={source.kind === "video" ? "film" : "waveform"} size={18} />
+                <Icon
+                  name={
+                    source.kind === "video"
+                      ? "film"
+                      : source.kind === "youtube"
+                        ? "youtube"
+                        : "waveform"
+                  }
+                  size={18}
+                />
               </span>
               <div>
                 <strong>{source.name}</strong>
                 <div className="muted mono">
-                  {(source.size / 1024 / 1024).toFixed(2)} MB
+                  {source.kind === "youtube"
+                    ? `YouTube${source.author ? ` · ${source.author}` : ""}`
+                    : `${(source.size / 1024 / 1024).toFixed(2)} MB`}
                   {duration > 0 && ` · ${formatTime(duration)}`}
                   {source.kind === "video" && ` · ${t("transcribe.video")}`}
                 </div>
@@ -556,29 +612,69 @@ export default function Transcribe() {
             </button>
           </div>
 
-          {source.url ? (source.kind === "video" ? (
-            <video
-              ref={mediaRef as React.RefObject<HTMLVideoElement>}
-              src={source.url}
-              controls
-              playsInline
-              preload="metadata"
-              onLoadedMetadata={onMediaReady}
-              onTimeUpdate={onTimeUpdate}
-              onError={() => setError(t("transcribe.errorAudio"))}
-            />
+          {source.kind === "youtube" && source.youtubeId ? (
+            <div ref={ytWrapRef}>
+              <YouTubePlayer
+                ref={ytRef}
+                videoId={source.youtubeId}
+                title={source.name}
+                poster={source.poster}
+                onReady={(value) => {
+                  if (value > 0) {
+                    setDuration((current) => Math.max(current, value));
+                  }
+                }}
+              />
+            </div>
+          ) : source.url ? (
+            source.kind === "video" ? (
+              <video
+                ref={mediaRef as React.RefObject<HTMLVideoElement>}
+                src={source.url}
+                controls
+                playsInline
+                preload="metadata"
+                onLoadedMetadata={onMediaReady}
+                onTimeUpdate={onTimeUpdate}
+                onError={() => setError(t("transcribe.errorAudio"))}
+              />
+            ) : (
+              <audio
+                ref={mediaRef as React.RefObject<HTMLAudioElement>}
+                src={source.url}
+                controls
+                preload="metadata"
+                onLoadedMetadata={onMediaReady}
+                onTimeUpdate={onTimeUpdate}
+                onError={() => setError(t("transcribe.errorAudio"))}
+              />
+            )
           ) : (
-            <audio
-              ref={mediaRef as React.RefObject<HTMLAudioElement>}
-              src={source.url}
-              controls
-              preload="metadata"
-              onLoadedMetadata={onMediaReady}
-              onTimeUpdate={onTimeUpdate}
-              onError={() => setError(t("transcribe.errorAudio"))}
-            />
-          )) : (
             <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
+          )}
+
+          {source.kind === "youtube" && result && (
+            <div className="yt-attach">
+              <div className="yt-attach-copy">
+                <strong>{t("transcribe.ytExportTitle")}</strong>
+                <span className="muted tiny">{t("transcribe.ytExportHint")}</span>
+              </div>
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => attachRef.current?.click()}
+              >
+                <Icon name="upload" size={15} />
+                {t("transcribe.ytAttach")}
+              </button>
+              <input
+                ref={attachRef}
+                type="file"
+                accept="video/*,audio/*"
+                hidden
+                onChange={onPick}
+              />
+            </div>
           )}
 
           {source.kind === "video" && extracting && (
@@ -651,7 +747,7 @@ export default function Transcribe() {
         </div>
       )}
 
-      {exportTarget && source && (
+      {exportTarget && source && source.kind !== "youtube" && (
         <ExportModal
           clip={exportTarget}
           sourceUrl={source.url}
@@ -660,7 +756,7 @@ export default function Transcribe() {
           onClose={() => setExportTarget(null)}
         />
       )}
-      {exportMultiTarget && source && (
+      {exportMultiTarget && source && source.kind !== "youtube" && (
         <ExportMultiModal
           clips={exportMultiTarget}
           sourceUrl={source.url}
@@ -669,7 +765,7 @@ export default function Transcribe() {
           onClose={() => setExportMultiTarget(null)}
         />
       )}
-      {editTarget && source && (
+      {editTarget && source && source.kind !== "youtube" && (
         <EditorModal
           clip={editTarget}
           sourceUrl={source.url}

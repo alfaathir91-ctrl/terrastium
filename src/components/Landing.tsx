@@ -3,6 +3,50 @@ import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
+import { TiltedGridHero, type TiltedGridImage } from "./ui/tilted-grid-hero";
+
+const SHOWCASE_IMAGES: TiltedGridImage[] = [
+  {
+    src: "https://images.unsplash.com/photo-1590602847861-f357a9332bbc?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Close-up of a microphone on a boom arm",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Music studio with guitars, a mixing console, and purple lighting",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1589903308904-1010c2294adc?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Podcast microphone and headphones beside an editing timeline",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Stage microphone lit by warm concert lights",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Photographer on a mountain peak above the clouds",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Video editing timeline on a monitor",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Film clapperboard held up in a desert",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Performer with a microphone in stage smoke",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1524253482453-3fed8d2fe12b?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Concert crowd filming with phones",
+  },
+  {
+    src: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
+    alt: "Portrait of a man against a dark background",
+  },
+];
 
 function HeroDemo() {
   const { t } = useLanguage();
@@ -348,6 +392,55 @@ function ProcessSection() {
   );
 }
 
+function ShowcaseSection() {
+  const { t } = useLanguage();
+
+  return (
+    <section className="showcase-section" aria-labelledby="showcase-title">
+      <div className="shell showcase-head">
+        <Reveal>
+          <span className="eyebrow">
+            <span className="eyebrow-dot" />
+            {t("landing.showcase.eyebrow")}
+          </span>
+          <h2 id="showcase-title">{t("landing.showcase.title")}</h2>
+          <p className="section-sub">{t("landing.showcase.body")}</p>
+        </Reveal>
+      </div>
+
+      <div className="showcase-stage">
+        <TiltedGridHero
+          images={SHOWCASE_IMAGES}
+          speed={6.5}
+          tileHeight={34}
+          axis={52}
+          gap={6}
+          curve={76}
+          fade={11}
+          className="showcase-band"
+        />
+        <span className="showcase-live">
+          <i />
+          {t("landing.showcase.live")}
+        </span>
+      </div>
+
+      <div className="shell showcase-foot">
+        <a className="btn btn-glass btn-lg" href="/dashboard">
+          {t("landing.showcase.cta")}
+          <Icon name="arrow" size={17} />
+        </a>
+        <span className="showcase-credit">
+          {t("landing.showcase.credit")}{" "}
+          <a href="https://unsplash.com" target="_blank" rel="noreferrer">
+            Unsplash
+          </a>
+        </span>
+      </div>
+    </section>
+  );
+}
+
 export default function Landing() {
   const { t } = useLanguage();
 
@@ -370,7 +463,7 @@ export default function Landing() {
             <h1>
               {t("landing.hero.titleA")}
               <br />
-              <span className="grad-text">{t("landing.hero.titleB")}</span>
+              <span className="hero-accent">{t("landing.hero.titleB")}</span>
             </h1>
             <p className="hero-sub">{t("landing.hero.subtitle")}</p>
             <div className="hero-actions">
@@ -527,6 +620,8 @@ export default function Landing() {
       </section>
 
       <ProcessSection />
+
+      <ShowcaseSection />
 
       <section className="section proof-section">
         <div className="shell">

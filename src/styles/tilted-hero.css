@@ -1,0 +1,68 @@
+/* ==========================================================================
+   Tilted grid hero — 3D image band
+   Structure and motion live in src/components/ui/tilted-grid-hero.tsx.
+   These rules replace the original Tailwind utility classes so the
+   component fits the project's CSS-variable design system.
+   ========================================================================== */
+
+.tilted-grid {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.tilted-grid-band {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.55s ease;
+}
+
+.tilted-grid-tile {
+  position: absolute;
+  transform-style: preserve-3d;
+}
+
+.tilted-grid-strip {
+  position: absolute;
+  top: 0;
+  overflow: hidden;
+  background: linear-gradient(
+    150deg,
+    var(--surface-tint),
+    var(--surface-soft) 50%,
+    var(--surface-tint)
+  );
+}
+
+.tilted-grid-strip.is-first {
+  border-radius: 10px 0 0 10px;
+}
+
+.tilted-grid-strip.is-last {
+  border-radius: 0 10px 10px 0;
+}
+
+.tilted-grid-image {
+  position: absolute;
+  top: 0;
+  display: block;
+  max-width: none;
+  object-fit: cover;
+  filter: saturate(0.86) contrast(1.03);
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+
+[data-theme="dark"] .tilted-grid-image {
+  filter: saturate(0.78) contrast(1.05) brightness(0.88);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tilted-grid-band {
+    transition: none;
+  }
+}

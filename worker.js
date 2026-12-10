@@ -91,13 +91,10 @@ async function readLimited(res, max) {
   return out;
 }
 var PIPED_INSTANCES = [
-  "https://pipedapi.kavin.rocks",
-  "https://pipedapi.reallyaweso.me",
+  "https://pipedapi.ducks.party",
   "https://api.piped.private.coffee",
-  "https://pipedapi.darkness.services",
-  "https://pipedapi.drgns.space",
-  "https://pipedapi.lunar.icu",
-  "https://piped-api.lunar.icu"
+  "https://pipedapi.kavin.rocks",
+  "https://pipedapi.reallyaweso.me"
 ];
 function decodeEntities(t) {
   return t.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'");
@@ -165,6 +162,24 @@ function parseYouTubeId(u) {
     }
   }
   return /^[a-zA-Z0-9_-]{6,20}$/.test(id) ? id : "";
+}
+async function youtubeMeta(videoId) {
+  try {
+    const watch = encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`);
+    const r = await fetch(`https://www.youtube.com/oembed?url=${watch}&format=json`, {
+      headers: { "User-Agent": "Terrastium/1.0" },
+      signal: AbortSignal.timeout(5e3)
+    });
+    if (!r.ok) throw new Error(`http ${r.status}`);
+    const d = await r.json();
+    return {
+      title: typeof d?.title === "string" && d.title.trim() ? d.title.trim() : null,
+      author: typeof d?.author_name === "string" && d.author_name.trim() ? d.author_name.trim() : null,
+      thumbnail: typeof d?.thumbnail_url === "string" ? d.thumbnail_url : null
+    };
+  } catch {
+    return { title: null, author: null, thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` };
+  }
 }
 function extractBalancedJson(text, marker) {
   const at = text.indexOf(marker);
@@ -892,11 +907,12 @@ async function handle(request, env, _ctx) {
       }
       const videoId = parseYouTubeId(parsed);
       if (!videoId) return json({ error: "Invalid YouTube URL", code: "invalid_url" }, 400);
+      const meta = await youtubeMeta(videoId);
       const finish = (segs, language, source, extra = {}) => {
         const segments = segs.filter((x) => x.text).slice(0, 1200);
         if (!segments.length) return json({ error: "Transcript was empty", code: "empty" }, 404);
         const fullText = segments.map((x) => x.text).join(" ");
-        return json({ videoId, language, segments, text: fullText.slice(0, 2e4), source, ...extra });
+        return json({ videoId, language, segments, text: fullText.slice(0, 2e4), source, ...meta, ...extra });
       };
       let directFail = "player_unreadable";
       try {
@@ -932,7 +948,12 @@ async function handle(request, env, _ctx) {
         directFail = e?.name === "TimeoutError" ? "timeout" : "fetch_failed";
       }
       try {
-        const via = await transcriptViaPiped(videoId);
+        let via;
+        try {
+          via = await transcriptViaPiped(videoId);
+        } catch {
+          via = await transcriptViaPiped(videoId);
+        }
         return finish(via.segments, via.language, "piped-captions", { instance: via.instance });
       } catch {
         const noCaps = directFail === "no_captions";

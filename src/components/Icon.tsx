@@ -14,15 +14,20 @@ export type IconName =
   | "layers"
   | "menu"
   | "moon"
+  | "pause"
   | "play"
   | "plus"
+  | "rotate-ccw"
   | "scissors"
   | "shield"
   | "sparkles"
   | "sun"
   | "upload"
+  | "volume"
+  | "volume-off"
   | "wand"
-  | "waveform";
+  | "waveform"
+  | "youtube";
 
 const paths: Record<IconName, ReactNode> = {
   arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
@@ -68,8 +73,15 @@ const paths: Record<IconName, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   moon: <path d="M20 14.2A8.5 8.5 0 0 1 9.8 4a8.6 8.6 0 1 0 10.2 10.2Z" />,
+  pause: <path d="M9 5v14M15 5v14" />,
   play: <path d="m9 7 8 5-8 5V7Z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  "rotate-ccw": (
+    <>
+      <path d="M4 10a8 8 0 1 1 2.3 5.7" />
+      <path d="M4 5v5h5" />
+    </>
+  ),
   scissors: (
     <>
       <circle cx="7" cy="7" r="2.6" />
@@ -102,12 +114,30 @@ const paths: Record<IconName, ReactNode> = {
       <path d="M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15" />
     </>
   ),
+  volume: (
+    <>
+      <path d="M4.5 9.5v5h3l4 3.2V6.3l-4 3.2h-3Z" />
+      <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 7a7.5 7.5 0 0 1 0 10" />
+    </>
+  ),
+  "volume-off": (
+    <>
+      <path d="M4.5 9.5v5h3l4 3.2V6.3l-4 3.2h-3Z" />
+      <path d="m16 9.5 5 5m0-5-5 5" />
+    </>
+  ),
   wand: (
     <>
       <path d="m4 20 11.5-11.5M14 4.5l1-2 1 2 2 1-2 1-1 2-1-2-2-1 2-1ZM19.5 11l.7-1.5.8 1.5 1.5.8-1.5.7-.8 1.5-.7-1.5-1.5-.7 1.5-.8Z" />
     </>
   ),
   waveform: <path d="M3 12h2m2-4v8m3-11v14m3-10v6m3-9v12m3-7v2" />,
+  youtube: (
+    <>
+      <rect x="2.5" y="5.5" width="19" height="13" rx="4" />
+      <path d="m10.5 9.5 5 2.5-5 2.5v-5Z" />
+    </>
+  ),
 };
 
 type Props = {
