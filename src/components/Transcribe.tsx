@@ -5,6 +5,7 @@ import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
 import EditorModal from "./EditorModal";
+import Icon from "./Icon";
 import {
   canExtractAudio,
   extractAudioFromVideo,
@@ -410,19 +411,33 @@ export default function Transcribe() {
   }
 
   return (
-    <section className="tool glass">
+    <section className="tool glass studio-panel">
+      <span className="panel-aurora" aria-hidden="true" />
+
       <header className="tool-head">
-        <div>
-          <h2>{t("transcribe.title")}</h2>
-          <p className="muted">{t("transcribe.subtitle")}</p>
+        <div className="tool-title">
+          <span className="tool-icon">
+            <Icon name="wand" size={21} />
+          </span>
+          <div>
+            <span className="eyebrow">{t("transcribe.kicker")}</span>
+            <h2>{t("transcribe.title")}</h2>
+            <p className="muted">{t("transcribe.subtitle")}</p>
+          </div>
         </div>
-        <span className="badge">{t("transcribe.badge")}</span>
+        <span className="badge">
+          <span className="status-dot" />
+          {t("transcribe.badge")}
+        </span>
       </header>
 
       {quota && (
         <div className="quota">
           <div className="quota-row">
-            <span>{t("transcribe.quota")}</span>
+            <span className="quota-label">
+              <Icon name="waveform" size={15} />
+              {t("transcribe.quota")}
+            </span>
             <span className="mono">
               {Math.round(quota.seconds_remaining)}s {t("transcribe.remaining")}
             </span>
@@ -430,37 +445,85 @@ export default function Transcribe() {
           <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
             <div style={{ width: `${usedPct}%` }} />
           </div>
+          <div className="quota-foot">
+            <span>
+              {quota.highlight_remaining} {t("highlights.quota")}
+            </span>
+            <span>
+              {t("transcribe.limit")} {Math.round(quota.seconds_limit)}s
+            </span>
+          </div>
         </div>
       )}
 
       {!source && (
-        <>
-          <button
-            type="button"
-            className="dropzone"
-            onClick={() => inputRef.current?.click()}
-          >
-            <span className="dropzone-icon">🎧</span>
-            <span className="dropzone-title">{t("transcribe.choose")}</span>
-            <span className="muted">{t("transcribe.dropHint", { maxMb, maxMin })}</span>
-          </button>
-
-          <div style={{ marginTop: 10, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <input
-              className="trim-input"
-              style={{ flex: 1, minWidth: 220 }}
-              placeholder={t("transcribe.urlPlaceholder")}
-              value={urlInput}
-              onChange={(e) => setUrlInput(e.target.value)}
-            />
-            <button type="button" className="btn ghost" onClick={loadFromUrl} disabled={urlBusy || !urlInput.trim()}>
-              {urlBusy ? t("transcribe.urlLoading") : t("transcribe.urlLoad")}
+        <div className="upload-grid">
+          <div className="upload-main">
+            <button
+              type="button"
+              className="dropzone"
+              onClick={() => inputRef.current?.click()}
+            >
+              <span className="dropzone-orbit" aria-hidden="true">
+                <span className="dropzone-icon">
+                  <Icon name="upload" size={24} />
+                </span>
+              </span>
+              <span className="dropzone-title">{t("transcribe.choose")}</span>
+              <span className="muted dropzone-hint">
+                {t("transcribe.dropHint", { maxMb, maxMin })}
+              </span>
+              <span className="dropzone-cta">
+                {t("transcribe.browse")}
+                <Icon name="arrow" size={15} />
+              </span>
             </button>
+
+            <div className="url-row">
+              <span className="url-icon">
+                <Icon name="globe" size={16} />
+              </span>
+              <input
+                className="trim-input"
+                placeholder={t("transcribe.urlPlaceholder")}
+                value={urlInput}
+                onChange={(e) => setUrlInput(e.target.value)}
+                aria-label={t("transcribe.urlPlaceholder")}
+              />
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={loadFromUrl}
+                disabled={urlBusy || !urlInput.trim()}
+              >
+                {urlBusy ? t("transcribe.urlLoading") : t("transcribe.urlLoad")}
+              </button>
+            </div>
+            <p className="muted tiny url-note">{t("transcribe.urlNote")}</p>
           </div>
-          <p className="muted tiny" style={{ marginTop: 6 }}>
-            {t("transcribe.urlNote")}
-          </p>
-        </>
+
+          <aside className="upload-aside">
+            <span className="eyebrow">{t("transcribe.nextTitle")}</span>
+            <ol className="mini-flow">
+              <li>
+                <span className="mini-flow-num">01</span>
+                <span>{t("transcribe.next1")}</span>
+              </li>
+              <li>
+                <span className="mini-flow-num">02</span>
+                <span>{t("transcribe.next2")}</span>
+              </li>
+              <li>
+                <span className="mini-flow-num">03</span>
+                <span>{t("transcribe.next3")}</span>
+              </li>
+            </ol>
+            <div className="privacy-note">
+              <Icon name="shield" size={16} />
+              <p>{t("transcribe.privacy")}</p>
+            </div>
+          </aside>
+        </div>
       )}
 
       <input
@@ -474,15 +537,21 @@ export default function Transcribe() {
       {source && (
         <div className="file-card">
           <div className="file-meta">
-            <div>
-              <strong>{source.name}</strong>
-              <div className="muted mono">
-                {(source.size / 1024 / 1024).toFixed(2)} MB
-                {duration > 0 && ` · ${formatTime(duration)}`}
-                {source.kind === "video" && ` · ${t("transcribe.video")}`}
+            <div className="file-title">
+              <span className="file-icon">
+                <Icon name={source.kind === "video" ? "film" : "waveform"} size={18} />
+              </span>
+              <div>
+                <strong>{source.name}</strong>
+                <div className="muted mono">
+                  {(source.size / 1024 / 1024).toFixed(2)} MB
+                  {duration > 0 && ` · ${formatTime(duration)}`}
+                  {source.kind === "video" && ` · ${t("transcribe.video")}`}
+                </div>
               </div>
             </div>
             <button type="button" className="btn ghost" onClick={reset}>
+              <Icon name="close" size={14} />
               {t("transcribe.reset")}
             </button>
           </div>
@@ -527,15 +596,16 @@ export default function Transcribe() {
             </div>
           )}
 
-          {(!result || !!error) && (
-            <div className="tool-actions">
+          {(!result || !!error) && !busy && (
+            <div className="tool-actions file-actions">
               <button
                 type="button"
                 className="btn primary"
                 onClick={transcribe}
-                disabled={busy || extracting || !upload || duration <= 0}
+                disabled={extracting || !upload || duration <= 0}
               >
-                {busy ? t("transcribe.processing") : t("transcribe.start")}
+                {t("transcribe.start")}
+                <Icon name="sparkles" size={16} />
               </button>
               <span className="muted">{actionHint}</span>
             </div>
@@ -546,8 +616,17 @@ export default function Transcribe() {
       {error && <p className="status error">{error}</p>}
 
       {busy && !result && (
-        <div className="status">
-          <span className="spinner" /> {t("transcribe.processingHint")}
+        <div className="processing-card" role="status">
+          <span className="spinner" />
+          <div>
+            <strong>{t("transcribe.processing")}</strong>
+            <span className="muted">{t("transcribe.processingHint")}</span>
+          </div>
+          <span className="processing-bars" aria-hidden="true">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <i key={i} style={{ "--i": i } as React.CSSProperties} />
+            ))}
+          </span>
         </div>
       )}
 
@@ -600,7 +679,9 @@ export default function Transcribe() {
         />
       )}
 
-      <p className="muted tiny">{t("transcribe.privacy")}</p>
+      {source && (
+        <p className="muted tiny studio-footnote">{t("transcribe.privacy")}</p>
+      )}
     </section>
   );
 }

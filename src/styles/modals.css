@@ -1,0 +1,333 @@
+/* ==========================================================================
+   Studio — modals, editor, export
+   ========================================================================== */
+
+.tool-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(12, 15, 26, 0.58);
+  backdrop-filter: blur(10px) saturate(120%);
+  animation: fade-in 0.25s ease both;
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.modal {
+  width: min(560px, 100%);
+  max-height: 92vh;
+  padding: clamp(1.2rem, 3vw, 1.7rem);
+  overflow-y: auto;
+  border: 1px solid var(--glass-border);
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(90% 60% at 100% 0%, var(--accent-soft), transparent 55%),
+    var(--modal-bg);
+  box-shadow: var(--shadow-lg);
+  animation: modal-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+  scrollbar-width: thin;
+}
+
+.modal.glass {
+  background:
+    radial-gradient(90% 60% at 100% 0%, var(--accent-soft), transparent 55%),
+    var(--modal-bg);
+  backdrop-filter: none;
+}
+
+.modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.modal-head h3 {
+  margin-bottom: 0.25rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.modal-head .mono {
+  color: var(--muted);
+  font-size: 0.66rem;
+}
+
+.modal-head .btn {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0.3rem 0.55rem;
+  border-radius: 9px;
+  font-size: 0.8rem;
+}
+
+.modal-head .tool-actions {
+  flex-wrap: nowrap;
+}
+
+.modal > p.muted {
+  margin-bottom: 0.5rem;
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.style-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+
+.style-row > .muted.tiny,
+.style-row > span.muted {
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.style-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.style-chip {
+  padding: 0.42rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-soft);
+  font-size: 0.76rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.style-chip:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.style-chip.active {
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--btn-from), var(--btn-to));
+  color: var(--btn-text);
+  font-weight: 600;
+  box-shadow: var(--btn-shadow);
+}
+
+.style-chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.preview-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 170px;
+  padding: 0.7rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background:
+    radial-gradient(80% 80% at 50% 0%, rgba(141, 153, 174, 0.16), transparent 65%),
+    #171a28;
+  color: #9aa4ba;
+  text-align: center;
+  font-size: 0.8rem;
+}
+
+.canvas-host {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+.canvas-host:not(:empty) {
+  width: min(100%, calc(min(44vh, 430px) * 9 / 16));
+  height: min(44vh, 430px);
+  margin: 0 auto;
+}
+
+.preview-box canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  box-shadow: 0 20px 60px -20px rgba(0, 0, 0, 0.6);
+}
+
+.frame-control {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: var(--text-soft);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.frame-control input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.frame-control:has(input:disabled) {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.frame-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.slider-row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+  font-size: 0.74rem;
+}
+
+.slider-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.modal-actions {
+  margin-top: 1.1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--border);
+}
+
+.modal-actions .btn {
+  min-height: 38px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.78rem;
+}
+
+.modal .extract {
+  margin-top: 0.8rem;
+}
+
+.modal .status {
+  margin-top: 0.7rem;
+  font-size: 0.8rem;
+}
+
+/* --------------------------------- editor layout --------------------------- */
+
+.editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 0.9rem;
+}
+
+.editor-side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  min-width: 0;
+  font-size: 0.8rem;
+}
+
+.editor-side .style-row {
+  margin: 0.15rem 0;
+}
+
+.editor-side .trim-input {
+  width: 100%;
+  margin-top: 0.25rem;
+}
+
+.editor-timeline {
+  margin-top: 0.7rem;
+}
+
+.editor-timeline .slider-row {
+  grid-template-columns: 58px minmax(0, 1fr);
+}
+
+.editor-segment {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-soft);
+}
+
+.editor-segment.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.editor-segment input[type="radio"] {
+  accent-color: var(--accent);
+}
+
+.editor-segment .trim-input {
+  padding: 0.25rem 0.35rem;
+  font-size: 0.66rem;
+}
+
+@media (max-width: 760px) {
+  .modal-backdrop {
+    padding: 0.6rem;
+    align-items: end;
+  }
+
+  .modal {
+    max-height: 94vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 14px 14px;
+  }
+
+  .editor-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .modal-head {
+    flex-wrap: wrap;
+  }
+
+  .modal-actions .btn {
+    flex: 1 1 auto;
+  }
+}

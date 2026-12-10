@@ -1,5 +1,6 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
+import Icon from "./Icon";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -282,13 +283,15 @@ export default function Highlights({
   return (
     <div className="highlights">
       <div className="highlights-head">
-        <div>
+        <div className="highlights-title">
+          <span className="eyebrow">{t("highlights.eyebrow")}</span>
           <h4>{t("highlights.title")}</h4>
           <span className="muted tiny">{t("highlights.hint")}</span>
         </div>
-        <div className="tool-actions">
+        <div className="tool-actions highlight-tools">
           {remaining !== null && (
-            <span className="muted tiny">
+            <span className="quota-pill">
+              <Icon name="sparkles" size={13} />
               {remaining} {t("highlights.quota")}
             </span>
           )}
@@ -312,6 +315,7 @@ export default function Highlights({
                 )}
                 disabled={loading || moreLoading}
               >
+                <Icon name="download" size={15} />
                 {t("highlights.exportSelected")}
               </button>
             </>
@@ -323,6 +327,7 @@ export default function Highlights({
               onClick={selectAll}
               disabled={loading || clips.length === 0}
             >
+              <Icon name="layers" size={15} />
               {t("highlights.selectAll")}
             </button>
           )}
@@ -333,15 +338,17 @@ export default function Highlights({
               onClick={findMore}
               disabled={loading || moreLoading || remaining === 0}
             >
+              <Icon name="plus" size={15} />
               {moreLoading ? t("highlights.findingMore") : t("highlights.more")}
             </button>
           )}
           <button
             type="button"
-            className="btn"
+            className="btn primary"
             onClick={findHighlights}
             disabled={loading || moreLoading}
           >
+            <Icon name="wand" size={15} />
             {loading
               ? t("highlights.finding")
               : clips.length > 0
@@ -392,8 +399,21 @@ export default function Highlights({
       </div>
 
       {loading && (
-        <div className="status">
-          <span className="spinner" /> {t("highlights.finding")}
+        <div className="clip-loading">
+          <div className="status">
+            <span className="spinner" /> {t("highlights.finding")}
+          </div>
+          <div className="clip-skeletons" aria-hidden="true">
+            {[0, 1, 2].map((item) => (
+              <div className="clip-skeleton" key={item}>
+                <span className="skeleton-line skeleton-line-sm" />
+                <span className="skeleton-line skeleton-line-lg" />
+                <span className="skeleton-line" />
+                <span className="skeleton-line skeleton-line-md" />
+                <span className="skeleton-actions" />
+              </div>
+            ))}
+          </div>
         </div>
       )}
 
@@ -428,40 +448,61 @@ export default function Highlights({
             const { start: tStart, end: tEnd } = getTrim(clip);
             return (
               <li
-                className={`highlight ${isTrimming ? "trimming" : ""} ${
+                className={`highlight clip-card ${isTrimming ? "trimming" : ""} ${
                   selectedClips.has(index) ? "selected" : ""
                 }`}
                 key={`${clip.start}-${clip.end}-${index}`}
               >
-                <label className="clip-select">
+                <label className="clip-select" title={t("highlights.selectClip", { n: index + 1 })}>
                   <input
                     type="checkbox"
                     checked={selectedClips.has(index)}
                     onChange={() => toggleSelect(index)}
                     disabled={isTrimming}
+                    aria-label={t("highlights.selectClip", { n: index + 1 })}
                   />
                 </label>
-                <div className="highlight-top">
-                  <span className="mono">
+
+                <div className="clip-card-top">
+                  <span className="clip-rank">{String(index + 1).padStart(2, "0")}</span>
+                  <span className="clip-meta mono">
                     {formatTime(tStart)} – {formatTime(tEnd)}
-                  </span>
-                  <span className="muted tiny">
+                    <i />
                     {Math.max(1, Math.round(tEnd - tStart))}s
                   </span>
-                  <span className="virality-badge">
-                    {clip.emoji || "🎯"} {clip.virality}%
+                  <span
+                    className="virality-badge"
+                    style={{ "--score": clip.virality } as React.CSSProperties}
+                  >
+                    <Icon name="sparkles" size={12} />
+                    {clip.virality}%
                   </span>
-                  {clip.origin === "heuristic" && (
-                    <span className="muted tiny">{t("highlights.heuristicTag")}</span>
-                  )}
                 </div>
-                <strong>{clip.title}</strong>
-                {clip.hook && <p className="hook">“{clip.hook}”</p>}
-                {clip.reason && (
-                  <p className="muted tiny">
-                    {t("highlights.reason")}: {clip.reason}
+
+                {clip.origin === "heuristic" && (
+                  <span className="origin-pill">{t("highlights.heuristicTag")}</span>
+                )}
+
+                <div className="clip-title-row">
+                  <span className="clip-emoji">{clip.emoji || "🎬"}</span>
+                  <strong>{clip.title}</strong>
+                </div>
+
+                {clip.hook && (
+                  <p className="hook">
+                    <span className="quote-mark">“</span>
+                    {clip.hook}
+                    <span className="quote-mark">”</span>
                   </p>
                 )}
+
+                {clip.reason && (
+                  <p className="clip-reason">
+                    <span className="clip-reason-label">{t("highlights.reason")}</span>
+                    {clip.reason}
+                  </p>
+                )}
+
                 {clip.signals && clip.signals.length > 0 && (
                   <div className="keyword-chips clip-signals">
                     {clip.signals.map((signal) => (
@@ -472,26 +513,39 @@ export default function Highlights({
                   </div>
                 )}
                 {clip.keywords.length > 0 && (
-                  <div className="keyword-chips">
+                  <div className="keyword-chips clip-keywords">
                     {clip.keywords.map((kw) => (
                       <span key={kw} className="keyword-chip">{kw}</span>
                     ))}
                   </div>
                 )}
-                <div className="tool-actions">
+
+                <div className="tool-actions clip-actions">
                   <button
                     type="button"
                     className="btn ghost"
                     onClick={() => onPreview(tStart, tEnd)}
                   >
+                    <Icon name="play" size={14} />
                     {t("highlights.preview")}
                   </button>
+                  {onExport && (
+                    <button
+                      type="button"
+                      className="btn primary clip-export"
+                      onClick={() => onExport({ ...clip, start: tStart, end: tEnd })}
+                    >
+                      <Icon name="download" size={14} />
+                      {t("export.clipButton")}
+                    </button>
+                  )}
                   {clip.hook && (
                     <button
                       type="button"
                       className="btn ghost"
                       onClick={() => copyText(clip.hook, `${index}:hook`)}
                     >
+                      <Icon name="captions" size={14} />
                       {copiedKey === `${index}:hook`
                         ? t("highlights.copied")
                         : t("highlights.copyHook")}
@@ -502,6 +556,7 @@ export default function Highlights({
                     className="btn ghost"
                     onClick={() => copyText(buildCaption(clip), `${index}:caption`)}
                   >
+                    <Icon name="captions" size={14} />
                     {copiedKey === `${index}:caption`
                       ? t("highlights.copied")
                       : t("highlights.copyCaption")}
@@ -511,8 +566,19 @@ export default function Highlights({
                     className="btn ghost"
                     onClick={() => startTrim(index)}
                   >
+                    <Icon name="scissors" size={14} />
                     {isTrimming ? t("highlights.doneTrim") : t("highlights.trim")}
                   </button>
+                  {onEdit && (
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => onEdit({ ...clip, start: tStart, end: tEnd })}
+                    >
+                      <Icon name="wand" size={14} />
+                      {t("highlights.edit")}
+                    </button>
+                  )}
                   {isTrimming && (
                     <div className="trim-editor">
                       <div className="trim-row">
@@ -556,24 +622,6 @@ export default function Highlights({
                         </button>
                       </div>
                     </div>
-                  )}
-                  {onEdit && (
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => onEdit({ ...clip, start: tStart, end: tEnd })}
-                    >
-                      Edit
-                    </button>
-                  )}
-                  {onExport && (
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => onExport({ ...clip, start: tStart, end: tEnd })}
-                    >
-                      {t("export.clipButton")}
-                    </button>
                   )}
                 </div>
               </li>

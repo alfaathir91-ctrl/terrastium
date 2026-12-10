@@ -5,7 +5,13 @@ export type CaptionStyle = "clean" | "bold" | "box" | "karaoke";
 
 type Segment = { start: number; end: number; text: string };
 
-import type { EditorDoc, CaptionStyle as EditorCaptionStyle } from "./editor";
+import type {
+  EditorDoc,
+  CaptionStyle as EditorCaptionStyle,
+  Framing,
+  Effects,
+} from "./editor";
+import { DEFAULT_FRAMING } from "./editor";
 
 export type ExportOptions = {
   sourceUrl: string;
@@ -407,6 +413,19 @@ function drawCaptionLine(
     const active = animation === "karaoke" && activeWordIndex !== null && wi === activeWordIndex;
     const key = isKeyword(word, keywords);
     const display = uppercase ? word.toUpperCase() : word;
+    const boxed = wordBox && (key || active);
+
+    // Word box highlight — drawn first so the word stays readable on top.
+    if (boxed) {
+      const { w: bw, h: bh } = measureWordBox(ctx, display, fs, lineHeight);
+      const boxColor = wordBoxColor || (active ? accent : (highlightColor || "#ffd60a"));
+      ctx.save();
+      ctx.translate(x + wordWidth / 2, drawY + bh / 2 + 4);
+      ctx.fillStyle = boxColor;
+      roundRect(ctx, -bw / 2 - 6, -bh / 2 - 2, bw + 12, bh + 4, 6);
+      ctx.fill();
+      ctx.restore();
+    }
 
     ctx.save();
     ctx.translate(x + wordWidth / 2, drawY);
@@ -421,7 +440,10 @@ function drawCaptionLine(
     }
     if (scale !== 1) ctx.scale(scale, scale);
 
-    if (shadow) {
+    if (boxed) {
+      ctx.shadowColor = "transparent";
+      ctx.shadowBlur = 0;
+    } else if (shadow) {
       ctx.shadowColor = "rgba(0,0,0,0.7)";
       ctx.shadowBlur = 6;
       ctx.shadowOffsetX = 2;
@@ -436,7 +458,7 @@ function drawCaptionLine(
       ctx.shadowBlur = 0;
     }
 
-    if (stroke && sw > 0) {
+    if (!boxed && stroke && sw > 0) {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = sw;
       ctx.lineJoin = "round";
@@ -444,24 +466,13 @@ function drawCaptionLine(
     }
 
     let fill = color;
-    if (active) fill = accent;
+    if (boxed) fill = "#151827";
+    else if (active) fill = accent;
     else if (key && highlightColor) fill = highlightColor;
     ctx.fillStyle = fill;
     ctx.fillText(display, 0, 0);
 
     ctx.restore();
-
-    // Word box highlight
-    if (wordBox && (key || active)) {
-      const { w: bw, h: bh } = measureWordBox(ctx, display, fs, lineHeight);
-      const boxColor = wordBoxColor || (active ? accent : (highlightColor || "#ffd60a"));
-      ctx.save();
-      ctx.translate(x + wordWidth / 2, drawY + bh / 2 + 4);
-      ctx.fillStyle = boxColor;
-      roundRect(ctx, -bw / 2 - 6, -bh / 2 - 2, bw + 12, bh + 4, 6);
-      ctx.fill();
-      ctx.restore();
-    }
 
     x += wordWidth + ctx.measureText(" ").width;
   });
@@ -789,6 +800,7 @@ export type MultiClipOptions = {
   detectFaces?: boolean;
   offsetX?: number;
   offsetY?: number;
+  editorDoc?: EditorDoc;
   onProgress?: (pct: number) => void;
   onCanvas?: (canvas: HTMLCanvasElement) => void;
   onFace?: (found: boolean, x: number, y: number) => void;

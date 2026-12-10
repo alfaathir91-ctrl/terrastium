@@ -210,7 +210,7 @@ export default function EditorModal({ clip, sourceUrl, kind, segments, onClose }
       <div className="modal glass" role="dialog" aria-modal="true" style={{ maxWidth: 860, width: "min(96vw, 860px)" }}>
         <header className="modal-head">
           <div>
-            <h3>Editor klip (Supoclip-style)</h3>
+            <h3>Editor klip</h3>
             <span className="muted mono">{doc.segments.length} segmen · {formatTime(activeSeg?.start ?? clip.start)} – {formatTime(activeSeg?.end ?? clip.end)}</span>
           </div>
           <div className="tool-actions">
@@ -220,7 +220,7 @@ export default function EditorModal({ clip, sourceUrl, kind, segments, onClose }
           </div>
         </header>
 
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) minmax(0,1fr)", gap: 12 }}>
+        <div className="editor-grid">
           <div>
             <div className="preview-box" style={{ minHeight: 220 }}>
               {!running && !done && <span className="muted">Preview akan muncul saat ekspor.</span>}
@@ -255,7 +255,7 @@ export default function EditorModal({ clip, sourceUrl, kind, segments, onClose }
             </div>
           </div>
 
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 13 }}>
+          <div className="editor-side">
             <label className="muted tiny">Hook title
               <input className="trim-input" style={{ width: "100%", marginTop: 4 }} value={doc.hookTitle || ""} onChange={(e) => patchDoc({ hookTitle: e.target.value })} />
             </label>
