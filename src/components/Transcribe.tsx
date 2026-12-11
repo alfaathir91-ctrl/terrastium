@@ -46,6 +46,8 @@ type Source = {
   poster?: string;
   author?: string | null;
   audioUrl?: string;
+  transcriptSource?: string;
+  youtubeUrl?: string;
 };
 
 function formatTime(totalSeconds: number) {
@@ -93,8 +95,35 @@ export default function Transcribe() {
   const ytRef = React.useRef<YouTubeHandle | null>(null);
   const ytWrapRef = React.useRef<HTMLDivElement | null>(null);
   const attachRef = React.useRef<HTMLInputElement | null>(null);
+  const ytRetryRef = React.useRef(0);
 
   hasResultRef.current = !!result;
+
+  // YouTube stream URLs are signed to one egress IP. Resolve a fresh one and
+  // probe it before use; a 403 just means try again with a new signature.
+  async function resolveYouTubeMedia(rawUrl: string, attempts = 4) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      try {
+        const mr = await fetch(
+          `/api/youtube-media?url=${encodeURIComponent(rawUrl)}&try=${attempt}`
+        );
+        if (!mr.ok) continue;
+        const md = await mr.json();
+        if (!md?.ok || !md?.proxyUrl) continue;
+        const probe = await fetch(String(md.proxyUrl), {
+          headers: { Range: "bytes=0-0" },
+        });
+        if (probe.ok || probe.status === 206) {
+          probe.body?.cancel().catch(() => undefined);
+          return md;
+        }
+        probe.body?.cancel().catch(() => undefined);
+      } catch {
+        // try again
+      }
+    }
+    return null;
+  }
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 300;
   const maxBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
@@ -259,38 +288,66 @@ export default function Transcribe() {
         setUpload(null);
         autoRunRef.current = null;
         try {
-          // Captions come from the ANDROID InnerTube path on the Worker.
-          const res = await fetch(
+          // Resolve media first: needed for URL-only export and for the
+          // Whisper fallback when YouTube publishes no captions.
+          ytRetryRef.current = 0;
+          const media = await resolveYouTubeMedia(parsed.toString());
+
+          let data = await (await fetch(
             `/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`
-          );
-          const data = await res.json();
-          if (!res.ok) throw new Error(data?.error || t("transcribe.errorYoutube"));
+          )).json();
+
+          if (!Array.isArray(data.segments) || !data.segments.length) {
+            // No caption track: download the audio through the same-origin
+            // proxy and run Workers AI Whisper on it (same free daily quota).
+            const audioProxy = media?.audioProxyUrl || media?.proxyUrl;
+            if (!audioProxy) {
+              throw new Error(
+                data?.error || t("transcribe.errorYoutube")
+              );
+            }
+            const ar = await fetch(String(audioProxy));
+            if (!ar.ok) throw new Error(t("transcribe.errorYoutube"));
+            let blob = await ar.blob();
+            const maxBytes = 5 * 1024 * 1024;
+            if (blob.size > maxBytes) blob = blob.slice(0, maxBytes);
+            const seconds = Math.min(
+              300,
+              Math.max(1, Number(media?.duration) || 300)
+            );
+            const wr = await fetch(
+              `/api/transcribe?duration=${seconds.toFixed(1)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": blob.type || "audio/mp4" },
+                body: blob,
+              }
+            );
+            const wd = await wr.json();
+            if (!wr.ok || !Array.isArray(wd.segments) || !wd.segments.length) {
+              throw new Error(wd?.error || t("transcribe.errorYoutube"));
+            }
+            data = {
+              ...wd,
+              videoId: wd.videoId || media.videoId,
+              source: "whisper",
+            };
+          }
           const segs = Array.isArray(data.segments) ? data.segments : [];
           if (!segs.length) throw new Error(t("transcribe.errorYoutube"));
 
-          const id = String(data.videoId || "");
+          const id = String(data.videoId || media?.videoId || "");
           const lastEnd = Number(segs[segs.length - 1]?.end || 0);
-          const dur = Number(data.duration) > 0 ? Number(data.duration) : lastEnd;
+          const dur =
+            Number(data.duration) > 0
+              ? Number(data.duration)
+              : Number(media?.duration) > 0
+                ? Number(media.duration)
+                : lastEnd;
           const name = String(data.title || `YouTube ${id}`).trim();
           const poster =
             data.thumbnail ||
             (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : undefined);
-
-          // Try to resolve a progressive stream via the same Worker. When it
-          // works, the source is a normal same-origin <video> and export works
-          // from the URL alone — no local file needed.
-          let media: any = null;
-          try {
-            const mr = await fetch(
-              `/api/youtube-media?url=${encodeURIComponent(parsed.toString())}`
-            );
-            if (mr.ok) {
-              const md = await mr.json();
-              if (md?.ok && md?.proxyUrl) media = md;
-            }
-          } catch {
-            // Fall back to the embed player below.
-          }
 
           setDuration(dur);
           setSource({
@@ -302,6 +359,11 @@ export default function Transcribe() {
             poster,
             author: data.author || null,
             audioUrl: media?.audioProxyUrl ? String(media.audioProxyUrl) : undefined,
+            transcriptSource:
+              data.source === "whisper"
+                ? t("transcribe.whisperSource")
+                : t("transcribe.captionSource"),
+            youtubeUrl: parsed.toString(),
           });
           setResult({
             text: String(data.text || ""),
@@ -361,6 +423,36 @@ export default function Transcribe() {
     } finally {
       setUrlBusy(false);
     }
+  }
+
+  function onMediaError() {
+    if (
+      source?.youtubeUrl &&
+      source.youtubeId &&
+      ytRetryRef.current < 3
+    ) {
+      ytRetryRef.current += 1;
+      void resolveYouTubeMedia(source.youtubeUrl).then((fresh) => {
+        if (fresh) {
+          setSource((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  url: String(fresh.proxyUrl),
+                  audioUrl: fresh.audioProxyUrl
+                    ? String(fresh.audioProxyUrl)
+                    : undefined,
+                }
+              : prev
+          );
+          setError("");
+          return;
+        }
+        setError(t("transcribe.errorAudio"));
+      });
+      return;
+    }
+    setError(t("transcribe.errorAudio"));
   }
 
   function onMediaReady(event: React.SyntheticEvent<HTMLMediaElement>) {
@@ -618,7 +710,9 @@ export default function Transcribe() {
                 <strong>{source.name}</strong>
                 <div className="muted mono">
                   {source.youtubeId
-                    ? `YouTube${source.author ? ` · ${source.author}` : ""}`
+                    ? `YouTube${source.author ? ` · ${source.author}` : ""}${
+                        source.transcriptSource ? ` · ${source.transcriptSource}` : ""
+                      }`
                     : `${(source.size / 1024 / 1024).toFixed(2)} MB`}
                   {duration > 0 && ` · ${formatTime(duration)}`}
                   {source.kind === "video" && ` · ${t("transcribe.video")}`}
@@ -655,7 +749,7 @@ export default function Transcribe() {
                 preload="metadata"
                 onLoadedMetadata={onMediaReady}
                 onTimeUpdate={onTimeUpdate}
-                onError={() => setError(t("transcribe.errorAudio"))}
+                onError={onMediaError}
               />
             ) : (
               <audio
@@ -665,7 +759,7 @@ export default function Transcribe() {
                 preload="metadata"
                 onLoadedMetadata={onMediaReady}
                 onTimeUpdate={onTimeUpdate}
-                onError={() => setError(t("transcribe.errorAudio"))}
+                onError={onMediaError}
               />
             )
           ) : (

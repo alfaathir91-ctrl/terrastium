@@ -189,6 +189,8 @@
     "errorUrlInvalid": "Invalid URL.",
     "errorYoutube": "Could not process the YouTube link.",
     "ytSource": "YouTube captions",
+    "captionSource": "captions",
+    "whisperSource": "Whisper AI",
     "ytOpen": "Open on YouTube",
     "ytBlocked": "This video can't be embedded here. Open it on YouTube, or attach the video file to export clips.",
     "ytExportTitle": "Export needs the source video",

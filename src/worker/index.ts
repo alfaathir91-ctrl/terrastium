@@ -248,6 +248,7 @@ async function resolveYouTubeStream(videoId: string): Promise<{
   mimeType: string;
   quality: string;
   itag: number;
+  duration: number;
 }> {
   let player: any;
   try {
@@ -290,6 +291,7 @@ async function resolveYouTubeStream(videoId: string): Promise<{
       mimeType: String(progressive.mimeType || "video/mp4"),
       quality: String(progressive.qualityLabel || ""),
       itag: Number(progressive.itag),
+      duration: Number(player?.videoDetails?.lengthSeconds || 0),
     };
   }
 
@@ -325,7 +327,24 @@ async function resolveYouTubeStream(videoId: string): Promise<{
     mimeType: String(video.mimeType || "video/mp4"),
     quality: String(video.qualityLabel || ""),
     itag: Number(video.itag),
+    duration: Number(player?.videoDetails?.lengthSeconds || player?.microformat?.playerMicroformatRenderer?.lengthSeconds || 0),
   };
+}
+
+// Audio-only stream for Whisper fallback when YouTube publishes no captions.
+async function youtubeAudioUrl(videoId: string): Promise<{ url: string; dur: number }> {
+  const player = await innerTubePlayer(videoId);
+  const adaptive: any[] = player?.streamingData?.adaptiveFormats || [];
+  const formats: any[] = player?.streamingData?.formats || [];
+  const pick =
+    adaptive.find((f) => f?.url && String(f.mimeType || "").startsWith("audio/")) ||
+    formats.find((f) => f?.url);
+  if (!pick?.url) throw new Error("no_audio_stream");
+  const target = new URL(String(pick.url));
+  if (target.protocol !== "https:" || !target.hostname.endsWith(".googlevideo.com")) {
+    throw new Error("bad_audio_url");
+  }
+  return { url: target.toString(), dur: Number(target.searchParams.get("dur") || 0) };
 }
 
 // Fallback: captions via public Piped instances (works when YouTube blocks the Worker's IP).
@@ -1267,6 +1286,79 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           },
           noCaps ? 404 : 502
         );
+      }
+    }
+
+    // Last-resort transcript: transcribe the actual audio with Workers AI.
+    // Used when YouTube/Piped publish no caption track at all.
+    if (url.pathname === "/api/youtube-whisper") {
+      if (!env.AI) return json({ error: "Workers AI binding is not configured." }, 503);
+      let parsed: URL;
+      try { parsed = new URL(url.searchParams.get("url") || ""); } catch { return json({ error: "Invalid URL" }, 400); }
+      const videoId = parseYouTubeId(parsed);
+      if (!videoId) return json({ error: "Invalid YouTube URL" }, 400);
+
+      try {
+        const audioRef = await youtubeAudioUrl(videoId);
+        const ar = await fetch(audioRef.url, {
+          headers: {
+            "User-Agent": ANDROID_UA,
+            Range: `bytes=0-${MAX_AUDIO_BYTES - 1}`,
+          },
+          signal: AbortSignal.timeout(30000),
+        });
+        if (!ar.ok) throw new Error(`audio http ${ar.status}`);
+        const bytes = await readLimited(ar, MAX_AUDIO_BYTES);
+        if (!bytes) throw new Error("audio too large");
+
+        const day = todayUTC();
+        const usage = await usageForDay(env, day);
+        if (usage === null) return json({ error: "Database unavailable." }, 503);
+        const estimate = Math.min(
+          MAX_AUDIO_SECONDS,
+          Number.isFinite(audioRef.dur) && audioRef.dur > 0 ? audioRef.dur : MAX_AUDIO_SECONDS
+        );
+        if (usage.seconds + estimate > DAILY_SECONDS_LIMIT) {
+          return json({ error: "Daily AI quota exceeded. Try again tomorrow (UTC)." }, 429);
+        }
+
+        const result: any = await env.AI.run(WHISPER_MODEL, {
+          audio: toBase64(
+            bytes.buffer.slice(
+              bytes.byteOffset,
+              bytes.byteOffset + bytes.byteLength
+            ) as ArrayBuffer
+          ),
+          task: "transcribe",
+          vad_filter: true,
+        });
+        const reported = Number(result?.transcription_info?.duration);
+        const billedSeconds =
+          Number.isFinite(reported) && reported > 0
+            ? Math.min(reported, MAX_AUDIO_SECONDS)
+            : estimate;
+        try {
+          await addUsage(env, day, billedSeconds);
+        } catch (e) {
+          console.error("addUsage (youtube-whisper) failed", e);
+        }
+
+        const segments = extractSegments(result);
+        if (!segments.length) return json({ error: "No speech detected in this video." }, 404);
+        const meta = await youtubeMeta(videoId);
+        const text = String(result?.text || segments.map((s) => s.text).join(" "));
+        return json({
+          videoId,
+          language: result?.transcription_info?.language ?? null,
+          language_probability: result?.transcription_info?.language_probability ?? null,
+          segments,
+          text: text.slice(0, 20000),
+          duration: billedSeconds,
+          source: "whisper",
+          ...meta,
+        });
+      } catch (e: any) {
+        return json({ error: String(e?.message || e) }, 502);
       }
     }
 

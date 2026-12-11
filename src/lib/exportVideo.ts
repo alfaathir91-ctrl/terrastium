@@ -531,8 +531,8 @@ export function canExportVideo() {
 function pickVideoMime(hasAudio: boolean) {
   const candidates = hasAudio
     ? [
-        "video/webm;codecs=vp9,opus",
         "video/webm;codecs=vp8,opus",
+        "video/webm;codecs=vp9,opus",
         "video/webm",
         "video/mp4",
       ]

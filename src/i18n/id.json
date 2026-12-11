@@ -189,6 +189,8 @@
     "errorUrlInvalid": "URL tidak valid.",
     "errorYoutube": "Gagal memproses link YouTube.",
     "ytSource": "Caption YouTube",
+    "captionSource": "kaption",
+    "whisperSource": "Whisper AI",
     "ytOpen": "Buka di YouTube",
     "ytBlocked": "Video ini tidak bisa diputar di sini. Buka di YouTube, atau lampirkan file video untuk ekspor klip.",
     "ytExportTitle": "Ekspor butuh video sumber",
