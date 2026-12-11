@@ -71,6 +71,8 @@ import { DEFAULT_FRAMING } from "./editor";
 
 export type ExportOptions = {
   sourceUrl: string;
+  /** Separate audio stream (e.g. YouTube adaptive audio) mixed into the export. */
+  audioUrl?: string;
   kind: "audio" | "video";
   start: number;
   end: number;
@@ -1270,6 +1272,7 @@ export async function exportClip(
 ): Promise<{ blob: Blob; mime: string }> {
   const {
     sourceUrl,
+    audioUrl,
     kind,
     start,
     end,
@@ -1316,15 +1319,30 @@ export async function exportClip(
     "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
   document.body.appendChild(media);
 
+  // YouTube adaptive streams carry video and audio separately. When audioUrl
+  // is provided, capture its audio track and mix it into the recording.
+  const audioEl = audioUrl ? document.createElement("audio") : null;
+  if (audioEl) {
+    audioEl.src = audioUrl;
+    audioEl.preload = "auto";
+    audioEl.muted = true;
+    audioEl.style.cssText =
+      "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+    document.body.appendChild(audioEl);
+  }
+
   let canvasStream: MediaStream | null = null;
   let mediaStream: MediaStream | null = null;
+  let audioStream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
   let raf = 0;
+  let syncTimer = 0;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
+    if (syncTimer) window.clearInterval(syncTimer);
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
     } catch {
@@ -1332,6 +1350,7 @@ export async function exportClip(
     }
     canvasStream?.getTracks().forEach((track) => track.stop());
     mediaStream?.getTracks().forEach((track) => track.stop());
+    audioStream?.getTracks().forEach((track) => track.stop());
     try {
       media.pause();
       media.removeAttribute("src");
@@ -1340,11 +1359,25 @@ export async function exportClip(
     } catch {
       // ignore
     }
+    try {
+      if (audioEl) {
+        audioEl.pause();
+        audioEl.removeAttribute("src");
+        audioEl.load();
+        audioEl.remove();
+      }
+    } catch {
+      // ignore
+    }
   };
 
   try {
     await waitForMetadata(media);
     await seekTo(media, start);
+    if (audioEl) {
+      await waitForMetadata(audioEl);
+      await seekTo(audioEl, start);
+    }
 
     const capture = media as HTMLMediaElement & {
       mozCaptureStream?: () => MediaStream;
@@ -1356,7 +1389,19 @@ export async function exportClip(
           ? capture.mozCaptureStream()
           : null;
     mediaStream = captured;
-    const audioTracks = captured ? captured.getAudioTracks() : [];
+    let audioTracks = captured ? captured.getAudioTracks() : [];
+
+    if (audioEl && audioTracks.length === 0) {
+      const ac = audioEl as HTMLMediaElement & { mozCaptureStream?: () => MediaStream };
+      const acs =
+        typeof ac.captureStream === "function"
+          ? ac.captureStream()
+          : ac.mozCaptureStream
+            ? ac.mozCaptureStream()
+            : null;
+      audioStream = acs;
+      if (acs) audioTracks = acs.getAudioTracks();
+    }
 
     canvasStream = canvas.captureStream(fps);
     const tracks = [
@@ -1511,11 +1556,29 @@ export async function exportClip(
         window.clearInterval(tick);
         resolve();
       });
+      if (audioEl) {
+        void audioEl.play().catch(() => {
+          // Audio may be blocked; the visual export still completes.
+        });
+        // Keep the separate audio element aligned with the video timeline.
+        syncTimer = window.setInterval(() => {
+          if (!audioEl || !media) return;
+          const drift = media.currentTime - audioEl.currentTime;
+          if (Math.abs(drift) > 0.25) {
+            try { audioEl.currentTime = media.currentTime; } catch { /* ignore */ }
+          }
+        }, 1000);
+      }
     });
 
     window.cancelAnimationFrame(raf);
     raf = 0;
+    if (syncTimer) {
+      window.clearInterval(syncTimer);
+      syncTimer = 0;
+    }
     media.pause();
+    if (audioEl) audioEl.pause();
 
     if (recorder.state !== "inactive") recorder.stop();
     const blob = await stopped;
@@ -1546,6 +1609,7 @@ export type MultiClipSegment = {
 
 export type MultiClipOptions = {
   sourceUrl: string;
+  audioUrl?: string;
   kind: "audio" | "video";
   clips: MultiClipSegment[];
   transition: TransitionType;
@@ -1600,6 +1664,7 @@ export async function exportMultiClip(
 ): Promise<{ blob: Blob; mime: string }> {
   const {
     sourceUrl,
+    audioUrl,
     kind,
     clips,
     transition = "fade",
@@ -1648,15 +1713,28 @@ export async function exportMultiClip(
     "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
   document.body.appendChild(mediaA);
 
+  const audioA = audioUrl ? document.createElement("audio") : null;
+  if (audioA) {
+    audioA.src = audioUrl;
+    audioA.preload = "auto";
+    audioA.muted = true;
+    audioA.style.cssText =
+      "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+    document.body.appendChild(audioA);
+  }
+
   let canvasStream: MediaStream | null = null;
   let mediaStreamA: MediaStream | null = null;
+  let audioStreamA: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
   let raf = 0;
+  let syncTimerA = 0;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
+    if (syncTimerA) window.clearInterval(syncTimerA);
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
     } catch {
@@ -1664,11 +1742,22 @@ export async function exportMultiClip(
     }
     canvasStream?.getTracks().forEach((track) => track.stop());
     mediaStreamA?.getTracks().forEach((track) => track.stop());
+    audioStreamA?.getTracks().forEach((track) => track.stop());
     try {
       mediaA.pause();
       mediaA.removeAttribute("src");
       mediaA.load();
       mediaA.remove();
+    } catch {
+      // ignore
+    }
+    try {
+      if (audioA) {
+        audioA.pause();
+        audioA.removeAttribute("src");
+        audioA.load();
+        audioA.remove();
+      }
     } catch {
       // ignore
     }
@@ -1706,10 +1795,23 @@ export async function exportMultiClip(
 
       const run = async () => {
         await seekTo(mediaA, clip.start);
+        if (audioA) await seekTo(audioA, clip.start);
         const stream = typeof mediaA.captureStream === "function" ? mediaA.captureStream() : null;
         if (!stream) throw new Error("NO_CAPTURE_STREAM");
-        overallMime = pickVideoMime(stream.getAudioTracks().length > 0) || "video/webm";
-        const tracks = [canvasStream!.getVideoTracks()[0], ...stream.getAudioTracks()];
+        let audioTracks = stream.getAudioTracks();
+        if (audioA && audioTracks.length === 0) {
+          const ac = audioA as HTMLMediaElement & { mozCaptureStream?: () => MediaStream };
+          const acs =
+            typeof ac.captureStream === "function"
+              ? ac.captureStream()
+              : ac.mozCaptureStream
+                ? ac.mozCaptureStream()
+                : null;
+          audioStreamA = acs;
+          if (acs) audioTracks = acs.getAudioTracks();
+        }
+        overallMime = pickVideoMime(audioTracks.length > 0) || "video/webm";
+        const tracks = [canvasStream!.getVideoTracks()[0], ...audioTracks];
         const output = new MediaStream(tracks.filter(Boolean));
         recorder = new MediaRecorder(output, {
           mimeType: overallMime,
@@ -1864,11 +1966,25 @@ export async function exportMultiClip(
             window.clearInterval(tick);
             resolve();
           });
+          if (audioA) {
+            void audioA.play().catch(() => { /* keep visual export alive */ });
+            syncTimerA = window.setInterval(() => {
+              if (!audioA) return;
+              if (Math.abs(mediaA.currentTime - audioA.currentTime) > 0.25) {
+                try { audioA.currentTime = mediaA.currentTime; } catch { /* ignore */ }
+              }
+            }, 1000);
+          }
         });
 
         window.cancelAnimationFrame(raf);
         raf = 0;
+        if (syncTimerA) {
+          window.clearInterval(syncTimerA);
+          syncTimerA = 0;
+        }
         mediaA.pause();
+        if (audioA) audioA.pause();
 
         if (recorder!.state !== "inactive") recorder!.stop();
         const clipBlob = await stopped;

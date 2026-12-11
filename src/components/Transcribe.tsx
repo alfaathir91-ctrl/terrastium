@@ -45,6 +45,7 @@ type Source = {
   youtubeId?: string;
   poster?: string;
   author?: string | null;
+  audioUrl?: string;
 };
 
 function formatTime(totalSeconds: number) {
@@ -258,8 +259,7 @@ export default function Transcribe() {
         setUpload(null);
         autoRunRef.current = null;
         try {
-          // Captions are the reliable zero-budget path. Media playback happens
-          // through the official YouTube embed, never a scraped stream URL.
+          // Captions come from the ANDROID InnerTube path on the Worker.
           const res = await fetch(
             `/api/youtube-transcript?url=${encodeURIComponent(parsed.toString())}`
           );
@@ -271,18 +271,37 @@ export default function Transcribe() {
           const id = String(data.videoId || "");
           const lastEnd = Number(segs[segs.length - 1]?.end || 0);
           const dur = Number(data.duration) > 0 ? Number(data.duration) : lastEnd;
+          const name = String(data.title || `YouTube ${id}`).trim();
+          const poster =
+            data.thumbnail ||
+            (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : undefined);
+
+          // Try to resolve a progressive stream via the same Worker. When it
+          // works, the source is a normal same-origin <video> and export works
+          // from the URL alone — no local file needed.
+          let media: any = null;
+          try {
+            const mr = await fetch(
+              `/api/youtube-media?url=${encodeURIComponent(parsed.toString())}`
+            );
+            if (mr.ok) {
+              const md = await mr.json();
+              if (md?.ok && md?.proxyUrl) media = md;
+            }
+          } catch {
+            // Fall back to the embed player below.
+          }
 
           setDuration(dur);
           setSource({
-            name: String(data.title || `YouTube ${id}`).trim(),
+            name,
             size: 0,
-            kind: "youtube",
-            url: "",
+            kind: media ? "video" : "youtube",
+            url: media ? String(media.proxyUrl) : "",
             youtubeId: id,
-            poster:
-              data.thumbnail ||
-              (id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : undefined),
+            poster,
             author: data.author || null,
+            audioUrl: media?.audioProxyUrl ? String(media.audioProxyUrl) : undefined,
           });
           setResult({
             text: String(data.text || ""),
@@ -598,7 +617,7 @@ export default function Transcribe() {
               <div>
                 <strong>{source.name}</strong>
                 <div className="muted mono">
-                  {source.kind === "youtube"
+                  {source.youtubeId
                     ? `YouTube${source.author ? ` · ${source.author}` : ""}`
                     : `${(source.size / 1024 / 1024).toFixed(2)} MB`}
                   {duration > 0 && ` · ${formatTime(duration)}`}
@@ -751,6 +770,7 @@ export default function Transcribe() {
         <ExportModal
           clip={exportTarget}
           sourceUrl={source.url}
+          audioUrl={source.audioUrl}
           kind={source.kind}
           segments={result?.segments ?? []}
           onClose={() => setExportTarget(null)}
@@ -760,6 +780,7 @@ export default function Transcribe() {
         <ExportMultiModal
           clips={exportMultiTarget}
           sourceUrl={source.url}
+          audioUrl={source.audioUrl}
           kind={source.kind}
           segments={result?.segments ?? []}
           onClose={() => setExportMultiTarget(null)}
@@ -769,6 +790,7 @@ export default function Transcribe() {
         <EditorModal
           clip={editTarget}
           sourceUrl={source.url}
+          audioUrl={source.audioUrl}
           kind={source.kind}
           segments={result?.segments ?? []}
           onClose={() => setEditTarget(null)}

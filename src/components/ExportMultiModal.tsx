@@ -42,12 +42,14 @@ function formatTime(totalSeconds: number) {
 export default function ExportMultiModal({
   clips,
   sourceUrl,
+  audioUrl,
   kind,
   segments,
   onClose,
 }: {
   clips: HighlightClip[];
   sourceUrl: string;
+  audioUrl?: string;
   kind: "audio" | "video";
   segments: Segment[];
   onClose: () => void;
@@ -128,6 +130,7 @@ export default function ExportMultiModal({
     try {
       const { blob } = await exportMultiClip({
         sourceUrl,
+        audioUrl,
         kind,
         clips: multiClips,
         transition,

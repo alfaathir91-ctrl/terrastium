@@ -2,6 +2,10 @@ const DAILY_SECONDS_LIMIT = 600; // free-tier guard (10 min/day)
 const MAX_AUDIO_SECONDS = 300; // 5 min per request
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // 5 MB
 const HIGHLIGHT_DAILY_LIMIT = 15;
+const MAX_TRANSCRIPT_CHARS = 10_000_000;
+const MAX_TRANSCRIPT_SEGMENTS = 200_000;
+const MAX_SEGMENT_CHARS = 20_000;
+const AI_TRANSCRIPT_CHARS = 11_000; // fit one Workers AI prompt; larger transcripts are sampled across the timeline
 
 const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const HIGHLIGHT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -152,11 +156,7 @@ function parseTimedtext(xml: string): Segment[] {
   return out;
 }
 
-async function transcriptViaInnerTube(videoId: string): Promise<{
-  segments: Segment[];
-  language: string | null;
-  source: string;
-}> {
+async function innerTubePlayer(videoId: string): Promise<any> {
   // HOP 1: watch page, read only for the InnerTube API key.
   let apiKey = FALLBACK_INNERTUBE_KEY;
   try {
@@ -171,7 +171,7 @@ async function transcriptViaInnerTube(videoId: string): Promise<{
     // Use the known public key below.
   }
 
-  // HOP 2: ANDROID /player returns caption tracks with signed, ungated baseUrls.
+  // HOP 2: ANDROID /player returns signed, ungated caption + stream URLs.
   const pr = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`, {
     method: "POST",
     headers: {
@@ -199,6 +199,15 @@ async function transcriptViaInnerTube(videoId: string): Promise<{
   if (status && status !== "OK" && status !== "LIVE_STREAM_OFFLINE") {
     throw new Error(`unplayable ${status}`);
   }
+  return player;
+}
+
+async function transcriptViaInnerTube(videoId: string): Promise<{
+  segments: Segment[];
+  language: string | null;
+  source: string;
+}> {
+  const player = await innerTubePlayer(videoId);
   const tracks: any[] = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
   if (!tracks.length) throw new Error("no_captions");
 
@@ -227,6 +236,95 @@ async function transcriptViaInnerTube(videoId: string): Promise<{
     segments,
     language: String(preferred.languageCode || "") || null,
     source: "innertube-captions",
+  };
+}
+
+// Progressive stream (video + audio) from the same ANDROID player response.
+// The signed URL is tied to the Worker IP that requested it, so the browser
+// must go through /api/proxy-stream rather than loading it directly.
+async function resolveYouTubeStream(videoId: string): Promise<{
+  url: string;
+  audioUrl: string | null;
+  mimeType: string;
+  quality: string;
+  itag: number;
+}> {
+  let player: any;
+  try {
+    player = await innerTubePlayer(videoId);
+  } catch (e: any) {
+    throw new Error(`player: ${e?.message || e}`);
+  }
+  const formats: any[] = player?.streamingData?.formats || [];
+  const adaptive: any[] = player?.streamingData?.adaptiveFormats || [];
+
+  const safe = (raw: any): string | null => {
+    if (!raw?.url) return null;
+    try {
+      const u = new URL(String(raw.url));
+      return u.protocol === "https:" && u.hostname.endsWith(".googlevideo.com")
+        ? u.toString()
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const proxy = (u: string) => `/api/proxy-stream?u=${encodeURIComponent(u)}`;
+
+  // Preferred: one progressive stream with video + audio.
+  const progressive = formats.find((f) => {
+    const mime = String(f.mimeType || "");
+    const codecs = String(f.codecs || mime);
+    return (
+      safe(f) &&
+      mime.startsWith("video/") &&
+      /avc1|vp8|vp9|av01/.test(codecs) &&
+      /mp4a|opus/.test(codecs)
+    );
+  });
+  if (progressive) {
+    return {
+      url: proxy(safe(progressive) as string),
+      audioUrl: null,
+      mimeType: String(progressive.mimeType || "video/mp4"),
+      quality: String(progressive.qualityLabel || ""),
+      itag: Number(progressive.itag),
+    };
+  }
+
+  // YouTube often withholds progressive formats from datacenter IPs. The
+  // adaptive streams are always present: proxy a video-only and an audio-only
+  // stream; the browser renderer combines them into the exported MediaStream.
+  const video = adaptive
+    .filter((f) => {
+      const mime = String(f.mimeType || "");
+      const codecs = String(f.codecs || mime);
+      return (
+        safe(f) &&
+        mime.startsWith("video/") &&
+        /avc1|vp8|vp9|av01/.test(codecs) &&
+        !/mp4a|opus/.test(codecs)
+      );
+    })
+    .sort((a, b) => {
+      const qa = parseInt(String(a.qualityLabel || "0"), 10) || 0;
+      const qb = parseInt(String(b.qualityLabel || "0"), 10) || 0;
+      return qa - qb; // lowest usable video quality keeps the free proxy light
+    })[0];
+  const audio = adaptive.find((f) => {
+    const mime = String(f.mimeType || "");
+    return safe(f) && mime.startsWith("audio/") && /mp4a|opus/.test(String(f.codecs || mime));
+  });
+
+  if (!video) throw new Error("no_video_stream");
+  const videoUrl = safe(video) as string;
+  return {
+    url: proxy(videoUrl),
+    audioUrl: audio ? proxy(safe(audio) as string) : null,
+    mimeType: String(video.mimeType || "video/mp4"),
+    quality: String(video.qualityLabel || ""),
+    itag: Number(video.itag),
   };
 }
 
@@ -1172,6 +1270,61 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
     }
 
+    if (url.pathname === "/api/youtube-media") {
+      let parsed: URL;
+      try { parsed = new URL(url.searchParams.get("url") || ""); } catch { return json({ error: "Invalid URL" }, 400); }
+      const videoId = parseYouTubeId(parsed);
+      if (!videoId) return json({ error: "Invalid YouTube URL" }, 400);
+      try {
+        const stream = await resolveYouTubeStream(videoId);
+        return json({
+          ok: true,
+          videoId,
+          ...stream,
+          proxyUrl: stream.url,
+          audioProxyUrl: stream.audioUrl,
+        });
+      } catch (e: any) {
+        return json({ ok: false, error: String(e?.message || e) }, 502);
+      }
+    }
+
+    // Same-origin byte proxy. The signed googlevideo URL belongs to this
+    // Worker's IP and Range must pass through so <video> can seek while the
+    // browser-side canvas renderer captures frames (no CORS taint).
+    if (url.pathname === "/api/proxy-stream") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      let target: URL;
+      try { target = new URL(url.searchParams.get("u") || ""); } catch { return json({ error: "Invalid URL" }, 400); }
+      if (target.protocol !== "https:" || !target.hostname.endsWith(".googlevideo.com")) {
+        return json({ error: "Invalid stream host" }, 400);
+      }
+      const headers: Record<string, string> = { "User-Agent": ANDROID_UA };
+      const range = request.headers.get("range");
+      if (range) headers.Range = range;
+      try {
+        const res = await fetch(target.toString(), { headers, signal: AbortSignal.timeout(30000) });
+        const out = new Headers({
+          "Content-Type": res.headers.get("content-type") || "video/mp4",
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "public, max-age=3600",
+          "Access-Control-Allow-Origin": "*",
+        });
+        const cr = res.headers.get("content-range");
+        const cl = res.headers.get("content-length");
+        if (cr) out.set("Content-Range", cr);
+        if (cl && request.method !== "HEAD") out.set("Content-Length", cl);
+        return new Response(request.method === "HEAD" ? null : res.body, {
+          status: res.status,
+          headers: out,
+        });
+      } catch (e: any) {
+        return json({ error: String(e?.message || "Stream failed") }, 502);
+      }
+    }
+
     if (url.pathname === "/api/health") {
       return json({
         status: "ok",
@@ -1318,16 +1471,16 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
 
       const duration = Number(body?.duration);
       const rawSegments = Array.isArray(body?.segments) ? body.segments : [];
-      if (!Number.isFinite(duration) || duration <= 0 || duration > 1800) {
+      if (!Number.isFinite(duration) || duration <= 0 || duration > 86400) {
         return json({ error: "Missing or invalid duration." }, 400);
       }
 
       const segments: Segment[] = rawSegments
-        .slice(0, 400)
+        .slice(0, MAX_TRANSCRIPT_SEGMENTS)
         .map((item: any) => ({
           start: Number(item?.start),
           end: Number(item?.end),
-          text: cleanText(item?.text, 600),
+          text: cleanText(item?.text, MAX_SEGMENT_CHARS),
         }))
         .filter(
           (item: Segment) =>
@@ -1345,8 +1498,11 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         (total, item) => total + item.text.length,
         0
       );
-      if (transcriptChars > 12000) {
-        return json({ error: "Transcript too long (max 12000 chars)." }, 413);
+      if (transcriptChars > MAX_TRANSCRIPT_CHARS) {
+        return json(
+          { error: `Transcript too long (max ${MAX_TRANSCRIPT_CHARS} chars).` },
+          413
+        );
       }
 
       const day = todayUTC();
@@ -1365,7 +1521,25 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         );
       }
 
-      const transcript = segments
+      // Workers AI has a finite context window. For very large transcripts,
+      // sample lines evenly across the whole timeline so every part of the
+      // video can still produce clips. Validation below uses all segments.
+      let promptSegments = segments;
+      if (transcriptChars > AI_TRANSCRIPT_CHARS) {
+        const stride = transcriptChars / AI_TRANSCRIPT_CHARS;
+        let budget = 0;
+        const picked: Segment[] = [];
+        for (const item of segments) {
+          budget += item.text.length;
+          if (budget >= stride) {
+            picked.push(item);
+            budget = 0;
+          }
+        }
+        if (!picked.length) picked.push(segments[0]);
+        promptSegments = picked;
+      }
+      const transcript = promptSegments
         .map(
           (item) =>
             `${item.start.toFixed(1)}-${item.end.toFixed(1)} | ${item.text}`

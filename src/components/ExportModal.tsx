@@ -15,6 +15,7 @@ type Segment = { start: number; end: number; text: string };
 type Props = {
   clip: HighlightClip;
   sourceUrl: string;
+  audioUrl?: string;
   kind: "audio" | "video";
   segments: Segment[];
   onClose: () => void;
@@ -42,6 +43,7 @@ function formatTime(totalSeconds: number) {
 export default function ExportModal({
   clip,
   sourceUrl,
+  audioUrl,
   kind,
   segments,
   onClose,
@@ -119,6 +121,7 @@ export default function ExportModal({
     try {
       const { blob } = await exportClip({
         sourceUrl,
+        audioUrl,
         kind,
         start: clip.start,
         end: clip.end,

@@ -29,6 +29,7 @@ type TranscriptSegment = { start: number; end: number; text: string };
 type Props = {
   clip: HighlightClip;
   sourceUrl: string;
+  audioUrl?: string;
   kind: "audio" | "video";
   segments: TranscriptSegment[];
   onClose: () => void;
@@ -56,6 +57,7 @@ function clamp(value: number, min: number, max: number) {
 export default function EditorModal({
   clip,
   sourceUrl,
+  audioUrl,
   kind,
   segments,
   onClose,
@@ -339,6 +341,7 @@ export default function EditorModal({
             : undefined;
         const { blob } = await exportClip({
           sourceUrl,
+          audioUrl,
           kind,
           start: seg.start,
           end: seg.end,
@@ -388,6 +391,7 @@ export default function EditorModal({
         }));
         const { blob } = await exportMultiClip({
           sourceUrl,
+          audioUrl,
           kind,
           clips,
           transition: "fade",
