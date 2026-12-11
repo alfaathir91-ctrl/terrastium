@@ -216,6 +216,18 @@
     "copied": "Copied!",
     "reason": "Why this clip",
     "virality": "Virality",
+    "viralityScale": "Virality score 1–100",
+    "viralityHint": "Estimated hook potential from audio and text signals. Not a guarantee of views.",
+    "band": {
+      "low": "Low",
+      "mid": "Good",
+      "high": "Strong",
+      "top": "Exceptional"
+    },
+    "suggestionTitle": "Caption & hashtag suggestions",
+    "suggestionHint": "Built from this clip's hook and keywords.",
+    "copyHashtags": "Copy hashtags",
+    "copyPost": "Copy post",
     "trim": "Edit duration",
     "doneTrim": "Done",
     "trimStart": "Start",

@@ -38,17 +38,47 @@ function formatTime(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-function hashtagsFor(clip: HighlightClip) {
-  return clip.keywords
-    .map((keyword) => `#${keyword.replace(/[^\p{L}\p{N}]+/gu, "")}`)
-    .filter((tag) => tag.length > 2)
-    .slice(0, 5)
-    .join(" ");
+function viralityValue(score: number) {
+  if (!Number.isFinite(score)) return 1;
+  return Math.max(1, Math.min(100, Math.round(score)));
+}
+
+function viralityBand(score: number): "low" | "mid" | "high" | "top" {
+  const value = viralityValue(score);
+  if (value >= 90) return "top";
+  if (value >= 70) return "high";
+  if (value >= 40) return "mid";
+  return "low";
+}
+
+const WEAK_HASHTAGS = new Set([
+  "need", "want", "get", "make", "just", "know", "think", "say", "go",
+  "come", "see", "look", "thing", "things", "people", "time", "way",
+  "day", "one", "two", "really", "much", "every", "some", "your",
+  "our", "their", "this", "that", "with", "from", "have", "has", "had",
+]);
+
+function hashtagsFor(clip: HighlightClip): string[] {
+  const unique = new Set<string>();
+  for (const keyword of clip.keywords) {
+    const clean = keyword.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+    if (clean.length > 2 && !WEAK_HASHTAGS.has(clean)) {
+      unique.add(`#${clean}`);
+    }
+  }
+  // Stable platform tags. No invented trend metrics.
+  unique.add("#shorts");
+  unique.add("#fyp");
+  if (viralityValue(clip.virality) >= 70) unique.add("#viral");
+  return [...unique].slice(0, 8);
+}
+
+function hashtagsText(clip: HighlightClip) {
+  return hashtagsFor(clip).join(" ");
 }
 
 function buildCaption(clip: HighlightClip) {
-  const tags = hashtagsFor(clip);
-  return [clip.hook || clip.title, tags].filter(Boolean).join("\n\n");
+  return [clip.hook || clip.title, hashtagsText(clip)].filter(Boolean).join("\n\n");
 }
 
 export default function Highlights({
@@ -358,6 +388,27 @@ export default function Highlights({
         </div>
       </div>
 
+      {clips.length > 0 && (
+        <div className="virality-legend" title={t("highlights.viralityHint")}>
+          <span className="virality-legend-title">
+            <Icon name="sparkles" size={12} />
+            {t("highlights.viralityScale")}
+          </span>
+          {(["low", "mid", "high", "top"] as const).map((band) => (
+            <span key={band} className={`legend-chip band-${band}`}>
+              <i />
+              {t(`highlights.band.${band}`)}
+              <span className="mono">
+                {band === "low" ? "1–39" : band === "mid" ? "40–69" : band === "high" ? "70–89" : "90–100"}
+              </span>
+            </span>
+          ))}
+          <span className="muted tiny virality-legend-note">
+            {t("highlights.viralityHint")}
+          </span>
+        </div>
+      )}
+
       <div className="clip-options">
         <label className="clip-option">
           <span>{t("highlights.clipCount")}</span>
@@ -471,11 +522,17 @@ export default function Highlights({
                     {Math.max(1, Math.round(tEnd - tStart))}s
                   </span>
                   <span
-                    className="virality-badge"
-                    style={{ "--score": clip.virality } as React.CSSProperties}
+                    className={`virality-badge band-${viralityBand(clip.virality)}`}
+                    style={
+                      { "--score": viralityValue(clip.virality) } as React.CSSProperties
+                    }
+                    title={t("highlights.viralityHint")}
                   >
                     <Icon name="sparkles" size={12} />
-                    {clip.virality}%
+                    {viralityValue(clip.virality)}/100
+                    <i className="virality-band-label">
+                      {t(`highlights.band.${viralityBand(clip.virality)}`)}
+                    </i>
                   </span>
                 </div>
 
@@ -519,6 +576,41 @@ export default function Highlights({
                     ))}
                   </div>
                 )}
+
+                <div className="clip-suggestions">
+                  <div className="suggestion-head">
+                    <span className="eyebrow">{t("highlights.suggestionTitle")}</span>
+                    <span className="muted tiny">{t("highlights.suggestionHint")}</span>
+                  </div>
+                  <p className="suggestion-caption">{buildCaption(clip)}</p>
+                  <div className="keyword-chips suggestion-tags">
+                    {hashtagsFor(clip).map((tag) => (
+                      <span key={tag} className="hashtag-chip">{tag}</span>
+                    ))}
+                  </div>
+                  <div className="tool-actions suggestion-actions">
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => copyText(hashtagsText(clip), `${index}:tags`)}
+                    >
+                      <Icon name="captions" size={13} />
+                      {copiedKey === `${index}:tags`
+                        ? t("highlights.copied")
+                        : t("highlights.copyHashtags")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      onClick={() => copyText(buildCaption(clip), `${index}:post`)}
+                    >
+                      <Icon name="captions" size={13} />
+                      {copiedKey === `${index}:post`
+                        ? t("highlights.copied")
+                        : t("highlights.copyPost")}
+                    </button>
+                  </div>
+                </div>
 
                 <div className="tool-actions clip-actions">
                   <button

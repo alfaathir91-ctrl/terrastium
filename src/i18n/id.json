@@ -216,6 +216,18 @@
     "copied": "Tersalin!",
     "reason": "Alasan",
     "virality": "Potensi viral",
+    "viralityScale": "Skor viral 1–100",
+    "viralityHint": "Estimasi potensi hook dari sinyal audio dan teks. Bukan jaminan jumlah tayangan.",
+    "band": {
+      "low": "Rendah",
+      "mid": "Cukup",
+      "high": "Kuat",
+      "top": "Istimewa"
+    },
+    "suggestionTitle": "Saran caption & hashtag",
+    "suggestionHint": "Disusun dari hook dan kata kunci klip ini.",
+    "copyHashtags": "Salin hashtag",
+    "copyPost": "Salin postingan",
     "trim": "Ubah durasi",
     "doneTrim": "Selesai",
     "trimStart": "Mulai",

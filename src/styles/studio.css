@@ -1030,6 +1030,26 @@
   background: var(--border-strong);
 }
 
+.band-low {
+  --band-color: var(--muted);
+  --band-bg: var(--surface-tint);
+}
+
+.band-mid {
+  --band-color: var(--accent);
+  --band-bg: var(--accent-soft);
+}
+
+.band-high {
+  --band-color: var(--success);
+  --band-bg: rgba(18, 122, 84, 0.12);
+}
+
+.band-top {
+  --band-color: var(--warm);
+  --band-bg: var(--warm-soft);
+}
+
 .virality-badge {
   display: inline-flex;
   align-items: center;
@@ -1037,12 +1057,111 @@
   margin-left: auto;
   padding: 0.22rem 0.45rem;
   border-radius: var(--radius-pill);
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--band-bg, var(--accent-soft));
+  color: var(--band-color, var(--accent));
   font-family: var(--font-mono);
   font-size: 0.58rem;
   font-weight: 600;
   white-space: nowrap;
+}
+
+.virality-band-label {
+  font-family: var(--font-body);
+  font-size: 0.5rem;
+  font-style: normal;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.virality-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.1rem 0 0.8rem;
+}
+
+.virality-legend-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--muted-strong);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--band-bg);
+  color: var(--band-color);
+  font-size: 0.6rem;
+  font-weight: 600;
+}
+
+.legend-chip i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.legend-chip .mono {
+  opacity: 0.7;
+  font-size: 0.54rem;
+}
+
+.virality-legend-note {
+  flex-basis: 100%;
+}
+
+.clip-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-tint);
+}
+
+.suggestion-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.suggestion-caption {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  line-height: 1.55;
+  white-space: pre-line;
+}
+
+.hashtag-chip {
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
+.suggestion-actions .btn {
+  min-height: 30px;
+  padding: 0.3rem 0.55rem;
+  font-size: 0.64rem;
 }
 
 .origin-pill {
