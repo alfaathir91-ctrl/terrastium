@@ -171,35 +171,55 @@ async function innerTubePlayer(videoId: string): Promise<any> {
     // Use the known public key below.
   }
 
-  // HOP 2: ANDROID /player returns signed, ungated caption + stream URLs.
-  const pr = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`, {
-    method: "POST",
-    headers: {
-      "User-Agent": ANDROID_UA,
-      "Content-Type": "application/json",
-      Cookie: "SOCS=CAI",
+  // HOP 2: /player returns signed, ungated caption + stream URLs. YouTube
+  // blocks datacenter IPs inconsistently per client, so rotate a few clients.
+  const clientVariants = [
+    {
+      client: { clientName: "ANDROID", clientVersion: "20.10.38", androidSdkVersion: 30, hl: "en", gl: "US" },
+      ua: ANDROID_UA,
     },
-    body: JSON.stringify({
-      context: {
-        client: {
-          clientName: "ANDROID",
-          clientVersion: "20.10.38",
-          androidSdkVersion: 30,
-          hl: "en",
-          gl: "US",
-        },
-      },
-      videoId,
-    }),
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!pr.ok) throw new Error(`player http ${pr.status}`);
-  const player: any = await pr.json();
-  const status = player?.playabilityStatus?.status;
-  if (status && status !== "OK" && status !== "LIVE_STREAM_OFFLINE") {
-    throw new Error(`unplayable ${status}`);
+    {
+      client: { clientName: "IOS", clientVersion: "20.10.4", deviceMake: "Apple", deviceModel: "iPhone16,2", hl: "en", gl: "US" },
+      ua: "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_2 like Mac OS X;)",
+    },
+    {
+      client: { clientName: "MWEB", clientVersion: "2.20250320.00.00", hl: "en", gl: "US" },
+      ua: WEB_UA,
+    },
+  ];
+
+  let lastError = "player failed";
+  for (const variant of clientVariants) {
+    try {
+      const pr = await fetch(
+        `https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: {
+            "User-Agent": variant.ua,
+            "Content-Type": "application/json",
+            Cookie: "SOCS=CAI",
+          },
+          body: JSON.stringify({ context: { client: variant.client }, videoId }),
+          signal: AbortSignal.timeout(7000),
+        }
+      );
+      if (!pr.ok) {
+        lastError = `player http ${pr.status}`;
+        continue;
+      }
+      const player: any = await pr.json();
+      const status = player?.playabilityStatus?.status;
+      if (status && status !== "OK" && status !== "LIVE_STREAM_OFFLINE") {
+        lastError = `unplayable ${status}`;
+        continue;
+      }
+      return player;
+    } catch (e: any) {
+      lastError = String(e?.message || e);
+    }
   }
-  return player;
+  throw new Error(lastError);
 }
 
 async function transcriptViaInnerTube(videoId: string): Promise<{

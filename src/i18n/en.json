@@ -188,6 +188,7 @@
     "transcriptOnly": "This link only provides text, not media. Upload a video/audio file to preview and export clips.",
     "errorUrlInvalid": "Invalid URL.",
     "errorYoutube": "Could not process the YouTube link.",
+    "errorYoutubeBlocked": "YouTube is blocking access from our server right now. Try again later or upload the video file to keep making clips.",
     "ytSource": "YouTube captions",
     "captionSource": "captions",
     "whisperSource": "Whisper AI",

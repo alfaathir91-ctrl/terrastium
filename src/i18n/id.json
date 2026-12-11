@@ -188,6 +188,7 @@
     "transcriptOnly": "Link ini hanya menyediakan teks, bukan media. Unggah file video/audio untuk pratinjau dan ekspor klip.",
     "errorUrlInvalid": "URL tidak valid.",
     "errorYoutube": "Gagal memproses link YouTube.",
+    "errorYoutubeBlocked": "YouTube sedang memblokir akses dari server kami. Coba lagi nanti atau unggah file video agar tetap bisa membuat klip.",
     "ytSource": "Caption YouTube",
     "captionSource": "kaption",
     "whisperSource": "Whisper AI",

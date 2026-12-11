@@ -302,9 +302,8 @@ export default function Transcribe() {
             // proxy and run Workers AI Whisper on it (same free daily quota).
             const audioProxy = media?.audioProxyUrl || media?.proxyUrl;
             if (!audioProxy) {
-              throw new Error(
-                data?.error || t("transcribe.errorYoutube")
-              );
+              // No captions and no playable stream: YouTube blocked this IP.
+              throw new Error(t("transcribe.errorYoutubeBlocked"));
             }
             const ar = await fetch(String(audioProxy));
             if (!ar.ok) throw new Error(t("transcribe.errorYoutube"));
@@ -380,7 +379,12 @@ export default function Transcribe() {
           });
           setResultId((value) => value + 1);
         } catch (e: any) {
-          setError(String(e?.message || e) || t("transcribe.errorYoutube"));
+          const message = String(e?.message || e);
+          setError(
+            /LOGIN_REQUIRED|unplayable|403|blocked/i.test(message)
+              ? t("transcribe.errorYoutubeBlocked")
+              : message || t("transcribe.errorYoutube")
+          );
         } finally {
           setUrlBusy(false);
         }
