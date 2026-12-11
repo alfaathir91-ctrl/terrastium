@@ -20,7 +20,11 @@ const ASPECTS: { value: "9:16" | "1:1" | "16:9"; label: string }[] = [
   { value: "16:9", label: "16:9" },
 ];
 
-const CAPTION_STYLES: CaptionStyle[] = ["clean", "bold", "box", "karaoke"];
+const STYLE_CATEGORIES = {
+  basic: ["clean", "bold", "box", "karaoke"] as CaptionStyle[],
+  creator: ["hormozi", "mrbeast", "tiktok", "highlight"] as CaptionStyle[],
+  pro: ["podcast", "minimal", "cinematic"] as CaptionStyle[],
+};
 
 const ASPECT_SIZES: Record<string, { width: number; height: number }> = {
   "9:16": { width: 720, height: 1280 },
@@ -110,12 +114,13 @@ export default function ExportMultiModal({
       setBlobUrl("");
     }
 
+    const animatedStyles: CaptionStyle[] = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"];
     const multiClips: MultiClipSegment[] = clips.map((c) => ({
       start: c.start,
       end: c.end,
       title: c.title,
       cues: buildCues(segments, c.start, c.end),
-      wordCues: style === "karaoke" ? buildWordCues(segments, c.start, c.end) : undefined,
+      wordCues: animatedStyles.includes(style) ? buildWordCues(segments, c.start, c.end) : undefined,
       style,
       keywords: c.keywords,
     }));
@@ -196,16 +201,21 @@ export default function ExportMultiModal({
         <div className="style-row">
           <span className="muted tiny">{t("export.style")}</span>
           <div className="style-chips">
-            {CAPTION_STYLES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`style-chip ${style === item ? "active" : ""}`}
-                onClick={() => setStyle(item)}
-                disabled={running}
-              >
-                {t(`export.${item}`)}
-              </button>
+            {Object.entries(STYLE_CATEGORIES).map(([category, styles]) => (
+              <React.Fragment key={category}>
+                <span className="style-category">{t(`export.category.${category}`) || category}</span>
+                {styles.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`style-chip ${style === item ? "active" : ""}`}
+                    onClick={() => setStyle(item)}
+                    disabled={running}
+                  >
+                    {t(`export.${item}`)}
+                  </button>
+                ))}
+              </React.Fragment>
             ))}
           </div>
         </div>

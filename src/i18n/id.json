@@ -300,6 +300,18 @@
     "bold": "Tebal",
     "box": "Kotak",
     "karaoke": "Karaoke",
+    "hormozi": "Hormozi",
+    "mrbeast": "MrBeast",
+    "podcast": "Podcast",
+    "tiktok": "TikTok",
+    "highlight": "Sorotan",
+    "minimal": "Minimal",
+    "cinematic": "Sinematik",
+    "category": {
+      "basic": "Dasar",
+      "creator": "Kreator",
+      "pro": "Pro"
+    },
     "faceDetect": "Pelacakan wajah otomatis",
     "faceFound": "Wajah terdeteksi",
     "faceNone": "Tidak ada wajah terdeteksi",
@@ -327,6 +339,32 @@
     "aspect169": "16:9",
     "transitionSeconds": "Durasi transisi (detik)",
     "exportAll": "Ekspor semua klip",
-    "multiDone": "Ekspor multi selesai — unduhan dimulai."
+    "multiDone": "Ekspor multi selesai — unduhan dimulai.",
+    "showAdvanced": "Tampilkan lanjutan",
+    "hideAdvanced": "Sembunyikan lanjutan",
+    "animation": "Animasi",
+    "anim": {
+      "none": "Tanpa",
+      "pop": "Pop",
+      "bounce": "Bounce",
+      "slideUp": "Slide ke atas",
+      "slideDown": "Slide ke bawah",
+      "fade": "Fade",
+      "scale": "Scale",
+      "shake": "Goyang",
+      "typewriter": "Ketik"
+    },
+    "emojiMode": "Emoji",
+    "emoji": {
+      "none": "Tanpa",
+      "auto": "Otomatis",
+      "start": "Awal saja",
+      "end": "Akhir saja",
+      "both": "Kedua ujung"
+    },
+    "fontSize": "Ukuran font",
+    "position": "Posisi",
+    "uppercase": "Huruf besar",
+    "highlightKeywords": "Sorot kata kunci"
   }
 }

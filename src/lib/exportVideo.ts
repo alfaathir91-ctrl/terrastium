@@ -1,7 +1,63 @@
 export type Cue = { start: number; end: number; text: string };
 export type WordCue = { start: number; end: number; text: string };
 
-export type CaptionStyle = "clean" | "bold" | "box" | "karaoke";
+export type CaptionStyle =
+  | "clean"
+  | "bold"
+  | "box"
+  | "karaoke"
+  | "hormozi"
+  | "mrbeast"
+  | "podcast"
+  | "tiktok"
+  | "highlight"
+  | "minimal"
+  | "cinematic";
+
+export type CaptionAnimation =
+  | "none"
+  | "pop"
+  | "bounce"
+  | "slide-up"
+  | "slide-down"
+  | "fade"
+  | "scale"
+  | "shake"
+  | "typewriter";
+
+export type EmojiMode = "none" | "auto" | "start" | "end" | "both";
+
+export interface CaptionOptions {
+  style: CaptionStyle;
+  animation: CaptionAnimation;
+  emojiMode: EmojiMode;
+  fontSize: number;           // base font size
+  fontWeight: number;         // 400-900
+  fontFamily: string;
+  color: string;              // main text color
+  accentColor: string;        // highlight/active word color
+  strokeColor: string;        // outline color
+  strokeWidth: number;        // outline width
+  shadow: boolean;            // drop shadow
+  shadowColor: string;
+  shadowBlur: number;
+  shadowOffsetX: number;
+  shadowOffsetY: number;
+  glow: boolean;              // glow effect
+  glowColor: string;
+  wordBox: boolean;           // background box per word
+  wordBoxColor: string;       // box color
+  wordBoxPadding: number;
+  wordBoxRadius: number;
+  highlightKeywords: boolean;
+  highlightColor: string;
+  uppercase: boolean;
+  letterSpacing: number;
+  lineHeight: number;
+  maxLines: number;
+  yPosition: number;          // 0-1 (top to bottom)
+  xPosition: number;          // 0-1 (left to right)
+}
 
 type Segment = { start: number; end: number; text: string };
 
@@ -21,6 +77,7 @@ export type ExportOptions = {
   cues: Cue[];
   wordCues?: WordCue[];
   style: CaptionStyle;
+  captionOptions?: Partial<CaptionOptions>;
   title?: string;
   keywords?: string[];
   width?: number;
@@ -40,6 +97,355 @@ export type ExportOptions = {
 
 const MAX_CUE_CHARS = 42;
 const MAX_EXPORT_SECONDS = 120;
+
+const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
+  clean: {
+    style: "clean",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 600,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffd60a",
+    strokeColor: "#000000",
+    strokeWidth: 4,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.7)",
+    shadowBlur: 6,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffd60a",
+    wordBox: false,
+    wordBoxColor: "#ffd60a",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffd60a",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.82,
+    xPosition: 0.5,
+  },
+  bold: {
+    style: "bold",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 50,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffd60a",
+    strokeColor: "#000000",
+    strokeWidth: 8,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.8)",
+    shadowBlur: 8,
+    shadowOffsetX: 3,
+    shadowOffsetY: 3,
+    glow: false,
+    glowColor: "#ffd60a",
+    wordBox: false,
+    wordBoxColor: "#ffd60a",
+    wordBoxPadding: 10,
+    wordBoxRadius: 10,
+    highlightKeywords: true,
+    highlightColor: "#ffd60a",
+    uppercase: true,
+    letterSpacing: 1,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+  },
+  box: {
+    style: "box",
+    animation: "pop",
+    emojiMode: "auto",
+    fontSize: 42,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffd60a",
+    strokeColor: "#000000",
+    strokeWidth: 2,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.5)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: false,
+    glowColor: "#ffd60a",
+    wordBox: true,
+    wordBoxColor: "#1a1d2e",
+    wordBoxPadding: 12,
+    wordBoxRadius: 12,
+    highlightKeywords: true,
+    highlightColor: "#ff6b35",
+    uppercase: false,
+    letterSpacing: 0.5,
+    lineHeight: 1.4,
+    maxLines: 3,
+    yPosition: 0.78,
+    xPosition: 0.5,
+  },
+  karaoke: {
+    style: "karaoke",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#00ff88",
+    strokeColor: "#000000",
+    strokeWidth: 6,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.7)",
+    shadowBlur: 6,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: true,
+    glowColor: "#00ff88",
+    wordBox: false,
+    wordBoxColor: "#00ff88",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#00ff88",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.82,
+    xPosition: 0.5,
+  },
+  hormozi: {
+    style: "hormozi",
+    animation: "pop",
+    emojiMode: "start",
+    fontSize: 54,
+    fontWeight: 900,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffd60a",
+    strokeColor: "#000000",
+    strokeWidth: 6,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.9)",
+    shadowBlur: 10,
+    shadowOffsetX: 4,
+    shadowOffsetY: 4,
+    glow: false,
+    glowColor: "#ffd60a",
+    wordBox: true,
+    wordBoxColor: "#ffd60a",
+    wordBoxPadding: 14,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#ffd60a",
+    uppercase: true,
+    letterSpacing: 1,
+    lineHeight: 1.2,
+    maxLines: 2,
+    yPosition: 0.75,
+    xPosition: 0.5,
+  },
+  mrbeast: {
+    style: "mrbeast",
+    animation: "bounce",
+    emojiMode: "both",
+    fontSize: 48,
+    fontWeight: 800,
+    fontFamily: '"Fredoka One", system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ff3366",
+    strokeColor: "#000000",
+    strokeWidth: 8,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.8)",
+    shadowBlur: 12,
+    shadowOffsetX: 4,
+    shadowOffsetY: 4,
+    glow: true,
+    glowColor: "#ff3366",
+    wordBox: true,
+    wordBoxColor: "#ff3366",
+    wordBoxPadding: 12,
+    wordBoxRadius: 16,
+    highlightKeywords: true,
+    highlightColor: "#00ffcc",
+    uppercase: true,
+    letterSpacing: 1.5,
+    lineHeight: 1.25,
+    maxLines: 3,
+    yPosition: 0.78,
+    xPosition: 0.5,
+  },
+  podcast: {
+    style: "podcast",
+    animation: "fade",
+    emojiMode: "none",
+    fontSize: 40,
+    fontWeight: 500,
+    fontFamily: '"Georgia", serif',
+    color: "#f5f5f0",
+    accentColor: "#d4a843",
+    strokeColor: "#1a1a1a",
+    strokeWidth: 3,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.6)",
+    shadowBlur: 8,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#d4a843",
+    wordBox: false,
+    wordBoxColor: "#d4a843",
+    wordBoxPadding: 8,
+    wordBoxRadius: 6,
+    highlightKeywords: true,
+    highlightColor: "#d4a843",
+    uppercase: false,
+    letterSpacing: 0.5,
+    lineHeight: 1.5,
+    maxLines: 3,
+    yPosition: 0.85,
+    xPosition: 0.5,
+  },
+  tiktok: {
+    style: "tiktok",
+    animation: "scale",
+    emojiMode: "auto",
+    fontSize: 44,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#00f2ea",
+    strokeColor: "#000000",
+    strokeWidth: 4,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.5)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: true,
+    glowColor: "#00f2ea",
+    wordBox: false,
+    wordBoxColor: "#00f2ea",
+    wordBoxPadding: 10,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#ff006e",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.35,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+  },
+  highlight: {
+    style: "highlight",
+    animation: "slide-up",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#7c5cff",
+    strokeColor: "#000000",
+    strokeWidth: 5,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.7)",
+    shadowBlur: 8,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#7c5cff",
+    wordBox: true,
+    wordBoxColor: "#7c5cff",
+    wordBoxPadding: 10,
+    wordBoxRadius: 10,
+    highlightKeywords: true,
+    highlightColor: "#ffd60a",
+    uppercase: false,
+    letterSpacing: 0.5,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+  },
+  minimal: {
+    style: "minimal",
+    animation: "fade",
+    emojiMode: "none",
+    fontSize: 38,
+    fontWeight: 400,
+    fontFamily: '"Inter", system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#e8e8e8",
+    accentColor: "#ffffff",
+    strokeColor: "#000000",
+    strokeWidth: 1,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.4)",
+    shadowBlur: 3,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: false,
+    glowColor: "#ffffff",
+    wordBox: false,
+    wordBoxColor: "#ffffff",
+    wordBoxPadding: 6,
+    wordBoxRadius: 6,
+    highlightKeywords: false,
+    highlightColor: "#ffffff",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.5,
+    maxLines: 2,
+    yPosition: 0.88,
+    xPosition: 0.5,
+  },
+  cinematic: {
+    style: "cinematic",
+    animation: "slide-up",
+    emojiMode: "none",
+    fontSize: 52,
+    fontWeight: 300,
+    fontFamily: '"Playfair Display", Georgia, serif',
+    color: "#fafafa",
+    accentColor: "#e8c547",
+    strokeColor: "#0a0a0a",
+    strokeWidth: 2,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.8)",
+    shadowBlur: 15,
+    shadowOffsetX: 0,
+    shadowOffsetY: 5,
+    glow: false,
+    glowColor: "#e8c547",
+    wordBox: false,
+    wordBoxColor: "#e8c547",
+    wordBoxPadding: 8,
+    wordBoxRadius: 6,
+    highlightKeywords: true,
+    highlightColor: "#e8c547",
+    uppercase: false,
+    letterSpacing: 2,
+    lineHeight: 1.4,
+    maxLines: 2,
+    yPosition: 0.72,
+    xPosition: 0.5,
+  },
+};
+
+function getCaptionOptions(style: CaptionStyle, custom?: Partial<CaptionOptions>): CaptionOptions {
+  const base = DEFAULT_CAPTION_OPTIONS[style] || DEFAULT_CAPTION_OPTIONS.clean;
+  return { ...base, ...custom };
+}
 
 export function buildCues(
   segments: Segment[],
@@ -362,6 +768,275 @@ function isKeyword(word: string, keywords: string[] | undefined) {
   return keywords.some((k) => k.toLowerCase() === clean);
 }
 
+const EMOJI_MAP: Record<string, string[]> = {
+  amazing: ["🤯", "😱", "🔥"],
+  crazy: ["🤯", "😱"],
+  incredible: ["🤯", "😱"],
+  insane: ["🤯", "🔥"],
+  wow: ["😲", "🤯"],
+  awesome: ["😎", "🔥"],
+  great: ["👍", "✨"],
+  good: ["👍", "✅"],
+  bad: ["👎", "😞"],
+  sad: ["😢", "😭"],
+  happy: ["😊", "😄", "🎉"],
+  love: ["❤️", "😍", "🥰"],
+  angry: ["😡", "🤬"],
+  scared: ["😨", "😱"],
+  funny: ["😂", "🤣", "😆"],
+  laugh: ["😂", "🤣"],
+  money: ["💰", "💵", "🤑"],
+  rich: ["💰", "🤑"],
+  success: ["🏆", "✨", "🎉"],
+  win: ["🏆", "🥇", "🎉"],
+  fail: ["😅", "🙈", "💀"],
+  mistake: ["😅", "🙈"],
+  tip: ["💡", "🧠", "✨"],
+  secret: ["🤫", "🤐", "🔒"],
+  hack: ["⚡", "💡", "🛠️"],
+  trick: ["🎩", "✨", "💡"],
+  pro: ["🏆", "💪", "⭐"],
+  expert: ["🧠", "🎓", "⭐"],
+  beginner: ["🌱", "👶", "📚"],
+  easy: ["✅", "👌", "😎"],
+  hard: ["💪", "😤", "🔥"],
+  important: ["⚠️", "🔴", "💡"],
+  warning: ["⚠️", "🚨", "⛔"],
+  note: ["📝", "💡", "✏️"],
+  remember: ["🧠", "📌", "💭"],
+  question: ["❓", "🤔", "💭"],
+  answer: ["💡", "✅", "🎯"],
+  idea: ["💡", "🧠", "✨"],
+  think: ["🤔", "💭", "🧠"],
+  know: ["🧠", "✅", "💡"],
+  learn: ["📚", "🧠", "📖"],
+  understand: ["💡", "🧠", "✅"],
+  listen: ["👂", "🎧", "🤫"],
+  watch: ["👀", "👁️", "📺"],
+  look: ["👀", "👁️"],
+  see: ["👁️", "👀"],
+  hear: ["👂", "🎧"],
+  speak: ["🗣️", "💬", "🎤"],
+  talk: ["💬", "🗣️"],
+  say: ["💬", "🗣️"],
+  tell: ["💬", "📢"],
+  ask: ["❓", "🙋", "🤔"],
+  need: ["🎯", "📌", "💡"],
+  want: ["💭", "❤️", "✨"],
+  like: ["👍", "❤️", "😊"],
+  dislike: ["👎", "😞"],
+  hate: ["😡", "💔"],
+  best: ["🏆", "⭐", "🥇"],
+  worst: ["💀", "😭", "👎"],
+  top: ["🔝", "🏆", "⭐"],
+  bottom: ["🔻", "📉"],
+  first: ["1️⃣", "🥇", "🏁"],
+  last: ["🏁", "🔚"],
+  new: ["✨", "🆕", "🌟"],
+  old: ["📜", "⏳", "👴"],
+  fast: ["⚡", "🚀", "💨"],
+  slow: ["🐌", "😴", "⏳"],
+  quick: ["⚡", "🏃", "💨"],
+  now: ["⏰", "🚀", "⚡"],
+  today: ["📅", "☀️", "🌟"],
+  tomorrow: ["📅", "🌙", "🌅"],
+  yesterday: ["📅", "🌙", "🕰️"],
+  time: ["⏰", "⏳", "🕰️"],
+  day: ["☀️", "📅"],
+  night: ["🌙", "✨", "🌃"],
+  morning: ["🌅", "☀️", "🌤️"],
+  evening: ["🌆", "🌙", "✨"],
+  week: ["📅", "📆"],
+  month: ["📅", "📆"],
+  year: ["📅", "🎊", "🗓️"],
+  phone: ["📱", "📞"],
+  call: ["📞", "📱"],
+  text: ["💬", "📱", "✉️"],
+  message: ["💬", "📩", "✉️"],
+  email: ["📧", "✉️", "📩"],
+  video: ["🎥", "📹", "📺"],
+  photo: ["📷", "📸", "🖼️"],
+  picture: ["📷", "🖼️", "🎨"],
+  image: ["🖼️", "📷"],
+  camera: ["📷", "🎥"],
+  record: ["🔴", "🎥", "⏺️"],
+  play: ["▶️", "🎮", "🎬"],
+  stop: ["⏹️", "⛔"],
+  pause: ["⏸️", "⏯️"],
+  music: ["🎵", "🎶", "🎧"],
+  song: ["🎵", "🎶"],
+  sound: ["🔊", "🔉", "🎵"],
+  audio: ["🎧", "🔊", "🎙️"],
+  mic: ["🎤", "🎙️"],
+  headphone: ["🎧", "🎧"],
+  speaker: ["🔊", "📢"],
+  computer: ["💻", "🖥️", "💻"],
+  laptop: ["💻", "💻"],
+  mouse: ["🖱️", "🐭"],
+  keyboard: ["⌨️", "⌨️"],
+  screen: ["🖥️", "📺", "💻"],
+  internet: ["🌐", "🌍", "🕸️"],
+  web: ["🌐", "🕸️"],
+  site: ["🌐", "🔗"],
+  link: ["🔗", "🌐"],
+  click: ["🖱️", "👆", "☝️"],
+  tap: ["👆", "☝️", "👇"],
+  swipe: ["👈", "👉", "👆", "👇"],
+  scroll: ["📜", "👇", "🔽"],
+  download: ["⬇️", "📥", "💾"],
+  upload: ["⬆️", "📤", "☁️"],
+  save: ["💾", "📁", "💽"],
+  file: ["📄", "📁", "🗂️"],
+  folder: ["📁", "🗂️"],
+  delete: ["🗑️", "💀", "❌"],
+  remove: ["🗑️", "❌", "🚮"],
+  add: ["➕", "✅", "✨"],
+  create: ["✨", "🎨", "🛠️"],
+  make: ["🛠️", "🔨", "🎨"],
+  build: ["🏗️", "🛠️", "🧱"],
+  fix: ["🔧", "🛠️", "⚙️"],
+  repair: ["🔧", "🛠️", "🩹"],
+  break: ["💥", "💔", "🛑"],
+  broken: ["💔", "🛠️", "🩹"],
+  work: ["💼", "🛠️", "💪"],
+  job: ["💼", "💰", "📋"],
+  business: ["💼", "🏢", "📈"],
+  company: ["🏢", "💼", "🤝"],
+  team: ["🤝", "👥", "🏆"],
+  group: ["👥", "🤝", "👨‍👩‍👧‍👦"],
+  people: ["👥", "👨‍👩‍👧‍👦", "🌍"],
+  person: ["👤", "🧑", "👨"],
+  friend: ["👫", "🤝", "❤️"],
+  family: ["👨‍👩‍👧‍👦", "❤️", "🏠"],
+  home: ["🏠", "🏡", "🏘️"],
+  house: ["🏠", "🏡"],
+  room: ["🚪", "🛏️", "🛋️"],
+  door: ["🚪", "🔑"],
+  key: ["🔑", "🗝️"],
+  lock: ["🔒", "🔐"],
+  open: ["🔓", "🚪", "✅"],
+  close: ["🔒", "🚪", "❌"],
+  window: ["🪟", "🖥️"],
+  light: ["💡", "🔦", "☀️"],
+  dark: ["🌑", "🌙", "🕶️"],
+  bright: ["☀️", "✨", "💡"],
+  color: ["🎨", "🌈", "🖌️"],
+  red: ["🔴", "❤️", "🌹"],
+  blue: ["🔵", "💙", "🌊"],
+  green: ["🟢", "💚", "🌿"],
+  yellow: ["🟡", "💛", "☀️"],
+  orange: ["🟠", "🧡", "🍊"],
+  purple: ["🟣", "💜", "🍇"],
+  pink: ["🩷", "💗", "🌸"],
+  black: ["⚫", "🖤", "🌑"],
+  white: ["⚪", "🤍", "☁️"],
+  big: ["🐘", "🏔️", "📏"],
+  small: ["🐜", "🔬", "📏"],
+  huge: ["🐘", "🏔️", "🌍"],
+  tiny: ["🐜", "🔍", "💧"],
+  long: ["📏", "🐍", "🛣️"],
+  short: ["✂️", "📏", "⚡"],
+  tall: ["📏", "🏢", "🌲"],
+  high: ["📈", "🏔️", "⬆️"],
+  low: ["📉", "🔻", "⬇️"],
+  forward: ["➡️", "🚀", "⏩"],
+  back: ["⬅️", "🔙", "⏪"],
+  next: ["⏭️", "➡️", "🔜"],
+  previous: ["⏮️", "⬅️", "🔙"],
+  start: ["🚀", "🏁", "▶️"],
+  begin: ["🏁", "🌅", "📍"],
+  finish: ["🏁", "✅", "🏆"],
+  complete: ["✅", "🏁", "🎉"],
+  done: ["✅", "🏁", "🎉"],
+  ready: ["✅", "🚀", "👍"],
+  go: ["🚀", "🏃", "⚡"],
+  run: ["🏃", "💨", "🚀"],
+  walk: ["🚶", "👟", "🐾"],
+  jump: ["🦘", "⬆️", "🦋"],
+  fly: ["✈️", "🕊️", "🦅"],
+  swim: ["🏊", "🐠", "🌊"],
+  drive: ["🚗", "🚙", "🏎️"],
+  car: ["🚗", "🚙", "🏎️"],
+  bus: ["🚌", "🚍"],
+  train: ["🚂", "🚆", "🚄"],
+  plane: ["✈️", "🛩️", "🛫"],
+  boat: ["⛵", "🚤", "🛳️"],
+  ship: ["🚢", "🛳️", "⛴️"],
+  bike: ["🚲", "🏍️", "🛵"],
+  eat: ["🍽️", "🍴", "😋"],
+  food: ["🍔", "🍕", "🍜", "🥗", "🍎"],
+  drink: ["🥤", "☕", "🍺", "🥛", "🧃"],
+  water: ["💧", "🥛", "🌊"],
+  coffee: ["☕", "🍵", "🧁"],
+  tea: ["🍵", "☕", "🫖"],
+  sleep: ["😴", "🛌", "💤"],
+  bed: ["🛌", "🛏️", "🌙"],
+  wake: ["🌅", "⏰", "😮"],
+  dream: ["💭", "🌙", "✨"],
+  goal: ["🎯", "🏆", "📋"],
+  target: ["🎯", "🏹", "📍"],
+  aim: ["🎯", "🏹", "👁️"],
+  focus: ["🎯", "🔍", "👁️"],
+  plan: ["📋", "🗓️", "📝"],
+  strategy: ["🧠", "📋", "♟️"],
+  tactic: ["⚔️", "🛡️", "🎯"],
+  action: ["⚡", "🚀", "💪"],
+  move: ["🏃", "📦", "🔄"],
+  step: ["👣", "📏", "🪜"],
+  level: ["📊", "📈", "⬆️"],
+  up: ["📈", "⬆️", "🚀"],
+  down: ["📉", "⬇️", "🛑"],
+  grow: ["📈", "🌱", "🌳"],
+  scale: ["📈", "📊", "🚀"],
+  improve: ["📈", "⬆️", "✨"],
+  better: ["📈", "✨", "👍"],
+  optimize: ["⚙️", "🔧", "📈"],
+  efficient: ["⚡", "⏱️", "🎯"],
+  speed: ["⚡", "🏎️", "💨"],
+  instant: ["⚡", "🪄", "✨"],
+  immediate: ["⚡", "🚀", "👆"],
+  urgent: ["🚨", "⚠️", "🔥"],
+  asap: ["🚀", "⚡", "🏃"],
+};
+
+function getEmojiForWord(word: string): string {
+  const clean = word.toLowerCase().replace(/[.,!?;:]$/, "");
+  const emojis = EMOJI_MAP[clean];
+  if (emojis && emojis.length > 0) {
+    // Simple hash-based selection for consistency
+    let hash = 0;
+    for (let i = 0; i < clean.length; i++) hash = ((hash << 5) - hash + clean.charCodeAt(i)) | 0;
+    return emojis[Math.abs(hash) % emojis.length];
+  }
+  return "";
+}
+
+function addEmojis(text: string, mode: EmojiMode): string {
+  if (mode === "none") return text;
+  const words = text.split(/\s+/);
+  if (words.length === 0) return text;
+  const firstWord = words[0];
+  const lastWord = words[words.length - 1];
+  const firstEmoji = getEmojiForWord(firstWord);
+  const lastEmoji = getEmojiForWord(lastWord);
+  if (mode === "start" && firstEmoji) return `${firstEmoji} ${text}`;
+  if (mode === "end" && lastEmoji) return `${text} ${lastEmoji}`;
+  if (mode === "both") {
+    let result = text;
+    if (firstEmoji) result = `${firstEmoji} ${result}`;
+    if (lastEmoji && lastWord !== firstWord) result = `${result} ${lastEmoji}`;
+    return result;
+  }
+  if (mode === "auto") {
+    // Add emoji to keywords/important words
+    return words.map((w) => {
+      const emoji = getEmojiForWord(w);
+      return emoji ? `${w} ${emoji}` : w;
+    }).join(" ");
+  }
+  return text;
+}
+
 function measureWordBox(
   ctx: CanvasRenderingContext2D,
   word: string,
@@ -373,6 +1048,30 @@ function measureWordBox(
   return { w, h: lineHeight * 0.85 };
 }
 
+function getAnimationScale(animation: CaptionAnimation, wordPop: boolean, active: boolean, time: number): number {
+  if (!wordPop || !active) return 1;
+  const t = (time * 10) % (Math.PI * 2);
+  switch (animation) {
+    case "pop": return 1 + 0.15 * Math.sin(t);
+    case "bounce": return 1 + 0.1 * Math.abs(Math.sin(t * 2));
+    case "scale": return 1 + 0.08 * Math.sin(t);
+    case "shake": return 1 + 0.03 * Math.sin(t * 5);
+    default: return 1;
+  }
+}
+
+function getAnimationOffset(animation: CaptionAnimation, active: boolean, time: number): { x: number; y: number } {
+  if (!active) return { x: 0, y: 0 };
+  const t = (time * 8) % (Math.PI * 2);
+  switch (animation) {
+    case "slide-up": return { x: 0, y: -10 * (1 - Math.cos(t)) };
+    case "slide-down": return { x: 0, y: 10 * (1 - Math.cos(t)) };
+    case "fade": return { x: 0, y: 0 };
+    case "shake": return { x: 3 * Math.sin(t * 4), y: 0 };
+    default: return { x: 0, y: 0 };
+  }
+}
+
 function drawCaptionLine(
   ctx: CanvasRenderingContext2D,
   line: string,
@@ -382,36 +1081,50 @@ function drawCaptionLine(
   lineHeight: number,
   activeWordIndex: number | null,
   keywords: string[] | undefined,
-  cap?: EditorCaptionStyle
+  options: CaptionOptions,
+  time: number
 ) {
-  const useEditor = !!cap;
-  const fs = useEditor ? cap.size : style === "clean" ? 46 : style === "bold" ? 50 : 42;
-  ctx.font = `800 ${fs}px system-ui, "Segoe UI", Arial, sans-serif`;
+  const fs = options.fontSize;
+  ctx.font = `${options.fontWeight} ${fs}px ${options.fontFamily}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
 
-  const color = useEditor ? cap.color : "#ffffff";
-  const accent = useEditor ? cap.accent : "#ffd60a";
-  const stroke = useEditor ? cap.strokeColor : "#000000";
-  const sw = useEditor ? cap.strokeWidth : 8;
-  const shadow = useEditor ? cap.shadow : true;
-  const glow = useEditor ? cap.glow : false;
-  const wordBox = useEditor ? cap.wordBox : true;
-  const wordPop = useEditor ? cap.wordPop : true;
-  const highlightColor = useEditor ? cap.highlightColor : null;
-  const wordBoxColor = useEditor ? cap.wordBoxColor : null;
-  const animation = useEditor ? cap.animation : "karaoke";
-  const uppercase = useEditor ? cap.uppercase : false;
+  const color = options.color;
+  const accent = options.accentColor;
+  const stroke = options.strokeColor;
+  const sw = options.strokeWidth;
+  const shadow = options.shadow;
+  const glow = options.glow;
+  const wordBox = options.wordBox;
+  const highlightColor = options.highlightColor;
+  const wordBoxColor = options.wordBoxColor;
+  const animation = options.animation;
+  const uppercase = options.uppercase;
+  const letterSpacing = options.letterSpacing;
   const drawY = y;
 
-  const words = line.split(/\s+/);
-  const totalWidth = ctx.measureText(line).width;
-  let x = width / 2 - totalWidth / 2;
+  // Apply emoji mode to the whole line
+  const displayLine = addEmojis(line, options.emojiMode);
+  const words = displayLine.split(/\s+/);
+  
+  // Measure total width with letter spacing
+  const spaceWidth = ctx.measureText(" ").width + letterSpacing;
+  let totalWidth = 0;
+  const wordWidths: number[] = [];
+  words.forEach((word) => {
+    const w = ctx.measureText(word).width + letterSpacing * word.length;
+    wordWidths.push(w);
+    totalWidth += w + spaceWidth;
+  });
+  totalWidth -= spaceWidth; // remove last space
+  
+  let x = width * options.xPosition - totalWidth / 2;
 
   words.forEach((word, wi) => {
-    const wordWidth = ctx.measureText(word).width;
-    const active = animation === "karaoke" && activeWordIndex !== null && wi === activeWordIndex;
-    const key = isKeyword(word, keywords);
+    const wordWidth = wordWidths[wi];
+    const active = (animation === "karaoke" || options.highlightKeywords) && 
+                   activeWordIndex !== null && wi === activeWordIndex;
+    const key = options.highlightKeywords && isKeyword(word.replace(/[^\w]/g, ""), keywords);
     const display = uppercase ? word.toUpperCase() : word;
     const boxed = wordBox && (key || active);
 
@@ -419,38 +1132,33 @@ function drawCaptionLine(
     if (boxed) {
       const { w: bw, h: bh } = measureWordBox(ctx, display, fs, lineHeight);
       const boxColor = wordBoxColor || (active ? accent : (highlightColor || "#ffd60a"));
+      const padding = options.wordBoxPadding;
+      const radius = options.wordBoxRadius;
       ctx.save();
       ctx.translate(x + wordWidth / 2, drawY + bh / 2 + 4);
       ctx.fillStyle = boxColor;
-      roundRect(ctx, -bw / 2 - 6, -bh / 2 - 2, bw + 12, bh + 4, 6);
+      roundRect(ctx, -bw / 2 - padding, -bh / 2 - padding / 2, bw + padding * 2, bh + padding, radius);
       ctx.fill();
       ctx.restore();
     }
 
     ctx.save();
-    ctx.translate(x + wordWidth / 2, drawY);
-
-    // Pop animation scale
-    let scale = 1;
-    if (animation === "pop" && wordPop && activeWordIndex !== null && wi === activeWordIndex) {
-      scale = 1.15;
-    }
-    if (animation === "bounce" && wordPop && activeWordIndex !== null && wi === activeWordIndex) {
-      scale = 1.08;
-    }
+    const offset = getAnimationOffset(animation, active, time);
+    const scale = getAnimationScale(animation, true, active, time);
+    ctx.translate(x + wordWidth / 2 + offset.x, drawY + offset.y);
     if (scale !== 1) ctx.scale(scale, scale);
 
     if (boxed) {
       ctx.shadowColor = "transparent";
       ctx.shadowBlur = 0;
     } else if (shadow) {
-      ctx.shadowColor = "rgba(0,0,0,0.7)";
-      ctx.shadowBlur = 6;
-      ctx.shadowOffsetX = 2;
-      ctx.shadowOffsetY = 2;
+      ctx.shadowColor = options.shadowColor;
+      ctx.shadowBlur = options.shadowBlur;
+      ctx.shadowOffsetX = options.shadowOffsetX;
+      ctx.shadowOffsetY = options.shadowOffsetY;
     } else if (glow) {
-      ctx.shadowColor = accent;
-      ctx.shadowBlur = 12;
+      ctx.shadowColor = options.glowColor;
+      ctx.shadowBlur = 15;
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
     } else {
@@ -474,7 +1182,7 @@ function drawCaptionLine(
 
     ctx.restore();
 
-    x += wordWidth + ctx.measureText(" ").width;
+    x += wordWidth + spaceWidth;
   });
 }
 
@@ -486,20 +1194,61 @@ function drawCaption(
   height: number,
   activeWordIndex: number | null,
   keywords: string[] | undefined,
-  cap?: EditorCaptionStyle
+  captionOptions?: Partial<CaptionOptions>,
+  cap?: EditorCaptionStyle,
+  time: number = 0
 ) {
   const useEditor = !!cap;
-  const fs = useEditor ? cap.size : style === "clean" ? 46 : style === "bold" ? 50 : 42;
-  ctx.font = `800 ${fs}px system-ui, "Segoe UI", Arial, sans-serif`;
+  let options: CaptionOptions;
+  
+  if (useEditor) {
+    options = {
+      style: cap.style as CaptionStyle,
+      animation: cap.animation as CaptionAnimation,
+      emojiMode: "none",
+      fontSize: cap.size,
+      fontWeight: 800,
+      fontFamily: cap.fontFamily || 'system-ui, "Segoe UI", Arial, sans-serif',
+      color: cap.color,
+      accentColor: cap.accent,
+      strokeColor: cap.strokeColor,
+      strokeWidth: cap.strokeWidth,
+      shadow: cap.shadow,
+      shadowColor: "rgba(0,0,0,0.7)",
+      shadowBlur: 6,
+      shadowOffsetX: 2,
+      shadowOffsetY: 2,
+      glow: cap.glow,
+      glowColor: cap.accent,
+      wordBox: cap.wordBox,
+      wordBoxColor: cap.wordBoxColor,
+      wordBoxPadding: 10,
+      wordBoxRadius: 8,
+      highlightKeywords: cap.highlightKeywords,
+      highlightColor: cap.highlightColor,
+      uppercase: cap.uppercase,
+      letterSpacing: 0,
+      lineHeight: 1.3,
+      maxLines: cap.maxLines || 2,
+      yPosition: cap.y,
+      xPosition: cap.x || 0.5,
+    };
+  } else {
+    options = getCaptionOptions(style, captionOptions);
+  }
+
+  const fs = options.fontSize;
+  ctx.font = `${options.fontWeight} ${fs}px ${options.fontFamily}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const lines = wrapLines(ctx, text, width * 0.86);
-  const lineHeight = fs * 1.3;
-  const totalHeight = lines.length * lineHeight;
-  const centerStart = height * (useEditor ? cap!.y : 0.82) - totalHeight / 2;
+  const lines = wrapLines(ctx, text, width * 0.88);
+  const limitedLines = lines.slice(0, options.maxLines);
+  const lineHeight = fs * options.lineHeight;
+  const totalHeight = limitedLines.length * lineHeight;
+  const centerStart = height * options.yPosition - totalHeight / 2;
 
-  lines.forEach((line, index) => {
+  limitedLines.forEach((line, index) => {
     const y = centerStart + index * lineHeight + lineHeight / 2;
     drawCaptionLine(
       ctx,
@@ -510,7 +1259,8 @@ function drawCaption(
       lineHeight,
       activeWordIndex,
       keywords,
-      cap
+      options,
+      time
     );
   });
 }
@@ -526,6 +1276,7 @@ export async function exportClip(
     cues,
     wordCues,
     style,
+    captionOptions,
     title,
     keywords,
     width = 720,
@@ -702,7 +1453,10 @@ export async function exportClip(
       }
 
       let activeWord: number | null = null;
-      if (style === "karaoke" && wordCues) {
+      // Active word for karaoke, pop, bounce, scale animations
+      const animatedStyles: CaptionStyle[] = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"];
+      const shouldAnimate = animatedStyles.includes(style) || (editorDoc && editorDoc.captions);
+      if (shouldAnimate && wordCues) {
         const idx = wordCues.findIndex(
           (item) => time >= item.start - 0.03 && time <= item.end + 0.03
         );
@@ -721,7 +1475,9 @@ export async function exportClip(
           height,
           activeWord,
           keywords,
-          editorDoc ? editorDoc.captions : undefined
+          options.captionOptions,
+          editorDoc ? editorDoc.captions : undefined,
+          time
         );
       }
     };
@@ -784,6 +1540,7 @@ export type MultiClipSegment = {
   cues: Cue[];
   wordCues?: WordCue[];
   style: CaptionStyle;
+  captionOptions?: Partial<CaptionOptions>;
   keywords?: string[];
 };
 
@@ -1049,7 +1806,9 @@ export async function exportMultiClip(
           }
 
           let activeWord: number | null = null;
-          if (clip.style === "karaoke" && clip.wordCues) {
+          const animatedStyles: CaptionStyle[] = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"];
+          const shouldAnimate = animatedStyles.includes(clip.style) || (editorDoc && editorDoc.captions);
+          if (shouldAnimate && clip.wordCues) {
             const idx = clip.wordCues.findIndex(
               (item) => time >= item.start - 0.03 && time <= item.end + 0.03
             );
@@ -1068,7 +1827,9 @@ export async function exportMultiClip(
               size.height,
               activeWord,
               clip.keywords,
-              editorDoc ? editorDoc.captions : undefined
+              clip.captionOptions,
+              editorDoc ? editorDoc.captions : undefined,
+              time
             );
           }
         };

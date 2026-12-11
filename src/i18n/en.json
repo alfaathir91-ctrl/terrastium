@@ -300,6 +300,18 @@
     "bold": "Bold",
     "box": "Box",
     "karaoke": "Karaoke",
+    "hormozi": "Hormozi",
+    "mrbeast": "MrBeast",
+    "podcast": "Podcast",
+    "tiktok": "TikTok",
+    "highlight": "Highlight",
+    "minimal": "Minimal",
+    "cinematic": "Cinematic",
+    "category": {
+      "basic": "Basic",
+      "creator": "Creator",
+      "pro": "Pro"
+    },
     "faceDetect": "Auto face tracking",
     "faceFound": "Face detected",
     "faceNone": "No face detected",
@@ -327,6 +339,32 @@
     "aspect169": "16:9",
     "transitionSeconds": "Transition duration (seconds)",
     "exportAll": "Export all clips",
-    "multiDone": "Multi-export complete — download started."
+    "multiDone": "Multi-export complete — download started.",
+    "showAdvanced": "Show advanced",
+    "hideAdvanced": "Hide advanced",
+    "animation": "Animation",
+    "anim": {
+      "none": "None",
+      "pop": "Pop",
+      "bounce": "Bounce",
+      "slideUp": "Slide up",
+      "slideDown": "Slide down",
+      "fade": "Fade",
+      "scale": "Scale",
+      "shake": "Shake",
+      "typewriter": "Typewriter"
+    },
+    "emojiMode": "Emoji",
+    "emoji": {
+      "none": "None",
+      "auto": "Auto",
+      "start": "Start only",
+      "end": "End only",
+      "both": "Both ends"
+    },
+    "fontSize": "Font size",
+    "position": "Position",
+    "uppercase": "Uppercase",
+    "highlightKeywords": "Highlight keywords"
   }
 }

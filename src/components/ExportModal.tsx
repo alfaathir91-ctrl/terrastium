@@ -5,8 +5,9 @@ import {
   buildWordCues,
   canExportVideo,
   exportClip,
+  type CaptionStyle,
+  type CaptionOptions,
 } from "../lib/exportVideo";
-import type { CaptionStyle } from "../lib/exportVideo";
 import type { HighlightClip } from "./Highlights";
 
 type Segment = { start: number; end: number; text: string };
@@ -19,7 +20,17 @@ type Props = {
   onClose: () => void;
 };
 
-const STYLES: CaptionStyle[] = ["clean", "bold", "box", "karaoke"];
+const STYLES: CaptionStyle[] = [
+  "clean", "bold", "box", "karaoke",
+  "hormozi", "mrbeast", "podcast", "tiktok",
+  "highlight", "minimal", "cinematic"
+];
+
+const STYLE_CATEGORIES = {
+  basic: ["clean", "bold", "box", "karaoke"],
+  creator: ["hormozi", "mrbeast", "tiktok", "highlight"],
+  pro: ["podcast", "minimal", "cinematic"],
+};
 
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
@@ -47,6 +58,9 @@ export default function ExportModal({
   const [offsetX, setOffsetX] = React.useState(0);
   const [offsetY, setOffsetY] = React.useState(0);
   const [faceStatus, setFaceStatus] = React.useState<"idle" | "found" | "none">("idle");
+  const [showAdvanced, setShowAdvanced] = React.useState(false);
+  const [captionOptions, setCaptionOptions] = React.useState<Partial<CaptionOptions>>({});
+  
   const canvasHost = React.useRef<HTMLDivElement | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const supported = React.useMemo(() => canExportVideo(), []);
@@ -70,6 +84,11 @@ export default function ExportModal({
   function chooseStyle(item: CaptionStyle) {
     styleRef.current = item;
     setStyle(item);
+    setCaptionOptions({}); // reset custom options when style changes
+  }
+
+  function updateCaptionOption<K extends keyof CaptionOptions>(key: K, value: CaptionOptions[K]) {
+    setCaptionOptions(prev => ({ ...prev, [key]: value }));
   }
 
   async function start() {
@@ -93,7 +112,9 @@ export default function ExportModal({
     }
 
     const cues = buildCues(segments, clip.start, clip.end);
-    const wordCues = styleRef.current === "karaoke" ? buildWordCues(segments, clip.start, clip.end) : undefined;
+    const wordCues = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"].includes(styleRef.current)
+      ? buildWordCues(segments, clip.start, clip.end)
+      : undefined;
 
     try {
       const { blob } = await exportClip({
@@ -104,6 +125,7 @@ export default function ExportModal({
         cues,
         wordCues,
         style: styleRef.current,
+        captionOptions,
         title: clip.title,
         keywords: clip.keywords,
         detectFaces: kind === "video" ? detectFaces : false,
@@ -153,6 +175,8 @@ export default function ExportModal({
     onClose();
   }
 
+  const styleLabel = (s: CaptionStyle) => t(`export.${s}`) || s;
+
   return (
     <div
       className="modal-backdrop"
@@ -181,22 +205,148 @@ export default function ExportModal({
 
         <p className="muted">{t("export.subtitle")}</p>
 
+        {/* Style selector with categories */}
         <div className="style-row">
           <span className="muted tiny">{t("export.style")}</span>
           <div className="style-chips">
-            {STYLES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`style-chip ${style === item ? "active" : ""}`}
-                onClick={() => chooseStyle(item)}
-                disabled={running}
-              >
-                {t(`export.${item}`)}
-              </button>
+            {Object.entries(STYLE_CATEGORIES).map(([category, styles]) => (
+              <React.Fragment key={category}>
+                <span className="style-category">{t(`export.category.${category}`) || category}</span>
+                {styles.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`style-chip ${style === item ? "active" : ""}`}
+                    onClick={() => chooseStyle(item)}
+                    disabled={running}
+                  >
+                    {styleLabel(item)}
+                  </button>
+                ))}
+              </React.Fragment>
             ))}
           </div>
         </div>
+
+        {/* Advanced options toggle */}
+        <button
+          type="button"
+          className="btn ghost advanced-toggle"
+          onClick={() => setShowAdvanced(!showAdvanced)}
+          disabled={running}
+        >
+          {showAdvanced ? "▲" : "▼"} {t(showAdvanced ? "export.hideAdvanced" : "export.showAdvanced")}
+        </button>
+
+        {showAdvanced && (
+          <div className="advanced-options">
+            <div className="style-row">
+              <span className="muted tiny">{t("export.animation")}</span>
+              <select
+                value={captionOptions.animation || "none"}
+                onChange={(e) => updateCaptionOption("animation", e.target.value as CaptionOptions["animation"])}
+                disabled={running}
+                className="style-select"
+              >
+                <option value="none">{t("export.anim.none")}</option>
+                <option value="pop">{t("export.anim.pop")}</option>
+                <option value="bounce">{t("export.anim.bounce")}</option>
+                <option value="slide-up">{t("export.anim.slideUp")}</option>
+                <option value="slide-down">{t("export.anim.slideDown")}</option>
+                <option value="fade">{t("export.anim.fade")}</option>
+                <option value="scale">{t("export.anim.scale")}</option>
+                <option value="shake">{t("export.anim.shake")}</option>
+                <option value="typewriter">{t("export.anim.typewriter")}</option>
+              </select>
+            </div>
+
+            <div className="style-row">
+              <span className="muted tiny">{t("export.emojiMode")}</span>
+              <select
+                value={captionOptions.emojiMode || "none"}
+                onChange={(e) => updateCaptionOption("emojiMode", e.target.value as CaptionOptions["emojiMode"])}
+                disabled={running}
+                className="style-select"
+              >
+                <option value="none">{t("export.emoji.none")}</option>
+                <option value="auto">{t("export.emoji.auto")}</option>
+                <option value="start">{t("export.emoji.start")}</option>
+                <option value="end">{t("export.emoji.end")}</option>
+                <option value="both">{t("export.emoji.both")}</option>
+              </select>
+            </div>
+
+            <div className="style-row">
+              <span className="muted tiny">{t("export.fontSize")}</span>
+              <input
+                type="range"
+                min="24"
+                max="72"
+                step="2"
+                value={captionOptions.fontSize || 46}
+                onChange={(e) => updateCaptionOption("fontSize", Number(e.target.value))}
+                disabled={running}
+              />
+              <span className="mono tiny">{captionOptions.fontSize || 46}px</span>
+            </div>
+
+            <div className="style-row">
+              <span className="muted tiny">{t("export.position")}</span>
+              <div className="position-controls">
+                <label>
+                  <span className="muted tiny">Y</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={(captionOptions.yPosition || 0.82) * 100}
+                    onChange={(e) => updateCaptionOption("yPosition", Number(e.target.value) / 100)}
+                    disabled={running}
+                  />
+                </label>
+                <label>
+                  <span className="muted tiny">X</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="5"
+                    value={(captionOptions.xPosition || 0.5) * 100}
+                    onChange={(e) => updateCaptionOption("xPosition", Number(e.target.value) / 100)}
+                    disabled={running}
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="style-row">
+              <span className="muted tiny">{t("export.uppercase")}</span>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={captionOptions.uppercase || false}
+                  onChange={(e) => updateCaptionOption("uppercase", e.target.checked)}
+                  disabled={running}
+                />
+                <span className="toggle-slider"></span>
+              </label>
+            </div>
+
+            <div className="style-row">
+              <span className="muted tiny">{t("export.highlightKeywords")}</span>
+              <label className="toggle">
+                <input
+                  type="checkbox"
+                  checked={captionOptions.highlightKeywords ?? true}
+                  onChange={(e) => updateCaptionOption("highlightKeywords", e.target.checked)}
+                  disabled={running}
+                />
+                <span className="toggle-slider"></span>
+              </label>
+            </div>
+          </div>
+        )}
 
         {kind === "video" && faceDetectSupported && (
           <div className="style-row">
