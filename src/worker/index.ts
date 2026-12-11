@@ -351,6 +351,58 @@ async function resolveYouTubeStream(videoId: string): Promise<{
   };
 }
 
+// Optional zero-budget hosted fallback: 100 free credits, no card. Set the
+// YTT_API_KEY Worker secret; this path works from Cloudflare datacenter IPs.
+async function transcriptViaHosted(
+  videoId: string,
+  env: any,
+  language?: string
+): Promise<{
+  segments: Segment[];
+  language: string | null;
+  title: string | null;
+  author: string | null;
+  thumbnail: string | null;
+} | null> {
+  const key = env.YTT_API_KEY || env.YOUTUBE_TRANSCRIPT_API_KEY;
+  if (!key) return null;
+  try {
+    const target = new URL(
+      "https://youtubetranscriptapi.com/api/v2/youtube/transcript"
+    );
+    target.searchParams.set("video_url", videoId);
+    target.searchParams.set("format", "json");
+    target.searchParams.set("include_timestamp", "true");
+    target.searchParams.set("send_metadata", "true");
+    if (language) target.searchParams.set("language", language);
+    const r = await fetch(target.toString(), {
+      headers: { Authorization: `Bearer ${String(key)}` },
+      signal: AbortSignal.timeout(60000),
+    });
+    if (!r.ok) return null;
+    const d: any = await r.json();
+    const segments: Segment[] = (Array.isArray(d?.transcript) ? d.transcript : [])
+      .map((item: any) => ({
+        start: Number(item.start ?? 0),
+        end: Number(item.start ?? 0) + Number(item.duration ?? 0),
+        text: String(item.text ?? "").trim(),
+      }))
+      .filter((item: Segment) => item.text && item.end > item.start);
+    if (!segments.length) return null;
+    return {
+      segments,
+      language: String(d.language || language || "") || null,
+      title: d.metadata?.title ? String(d.metadata.title) : null,
+      author: d.metadata?.author_name ? String(d.metadata.author_name) : null,
+      thumbnail: d.metadata?.thumbnail_url
+        ? String(d.metadata.thumbnail_url)
+        : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
 // Audio-only stream for Whisper fallback when YouTube publishes no captions.
 async function youtubeAudioUrl(videoId: string): Promise<{ url: string; dur: number }> {
   const player = await innerTubePlayer(videoId);
@@ -1250,7 +1302,22 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         if (String(e?.message || "").includes("no_captions")) noCaptions = true;
       }
 
-      // 2) Direct from YouTube via watch-page player state (legacy fallback)
+      // 2) Hosted transcript API with a free key (works from cloud IPs).
+      const requestedLang = String(url.searchParams.get("lang") || "").slice(0, 12);
+      const hosted = await transcriptViaHosted(
+        videoId,
+        env,
+        requestedLang || undefined
+      );
+      if (hosted) {
+        return finish(hosted.segments, hosted.language, "hosted-api", {
+          title: hosted.title,
+          author: hosted.author,
+          thumbnail: hosted.thumbnail,
+        });
+      }
+
+      // 3) Direct from YouTube via watch-page player state (legacy fallback)
       let directFail = noCaptions ? "no_captions" : "player_unreadable";
       try {
         const watch = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`, {
@@ -1287,7 +1354,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         directFail = e?.name === "TimeoutError" ? "timeout" : "fetch_failed";
       }
 
-      // 3) Fallback: captions via Piped. A second round absorbs transient 502s.
+      // 4) Fallback: captions via Piped. A second round absorbs transient 502s.
       try {
         let via: { segments: Segment[]; language: string | null; instance: string };
         try {

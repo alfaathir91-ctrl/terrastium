@@ -294,6 +294,41 @@ async function resolveYouTubeStream(videoId) {
     duration: Number(player?.videoDetails?.lengthSeconds || player?.microformat?.playerMicroformatRenderer?.lengthSeconds || 0)
   };
 }
+async function transcriptViaHosted(videoId, env, language) {
+  const key = env.YTT_API_KEY || env.YOUTUBE_TRANSCRIPT_API_KEY;
+  if (!key) return null;
+  try {
+    const target = new URL(
+      "https://youtubetranscriptapi.com/api/v2/youtube/transcript"
+    );
+    target.searchParams.set("video_url", videoId);
+    target.searchParams.set("format", "json");
+    target.searchParams.set("include_timestamp", "true");
+    target.searchParams.set("send_metadata", "true");
+    if (language) target.searchParams.set("language", language);
+    const r = await fetch(target.toString(), {
+      headers: { Authorization: `Bearer ${String(key)}` },
+      signal: AbortSignal.timeout(6e4)
+    });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const segments = (Array.isArray(d?.transcript) ? d.transcript : []).map((item) => ({
+      start: Number(item.start ?? 0),
+      end: Number(item.start ?? 0) + Number(item.duration ?? 0),
+      text: String(item.text ?? "").trim()
+    })).filter((item) => item.text && item.end > item.start);
+    if (!segments.length) return null;
+    return {
+      segments,
+      language: String(d.language || language || "") || null,
+      title: d.metadata?.title ? String(d.metadata.title) : null,
+      author: d.metadata?.author_name ? String(d.metadata.author_name) : null,
+      thumbnail: d.metadata?.thumbnail_url ? String(d.metadata.thumbnail_url) : null
+    };
+  } catch {
+    return null;
+  }
+}
 async function youtubeAudioUrl(videoId) {
   const player = await innerTubePlayer(videoId);
   const adaptive = player?.streamingData?.adaptiveFormats || [];
@@ -1107,6 +1142,19 @@ async function handle(request, env, _ctx) {
         return finish(via.segments, via.language, via.source);
       } catch (e) {
         if (String(e?.message || "").includes("no_captions")) noCaptions = true;
+      }
+      const requestedLang = String(url.searchParams.get("lang") || "").slice(0, 12);
+      const hosted = await transcriptViaHosted(
+        videoId,
+        env,
+        requestedLang || void 0
+      );
+      if (hosted) {
+        return finish(hosted.segments, hosted.language, "hosted-api", {
+          title: hosted.title,
+          author: hosted.author,
+          thumbnail: hosted.thumbnail
+        });
       }
       let directFail = noCaptions ? "no_captions" : "player_unreadable";
       try {
