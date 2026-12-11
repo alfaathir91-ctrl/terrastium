@@ -119,6 +119,117 @@ function parseTtml(xml: string): Segment[] {
   return out;
 }
 
+// 2026: YouTube PoToken-gates caption URLs in the desktop WEB player (HTTP 200,
+// empty body). The ANDROID InnerTube client still returns signed, ungated URLs.
+const ANDROID_UA = "com.google.android.youtube/20.10.38 (Linux; U; Android 14)";
+const WEB_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+const FALLBACK_INNERTUBE_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
+
+function parseTimedtext(xml: string): Segment[] {
+  const out: Segment[] = [];
+  let m: RegExpExecArray | null;
+
+  // srv3 format: <p t="1200" d="2160">text</p>  (milliseconds)
+  const srv3 = /<p\b[^>]*?\bt="(\d+)"[^>]*?\bd="(\d+)"[^>]*>([\s\S]*?)<\/p>/g;
+  while ((m = srv3.exec(xml))) {
+    const start = Number(m[1]) / 1000;
+    const end = start + Number(m[2]) / 1000;
+    const text = decodeEntities(m[3].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+    if (text && end > start) out.push({ start, end, text });
+  }
+  if (out.length) return out;
+
+  // classic format: <text start="0.21" dur="2.34">text</text>  (seconds)
+  const classic = /<text\b([^>]*)>([\s\S]*?)<\/text>/g;
+  while ((m = classic.exec(xml))) {
+    const sm = m[1].match(/\bstart="([\d.]+)"/);
+    const dm = m[1].match(/\bdur="([\d.]+)"/);
+    if (!sm || !dm) continue;
+    const text = decodeEntities(m[2].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+    const start = Number(sm[1]);
+    if (text && Number.isFinite(start)) out.push({ start, end: start + Number(dm[1]), text });
+  }
+  return out;
+}
+
+async function transcriptViaInnerTube(videoId: string): Promise<{
+  segments: Segment[];
+  language: string | null;
+  source: string;
+}> {
+  // HOP 1: watch page, read only for the InnerTube API key.
+  let apiKey = FALLBACK_INNERTUBE_KEY;
+  try {
+    const wr = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en&gl=US`, {
+      headers: { "User-Agent": WEB_UA, "Accept-Language": "en-US,en;q=0.9", Cookie: "SOCS=CAI" },
+      signal: AbortSignal.timeout(9000),
+    });
+    const html = await wr.text();
+    const match = html.match(/"INNERTUBE_API_KEY":"([\w-]+)"/);
+    if (match) apiKey = match[1];
+  } catch {
+    // Use the known public key below.
+  }
+
+  // HOP 2: ANDROID /player returns caption tracks with signed, ungated baseUrls.
+  const pr = await fetch(`https://www.youtube.com/youtubei/v1/player?key=${encodeURIComponent(apiKey)}`, {
+    method: "POST",
+    headers: {
+      "User-Agent": ANDROID_UA,
+      "Content-Type": "application/json",
+      Cookie: "SOCS=CAI",
+    },
+    body: JSON.stringify({
+      context: {
+        client: {
+          clientName: "ANDROID",
+          clientVersion: "20.10.38",
+          androidSdkVersion: 30,
+          hl: "en",
+          gl: "US",
+        },
+      },
+      videoId,
+    }),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!pr.ok) throw new Error(`player http ${pr.status}`);
+  const player: any = await pr.json();
+  const status = player?.playabilityStatus?.status;
+  if (status && status !== "OK" && status !== "LIVE_STREAM_OFFLINE") {
+    throw new Error(`unplayable ${status}`);
+  }
+  const tracks: any[] = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+  if (!tracks.length) throw new Error("no_captions");
+
+  // Prefer human captions in Indonesian/English, then any track.
+  const preferred =
+    tracks.find((t) => /^(id|en)\b/i.test(String(t.languageCode || "")) && t.kind !== "asr") ||
+    tracks.find((t) => /^(id|en)\b/i.test(String(t.languageCode || ""))) ||
+    tracks[0];
+  const base = String(preferred?.baseUrl || "");
+  if (!base) throw new Error("no_baseurl");
+  let parsed: URL;
+  try { parsed = new URL(base); } catch { throw new Error("bad_baseurl"); }
+  if (parsed.protocol !== "https:") throw new Error("bad_baseurl");
+
+  // HOP 3: timedtext must be fetched with the Android UA, otherwise empty body.
+  const cr = await fetch(parsed.toString(), {
+    headers: { "User-Agent": ANDROID_UA },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!cr.ok) throw new Error(`timedtext http ${cr.status}`);
+  const bytes = await readLimited(cr, 3 * 1024 * 1024);
+  if (!bytes) throw new Error("timedtext too large");
+  const segments = parseTimedtext(new TextDecoder().decode(bytes));
+  if (!segments.length) throw new Error("empty_captions");
+  return {
+    segments,
+    language: String(preferred.languageCode || "") || null,
+    source: "innertube-captions",
+  };
+}
+
 // Fallback: captions via public Piped instances (works when YouTube blocks the Worker's IP).
 async function transcriptViaPiped(videoId: string): Promise<{ segments: Segment[]; language: string | null; instance: string }> {
   const one = async (base: string) => {
@@ -992,8 +1103,18 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         return json({ videoId, language, segments, text: fullText.slice(0, 20000), source, ...meta, ...extra });
       };
 
-      // 1) Direct from YouTube (often blocked from datacenter IPs)
-      let directFail = "player_unreadable";
+      // 1) ANDROID InnerTube — the only reliable path in 2026. The desktop WEB
+      // player's caption URLs are PoToken-gated (200 OK with an empty body).
+      let noCaptions = false;
+      try {
+        const via = await transcriptViaInnerTube(videoId);
+        return finish(via.segments, via.language, via.source);
+      } catch (e: any) {
+        if (String(e?.message || "").includes("no_captions")) noCaptions = true;
+      }
+
+      // 2) Direct from YouTube via watch-page player state (legacy fallback)
+      let directFail = noCaptions ? "no_captions" : "player_unreadable";
       try {
         const watch = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&hl=en`, {
           headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "en-US,en;q=0.9", Cookie: "CONSENT=YES+1; SOCS=CAI" },
@@ -1029,7 +1150,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         directFail = e?.name === "TimeoutError" ? "timeout" : "fetch_failed";
       }
 
-      // 2) Fallback: captions via Piped. A second round absorbs transient 502s.
+      // 3) Fallback: captions via Piped. A second round absorbs transient 502s.
       try {
         let via: { segments: Segment[]; language: string | null; instance: string };
         try {
@@ -1039,7 +1160,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         }
         return finish(via.segments, via.language, "piped-captions", { instance: via.instance });
       } catch {
-        const noCaps = directFail === "no_captions";
+        const noCaps = noCaptions || directFail === "no_captions";
         return json(
           {
             error: noCaps ? "No captions available for this video" : "Could not fetch captions for this video",
