@@ -139,7 +139,7 @@
       "q2": "Do you store my video?",
       "a2": "No. Video is processed in your browser. Only the extracted audio is sent to Workers AI for transcription, and Terrastium does not store the media.",
       "q3": "What can I upload?",
-      "a3": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM. Video audio is trimmed to the first 5 minutes; files are capped at 5 MB.",
+      "a3": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM. Files up to 500 MB; transcription uses the first 5 minutes of audio.",
       "q4": "Do I need editing experience?",
       "a4": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required."
     },
@@ -163,7 +163,7 @@
     "next2": "The strongest moments get cut",
     "next3": "AI cut, auto captions, export",
     "limit": "daily limit",
-    "dropHint": "MP3, WAV, M4A, OGG, MP4, MOV, WebM — audio up to {maxMb} MB; video trimmed to {maxMin} minutes.",
+    "dropHint": "MP3, WAV, M4A, OGG, MP4, MOV, WebM — files up to {maxMb} MB; audio processed up to {maxMin} minutes.",
     "quota": "Daily AI quota",
     "remaining": "remaining",
     "start": "Create clips",
@@ -173,7 +173,7 @@
     "video": "video",
     "preparing": "Preparing audio…",
     "extracting": "Extracting audio…",
-    "extractingHint": "The video plays silently in the background. This takes as long as the clip.",
+    "extractingHint": "The file plays silently in the background. This takes as long as the audio being prepared.",
     "audioReady": "Ready to create clips.",
     "videoNote": "Audio is extracted up to the first {maxMin} minutes.",
     "noSpeech": "No speech detected in this clip.",
@@ -228,7 +228,9 @@
     "settings": "Settings",
     "regenerate": "Regenerate",
     "errorUrlLoaded": "This URL is already loaded.",
-    "generationSummary": "~{duration}s clips · {aspect} · {style} captions"
+    "generationSummary": "~{duration}s clips · {aspect} · {style} captions",
+    "audioNote": "Large audio is trimmed to the first {maxMin} minutes before transcription.",
+    "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file."
   },
   "highlights": {
     "eyebrow": "AI EDIT",

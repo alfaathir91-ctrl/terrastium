@@ -139,7 +139,7 @@
       "q2": "Apakah video saya disimpan?",
       "a2": "Tidak. Video diproses di browser Anda. Hanya audio hasil ekstraksi yang dikirim ke Workers AI untuk transkripsi, dan Terrastium tidak menyimpan medianya.",
       "q3": "Apa saja yang bisa diunggah?",
-      "a3": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. Audio video dipotong ke 5 menit pertama; ukuran file maksimal 5 MB.",
+      "a3": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 500 MB; transkripsi memakai 5 menit audio pertama.",
       "q4": "Perlu pengalaman editing?",
       "a4": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline."
     },
@@ -163,7 +163,7 @@
     "next2": "Momen terkuat dipotong",
     "next3": "Potongan AI, caption otomatis, ekspor",
     "limit": "batas harian",
-    "dropHint": "MP3, WAV, M4A, OGG, MP4, MOV, WebM — audio maksimal {maxMb} MB; video dipotong {maxMin} menit.",
+    "dropHint": "MP3, WAV, M4A, OGG, MP4, MOV, WebM — file maksimal {maxMb} MB; audio diproses maksimal {maxMin} menit.",
     "quota": "Kuota AI harian",
     "remaining": "tersisa",
     "start": "Buat klip",
@@ -173,7 +173,7 @@
     "video": "video",
     "preparing": "Menyiapkan audio…",
     "extracting": "Mengekstrak audio…",
-    "extractingHint": "Video diputar tanpa suara di latar belakang. Prosesnya selama durasi klip.",
+    "extractingHint": "File diputar tanpa suara di latar belakang. Prosesnya selama durasi audio yang disiapkan.",
     "audioReady": "Siap membuat klip.",
     "videoNote": "Audio diambil maksimal {maxMin} menit pertama.",
     "noSpeech": "Tidak ada suara terdeteksi pada klip ini.",
@@ -228,7 +228,9 @@
     "settings": "Pengaturan",
     "regenerate": "Buat ulang",
     "errorUrlLoaded": "URL ini sudah dimuat.",
-    "generationSummary": "Klip ~{duration} dtk · {aspect} · caption {style}"
+    "generationSummary": "Klip ~{duration} dtk · {aspect} · caption {style}",
+    "audioNote": "Audio besar dipotong ke {maxMin} menit pertama sebelum transkripsi.",
+    "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek."
   },
   "highlights": {
     "eyebrow": "EDIT AI",

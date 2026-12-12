@@ -10,8 +10,11 @@ import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
 import {
   canExtractAudio,
-  extractAudioFromVideo,
+  extractAudioFromMedia,
 } from "../lib/extractAudio";
+
+const MAX_SOURCE_BYTES = 500 * 1024 * 1024;
+const MAX_SOURCE_MB = Math.round(MAX_SOURCE_BYTES / 1024 / 1024);
 
 type Segment = { start: number; end: number; text: string };
 
@@ -112,8 +115,7 @@ export default function Transcribe() {
   hasResultRef.current = !!result;
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 300;
-  const maxBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
-  const maxMb = Math.round((maxBytes / 1024 / 1024) * 10) / 10;
+  const maxRequestBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
   const maxMin = Math.round((maxRequestSeconds / 60) * 10) / 10;
   const maxSecondsRef = React.useRef(maxRequestSeconds);
   maxSecondsRef.current = maxRequestSeconds;
@@ -137,10 +139,13 @@ export default function Transcribe() {
   }, [source]);
 
   React.useEffect(() => {
-    if (!source || source.kind !== "video" || !mediaReady) return;
+    if (!source || source.kind === "youtube" || !mediaReady) return;
     // A YouTube transcript already exists: the attached file is only the export
     // source, so there is no need to re-extract or re-transcribe it.
     if (hasResultRef.current) return;
+    // Video always needs an audio track, and large audio files need to be cut
+    // and compressed locally before they fit the AI request limit.
+    if (source.kind === "audio" && source.size <= maxRequestBytes) return;
     const controller = new AbortController();
     let cancelled = false;
 
@@ -148,14 +153,15 @@ export default function Transcribe() {
     setExtractPct(0);
     setError("");
 
-    extractAudioFromVideo(
-      source.url,
-      maxSecondsRef.current,
-      (pct) => {
+    extractAudioFromMedia({
+      url: source.url,
+      maxSeconds: maxSecondsRef.current,
+      kind: source.kind,
+      onProgress: (pct) => {
         if (!cancelled) setExtractPct(pct);
       },
-      controller.signal
-    )
+      signal: controller.signal,
+    })
       .then(({ blob, mime, duration: extractedDuration }) => {
         if (cancelled) return;
         const ext = mime.includes("mp4")
@@ -183,11 +189,11 @@ export default function Transcribe() {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, mediaReady]);
+  }, [source, mediaReady, maxRequestBytes]);
 
   function applyFile(picked: File) {
-    if (picked.size > maxBytes) {
-      setError(t("transcribe.errorTooBig", { maxMb }));
+    if (picked.size > MAX_SOURCE_BYTES) {
+      setError(t("transcribe.errorTooBig", { maxMb: MAX_SOURCE_MB }));
       return;
     }
 
@@ -206,7 +212,10 @@ export default function Transcribe() {
       setError(t("transcribe.errorType"));
       return;
     }
-    if (kind === "video" && !canExtractAudio()) {
+    if (
+      (kind === "video" || picked.size > maxRequestBytes) &&
+      !canExtractAudio()
+    ) {
       setError(t("transcribe.errorUnsupported"));
       return;
     }
@@ -222,7 +231,7 @@ export default function Transcribe() {
     setExtracting(false);
     setMediaReady(false);
     autoRunRef.current = null;
-    setUpload(kind === "audio" ? picked : null);
+    setUpload(kind === "audio" && picked.size <= maxRequestBytes ? picked : null);
     setSource({
       name: picked.name,
       size: picked.size,
@@ -306,7 +315,9 @@ export default function Transcribe() {
           new URL(parsed.target.url).pathname.split("/").pop() ||
           "media-from-url";
         const file = new File([blob], name, { type: contentType });
-        setUpload(kind === "audio" ? file : null);
+        setUpload(
+          kind === "audio" && blob.size <= maxRequestBytes ? file : null
+        );
         setSource({
           name,
           size: blob.size,
@@ -390,8 +401,8 @@ export default function Transcribe() {
 
   async function transcribe() {
     if (!upload || busy || extracting) return;
-    if (upload.size > maxBytes) {
-      setError(t("transcribe.errorTooBig", { maxMb }));
+    if (upload.size > maxRequestBytes) {
+      setError(t("transcribe.errorRequestTooBig"));
       return;
     }
     if (duration > maxRequestSeconds) {
@@ -421,7 +432,7 @@ export default function Transcribe() {
 
       if (!res.ok) {
         if (res.status === 429) setError(t("transcribe.errorQuota"));
-        else if (res.status === 413) setError(t("transcribe.errorTooBig", { maxMb }));
+        else if (res.status === 413) setError(t("transcribe.errorRequestTooBig"));
         else {
           setError(
             data?.detail || data?.error || t("transcribe.errorGeneric")
@@ -462,6 +473,11 @@ export default function Transcribe() {
     if (extracting) actionHint = t("transcribe.extracting");
     else if (upload) actionHint = t("transcribe.videoNote", { maxMin });
     else actionHint = t("transcribe.preparing");
+  } else if (source?.kind === "audio") {
+    if (extracting) actionHint = t("transcribe.preparing");
+    else if (upload && source.size > maxRequestBytes) {
+      actionHint = t("transcribe.audioNote", { maxMin });
+    }
   }
 
   return (
@@ -547,7 +563,7 @@ export default function Transcribe() {
               </span>
               <span className="dropzone-title">{t("transcribe.choose")}</span>
               <span className="muted dropzone-hint">
-                {t("transcribe.dropHint", { maxMb, maxMin })}
+                {t("transcribe.dropHint", { maxMb: MAX_SOURCE_MB, maxMin })}
               </span>
               <span className="dropzone-cta">
                 {t("transcribe.browse")}
@@ -687,7 +703,7 @@ export default function Transcribe() {
                     {t("transcribe.ytAttach")}
                   </button>
                   <span className="muted tiny">
-                    {t("transcribe.dropHint", { maxMb, maxMin })}
+                    {t("transcribe.dropHint", { maxMb: MAX_SOURCE_MB, maxMin })}
                   </span>
                   <input
                     ref={sourceRef}
@@ -726,10 +742,14 @@ export default function Transcribe() {
             <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
           )}
 
-          {source.kind === "video" && extracting && (
+          {source.kind !== "youtube" && extracting && (
             <div className="extract">
               <div className="quota-row">
-                <span>{t("transcribe.extracting")}</span>
+                <span>
+                  {source.kind === "audio"
+                    ? t("transcribe.preparing")
+                    : t("transcribe.extracting")}
+                </span>
                 <span className="mono">{Math.round(extractPct)}%</span>
               </div>
               <div className="quota-bar">
