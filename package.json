@@ -7,6 +7,8 @@
     "build:frontend": "esbuild src/main.tsx --bundle --outfile=dist/index.js --jsx=automatic --loader:.tsx=tsx --format=esm --minify",
     "typecheck:worker": "tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution bundler --lib ES2022,DOM --skipLibCheck src/worker/index.ts",
     "build": "npm run build:worker && npm run build:frontend",
+    "test:build": "esbuild src/lib/youtube.ts --bundle --format=esm --outfile=.test-build/youtube.mjs && esbuild src/lib/editor.ts --bundle --format=esm --outfile=.test-build/editor.mjs",
+    "test": "npm run test:build && node --test tests/*.test.mjs",
     "deploy": "npm run build && npx wrangler deploy"
   },
   "dependencies": {

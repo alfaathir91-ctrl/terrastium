@@ -257,3 +257,80 @@ export function updateSegment(doc: EditorDoc, segId: string, patch: Partial<Pick
     }),
   };
 }
+
+export type TimingText = {
+  start: number;
+  end: number;
+  text: string;
+};
+
+/** Build caption word timings from transcript segments clipped to [from, to]. */
+export function autoCaptionWords(segments: TimingText[], from: number, to: number): CaptionWord[] {
+  const words: CaptionWord[] = [];
+  let wordId = 0;
+  for (const seg of segments) {
+    const s = Math.max(seg.start, from);
+    const e = Math.min(seg.end, to);
+    if (e - s < 0.1) continue;
+    const text = String(seg.text || "").replace(/\s+/g, " ").trim();
+    if (!text) continue;
+    const parts = text.split(/\s+/);
+    const totalChars = Math.max(1, text.replace(/\s+/g, "").length);
+    const dur = e - s;
+    let cursor = s;
+    for (const part of parts) {
+      const clean = part.replace(/[.,!?;:]$/, "").trim();
+      if (!clean) continue;
+      const share = (clean.length / totalChars) * dur;
+      words.push({
+        id: `w-${wordId++}`,
+        start: cursor,
+        end: Math.min(cursor + share, e),
+        text: clean,
+        highlight: false,
+      });
+      cursor += share;
+    }
+  }
+  return words;
+}
+
+/** Rebuild caption word timings for a target range from transcript segments. */
+export function applyAutoCaptions(
+  doc: EditorDoc,
+  segments: TimingText[],
+  target: { start: number; end: number }
+): EditorDoc {
+  return {
+    ...doc,
+    words: autoCaptionWords(segments, target.start, target.end),
+  };
+}
+
+/** Smart Reframe: recompute framing so the word band of a target range is centered. */
+export function applySmartReframe(
+  doc: EditorDoc,
+  target: { start: number; end: number }
+): EditorDoc {
+  const span = Math.max(0.2, target.end - target.start);
+  const overlapping = doc.words.filter(
+    (w) => w.end > target.start && w.start < target.end
+  );
+  if (!overlapping.length) return doc;
+  const starts = overlapping.map((w) => Math.max(w.start, target.start));
+  const ends = overlapping.map((w) => Math.min(w.end, target.end));
+  const bandStart = Math.min(...starts);
+  const bandEnd = Math.max(...ends);
+  const bandLen = Math.max(0.2, bandEnd - bandStart);
+  const centerOffset = ((bandStart + bandEnd) / 2 - target.start) / span;
+  const zoom = clamp(span / bandLen, 0.5, 2);
+  return {
+    ...doc,
+    framing: {
+      ...doc.framing,
+      zoom,
+      x: clamp(1 - centerOffset * 2, -1, 1),
+      y: 0,
+    },
+  };
+}

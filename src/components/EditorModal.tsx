@@ -17,6 +17,9 @@ import {
   removeSegment,
   CLIP_STYLE_PRESETS,
   applyClipStylePreset,
+  autoCaptionWords,
+  applyAutoCaptions,
+  applySmartReframe,
   type EditorDoc,
   type CaptionAnimation,
   type AspectRatio,
@@ -65,32 +68,11 @@ export default function EditorModal({
   const { t } = useLanguage();
   const [doc, setDoc] = React.useState<EditorDoc>(() => {
     const base = { ...DEFAULT_EDITOR_DOC };
-    const words: EditorDoc["words"] = [];
-    let wid = 0;
-    for (const seg of segments) {
-      const s = Math.max(seg.start, clip.start);
-      const e = Math.min(seg.end, clip.end);
-      if (e - s < 0.1) continue;
-      const text = seg.text.replace(/\s+/g, " ").trim();
-      if (!text) continue;
-      const parts = text.split(/\s+/);
-      const dur = e - s;
-      let cur = s;
-      for (const p of parts) {
-        const clean = p.replace(/[.,!?;:]$/, "").trim();
-        if (!clean) continue;
-        const share =
-          (clean.length / Math.max(1, text.replace(/\s+/g, "").length)) * dur;
-        words.push({
-          id: `w-${wid++}`,
-          start: cur,
-          end: cur + share,
-          text: clean,
-          highlight: false,
-        });
-        cur += share;
-      }
-    }
+    const words: EditorDoc["words"] = autoCaptionWords(
+      segments,
+      clip.start,
+      clip.end
+    );
     return {
       ...base,
       words,
@@ -297,6 +279,26 @@ export default function EditorModal({
 
   function applySegments(next: EditorSegment[]) {
     commit({ ...doc, segments: next });
+  }
+
+  function applyAutoCaptionsForActive() {
+    if (!activeSeg) return;
+    commit(
+      applyAutoCaptions(doc, segments, {
+        start: activeSeg.start,
+        end: activeSeg.end,
+      })
+    );
+  }
+
+  function smartReframeForActive() {
+    if (!activeSeg) return;
+    commit(
+      applySmartReframe(doc, {
+        start: activeSeg.start,
+        end: activeSeg.end,
+      })
+    );
   }
 
   async function exportSelected() {
@@ -641,6 +643,24 @@ export default function EditorModal({
                 >
                   <Icon name="close" size={13} />
                   {t("editor.delete")}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={applyAutoCaptionsForActive}
+                  disabled={running || !activeSeg}
+                >
+                  <Icon name="captions" size={13} />
+                  {t("editor.autoCaptions")}
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={smartReframeForActive}
+                  disabled={running || !activeSeg}
+                >
+                  <Icon name="wand" size={13} />
+                  {t("editor.smartReframe")}
                 </button>
               </div>
               <div className="editor-seg-list">
