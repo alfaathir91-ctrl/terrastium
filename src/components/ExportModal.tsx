@@ -115,6 +115,7 @@ export default function ExportModal({
         style: styleRef.current,
         title: clip.title,
         keywords: clip.keywords,
+        detectFaces: kind === "video",
         width: ASPECT_SIZES[aspectRatio]?.width ?? 720,
         height: ASPECT_SIZES[aspectRatio]?.height ?? 1280,
         onProgress: (value) => setPct(value),

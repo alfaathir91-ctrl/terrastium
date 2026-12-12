@@ -115,6 +115,7 @@ export default function ExportMultiModal({
         transition: "fade",
         transitionSeconds: 0.5,
         aspectRatio,
+        detectFaces: kind === "video",
         width: ASPECT_SIZES[aspectRatio]?.width ?? 720,
         height: ASPECT_SIZES[aspectRatio]?.height ?? 1280,
         onProgress: (value) => setPct(value),
