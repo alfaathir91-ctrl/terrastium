@@ -4,7 +4,7 @@ import Highlights from "./Highlights";
 import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
-import EditorModal from "./EditorModal";
+import GenerationSettings, { type GenSettings } from "./GenerationSettings";
 import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
@@ -95,7 +95,13 @@ export default function Transcribe() {
   const [exportMultiTarget, setExportMultiTarget] = React.useState<
     HighlightClip[] | null
   >(null);
-  const [editTarget, setEditTarget] = React.useState<HighlightClip | null>(null);
+  const [genSettings, setGenSettings] = React.useState<GenSettings>({
+    clipDuration: 15,
+    aspect: "9:16",
+    style: "clean",
+  });
+  const [settingsOpen, setSettingsOpen] = React.useState(false);
+  const [regenerateCount, setRegenerateCount] = React.useState(0);
   const [urlInput, setUrlInput] = React.useState("");
   const [flowState, setFlowState] = React.useState<FlowState>("idle");
   const [rightsConfirmed, setRightsConfirmed] = React.useState(false);
@@ -211,7 +217,6 @@ export default function Transcribe() {
     setResult(null);
     setExportTarget(null);
     setExportMultiTarget(null);
-    setEditTarget(null);
     setDuration(0);
     setExtractPct(0);
     setExtracting(false);
@@ -255,7 +260,6 @@ export default function Transcribe() {
     setResult(null);
     setExportTarget(null);
     setExportMultiTarget(null);
-    setEditTarget(null);
     setError("");
     setRightsConfirmed(false);
     setFlowState("idle");
@@ -278,7 +282,6 @@ export default function Transcribe() {
     setResult(null);
     setExportTarget(null);
     setExportMultiTarget(null);
-    setEditTarget(null);
     setDuration(0);
     setExtractPct(0);
     setExtracting(false);
@@ -484,6 +487,23 @@ export default function Transcribe() {
             <span className="status-dot" />
             {t("transcribe.badge")}
           </span>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Icon name="settings" size={14} />
+            {t("transcribe.settings")}
+          </button>
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={() => setRegenerateCount((c) => c + 1)}
+            disabled={!result}
+          >
+            <Icon name="rotate-ccw" size={14} />
+            {t("transcribe.regenerate")}
+          </button>
         </div>
       </header>
 
@@ -757,20 +777,27 @@ export default function Transcribe() {
 
       {result && (
         <div className="result">
+          <p className="muted tiny generation-summary">
+            {t("transcribe.generationSummary", {
+              duration: genSettings.clipDuration,
+              aspect: genSettings.aspect,
+              style: t(`export.${genSettings.style}`),
+            })}
+          </p>
           {result.segments.length === 0 ? (
             <p className="muted">{t("transcribe.noSpeech")}</p>
           ) : (
             <Highlights
-              key={resultId}
+              key={`${resultId}-${regenerateCount}`}
               segments={result.segments}
               duration={result.duration}
               language={result.language}
               highlightRemaining={quota?.highlight_remaining ?? null}
+              clipDuration={genSettings.clipDuration}
               autoRun
               onPreview={previewClip}
               onExport={source?.url ? (clip) => setExportTarget(clip) : undefined}
               onExportMulti={source?.url ? (clips) => setExportMultiTarget(clips) : undefined}
-              onEdit={source?.url ? (clip) => setEditTarget(clip) : undefined}
             />
           )}
         </div>
@@ -782,6 +809,8 @@ export default function Transcribe() {
           sourceUrl={source.url}
           kind={source.kind}
           segments={result?.segments ?? []}
+          aspectRatio={genSettings.aspect}
+          initialStyle={genSettings.style}
           onClose={() => setExportTarget(null)}
         />
       )}
@@ -791,16 +820,20 @@ export default function Transcribe() {
           sourceUrl={source.url}
           kind={source.kind}
           segments={result?.segments ?? []}
+          aspectRatio={genSettings.aspect}
+          initialStyle={genSettings.style}
           onClose={() => setExportMultiTarget(null)}
         />
       )}
-      {editTarget && source && source.kind !== "youtube" && (
-        <EditorModal
-          clip={editTarget}
-          sourceUrl={source.url}
-          kind={source.kind}
-          segments={result?.segments ?? []}
-          onClose={() => setEditTarget(null)}
+
+      {settingsOpen && (
+        <GenerationSettings
+          settings={genSettings}
+          onApply={(next) => {
+            setGenSettings(next);
+            setRegenerateCount((count) => count + 1);
+          }}
+          onClose={() => setSettingsOpen(false)}
         />
       )}
 

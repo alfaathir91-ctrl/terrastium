@@ -24,11 +24,11 @@ type Props = {
   duration: number;
   language?: string | null;
   highlightRemaining?: number | null;
+  clipDuration?: number;
   autoRun?: boolean;
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
-  onEdit?: (clip: HighlightClip) => void;
 };
 
 function formatTime(totalSeconds: number) {
@@ -86,11 +86,11 @@ export default function Highlights({
   duration,
   language,
   highlightRemaining,
+  clipDuration = 15,
   autoRun,
   onPreview,
   onExport,
   onExportMulti,
-  onEdit,
 }: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>([]);
@@ -108,12 +108,7 @@ export default function Highlights({
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [source, setSource] = React.useState<"ai" | "mixed" | "heuristic" | "">("");
   const [clipCount, setClipCount] = React.useState(3);
-  const [durationPreset, setDurationPreset] = React.useState<
-    "short" | "medium" | "long"
-  >("medium");
   const [focus, setFocus] = React.useState("");
-  const [trimTarget, setTrimTarget] = React.useState<number | null>(null);
-  const [trimValues, setTrimValues] = React.useState<{ [key: number]: { start: number; end: number } }>({});
   const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
   const [moreLoading, setMoreLoading] = React.useState(false);
   const [moreInfo, setMoreInfo] = React.useState("");
@@ -142,8 +137,6 @@ export default function Highlights({
     setLoaded(false);
     setSource("");
     setSelectedClips(new Set());
-    setTrimTarget(null);
-    setTrimValues({});
     setMoreInfo("");
 
     try {
@@ -155,7 +148,7 @@ export default function Highlights({
           segments,
           language: language || undefined,
           count: clipCount,
-          duration_preset: durationPreset,
+          target_duration: clipDuration,
           focus: focus.trim() || undefined,
         }),
       });
@@ -204,7 +197,7 @@ export default function Highlights({
           segments,
           language: language || undefined,
           count: clipCount,
-          duration_preset: durationPreset,
+          target_duration: clipDuration,
           focus: focus.trim() || undefined,
           exclude: clips.map((clip) => ({ start: clip.start, end: clip.end })),
         }),
@@ -254,43 +247,6 @@ export default function Highlights({
     } catch {
       setError(t("highlights.error"));
     }
-  }
-
-  function getTrim(clip: Clip) {
-    const saved = trimValues[clip.start];
-    return saved ? { start: saved.start, end: saved.end } : { start: clip.start, end: clip.end };
-  }
-
-  function startTrim(index: number) {
-    const clip = clips[index];
-    setTrimTarget(index);
-    setTrimValues((prev) => ({
-      ...prev,
-      [clip.start]: getTrim(clip),
-    }));
-  }
-
-  function updateTrim(field: "start" | "end", value: number) {
-    if (trimTarget === null) return;
-    const clip = clips[trimTarget];
-    const cur = getTrim(clip);
-    const next = { ...cur, [field]: Math.max(0, Math.min(duration, value)) };
-    if (next.end - next.start < 1) return;
-    setTrimValues((prev) => ({ ...prev, [clip.start]: next }));
-  }
-
-  function applyTrim() {
-    if (trimTarget === null) return;
-    const clip = clips[trimTarget];
-    const next = getTrim(clip);
-    setClips((list) =>
-      list.map((c) => (c.start === clip.start ? { ...c, start: next.start, end: next.end } : c))
-    );
-    setTrimTarget(null);
-  }
-
-  function cancelTrim() {
-    setTrimTarget(null);
   }
 
   function toggleSelect(index: number) {
@@ -422,20 +378,6 @@ export default function Highlights({
             <option value={8}>8</option>
           </select>
         </label>
-        <label className="clip-option">
-          <span>{t("highlights.duration")}</span>
-          <select
-            value={durationPreset}
-            onChange={(event) =>
-              setDurationPreset(event.target.value as "short" | "medium" | "long")
-            }
-            disabled={loading || moreLoading}
-          >
-            <option value="short">{t("highlights.durationShort")}</option>
-            <option value="medium">{t("highlights.durationMedium")}</option>
-            <option value="long">{t("highlights.durationLong")}</option>
-          </select>
-        </label>
         <label className="clip-option clip-focus">
           <span>{t("highlights.focus")}</span>
           <input
@@ -495,11 +437,11 @@ export default function Highlights({
       {clips.length > 0 && (
         <ul className="highlight-list">
           {clips.map((clip, index) => {
-            const isTrimming = trimTarget === index;
-            const { start: tStart, end: tEnd } = getTrim(clip);
+            const tStart = clip.start;
+            const tEnd = clip.end;
             return (
               <li
-                className={`highlight clip-card ${isTrimming ? "trimming" : ""} ${
+                className={`highlight clip-card ${
                   selectedClips.has(index) ? "selected" : ""
                 }`}
                 key={`${clip.start}-${clip.end}-${index}`}
@@ -509,7 +451,6 @@ export default function Highlights({
                     type="checkbox"
                     checked={selectedClips.has(index)}
                     onChange={() => toggleSelect(index)}
-                    disabled={isTrimming}
                     aria-label={t("highlights.selectClip", { n: index + 1 })}
                   />
                 </label>
@@ -653,68 +594,6 @@ export default function Highlights({
                       ? t("highlights.copied")
                       : t("highlights.copyCaption")}
                   </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => startTrim(index)}
-                  >
-                    <Icon name="scissors" size={14} />
-                    {isTrimming ? t("highlights.doneTrim") : t("highlights.trim")}
-                  </button>
-                  {onEdit && (
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => onEdit({ ...clip, start: tStart, end: tEnd })}
-                    >
-                      <Icon name="wand" size={14} />
-                      {t("highlights.edit")}
-                    </button>
-                  )}
-                  {isTrimming && (
-                    <div className="trim-editor">
-                      <div className="trim-row">
-                        <label>{t("highlights.trimStart")}</label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max={duration}
-                          value={tStart}
-                          onChange={(e) => updateTrim("start", Number(e.target.value))}
-                          className="trim-input"
-                        />
-                      </div>
-                      <div className="trim-row">
-                        <label>{t("highlights.trimEnd")}</label>
-                        <input
-                          type="number"
-                          step="0.1"
-                          min="0"
-                          max={duration}
-                          value={tEnd}
-                          onChange={(e) => updateTrim("end", Number(e.target.value))}
-                          className="trim-input"
-                        />
-                      </div>
-                      <div className="trim-actions">
-                        <button
-                          type="button"
-                          className="btn ghost"
-                          onClick={cancelTrim}
-                        >
-                          {t("highlights.cancel")}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn primary"
-                          onClick={applyTrim}
-                        >
-                          {t("highlights.apply")}
-                        </button>
-                      </div>
-                    </div>
-                  )}
                 </div>
               </li>
             );

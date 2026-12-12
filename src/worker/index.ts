@@ -370,7 +370,15 @@ function overlapsAny(start: number, end: number, ranges: TimeRange[]) {
   return ranges.some((range) => start < range.end - 0.05 && end > range.start + 0.05);
 }
 
-function clipRangeFor(preset: unknown): ClipRange {
+function clipRangeFor(preset: unknown, targetDuration?: unknown): ClipRange {
+  const target = Number(targetDuration);
+  if (Number.isFinite(target) && target > 0) {
+    const center = Math.max(5, Math.min(120, target));
+    return {
+      min: Math.max(5, Math.round(center * 0.8)),
+      max: Math.min(150, Math.round(center * 1.2)),
+    };
+  }
   if (preset === "short") return { min: 10, max: 25 };
   if (preset === "long") return { min: 40, max: 80 };
   return { min: 20, max: 45 };
@@ -1293,7 +1301,7 @@ if (url.pathname === "/api/health") {
       const count = Number.isInteger(requestedCount)
         ? Math.max(1, Math.min(8, requestedCount))
         : 3;
-      const range = clipRangeFor(body?.duration_preset);
+      const range = clipRangeFor(body?.duration_preset, body?.target_duration);
       const focus = cleanText(body?.focus, 120);
       const language = languageLabel(body?.language);
       const blocked: TimeRange[] = (Array.isArray(body?.exclude) ? body.exclude : [])

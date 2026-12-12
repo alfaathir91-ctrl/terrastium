@@ -1151,46 +1151,12 @@
   color: var(--accent-ink);
 }
 
-/* edit visual */
+/* settings visual */
 
-.visual-edit {
+.visual-settings {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
-}
-
-.mock-track {
-  position: relative;
-  height: 30px;
-  margin-bottom: 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background:
-    repeating-linear-gradient(90deg, transparent 0 14px, var(--surface-tint) 14px 15px),
-    var(--surface-strong);
-}
-
-.mock-track-fill {
-  position: absolute;
-  inset: 5px 18% 5px 12%;
-  border-radius: 5px;
-  background: linear-gradient(90deg, var(--accent-soft), var(--accent));
-  opacity: 0.65;
-}
-
-.mock-handle {
-  position: absolute;
-  top: -3px;
-  bottom: -3px;
-  left: 11%;
-  width: 3px;
-  border-radius: 99px;
-  background: var(--accent);
-}
-
-.mock-handle-b {
-  left: auto;
-  right: 17%;
 }
 
 .mock-row {

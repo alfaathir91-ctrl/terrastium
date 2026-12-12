@@ -153,7 +153,7 @@ type FeatureKind =
   | "moments"
   | "vertical"
   | "captions"
-  | "edit"
+  | "settings"
   | "export"
   | "free";
 
@@ -161,7 +161,7 @@ const FEATURES: ReadonlyArray<{ kind: FeatureKind; icon: IconName; wide?: boolea
   { kind: "moments", icon: "sparkles", wide: true },
   { kind: "vertical", icon: "film" },
   { kind: "captions", icon: "captions" },
-  { kind: "edit", icon: "scissors" },
+  { kind: "settings", icon: "settings" },
   { kind: "export", icon: "download" },
   { kind: "free", icon: "waveform", wide: true },
 ];
@@ -212,21 +212,20 @@ function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
       </div>
     );
   }
-  if (kind === "edit") {
+  if (kind === "settings") {
     return (
-      <div className="bento-visual visual-edit" aria-hidden="true">
-        <div className="mock-track">
-          <span className="mock-track-fill" />
-          <span className="mock-handle" />
-          <span className="mock-handle mock-handle-b" />
+      <div className="bento-visual visual-settings" aria-hidden="true">
+        <div className="mock-row">
+          <span>Length</span>
+          <b>15s</b>
         </div>
         <div className="mock-row">
-          <span>Start</span>
-          <b>00:10.4</b>
+          <span>Aspect</span>
+          <b>9:16</b>
         </div>
         <div className="mock-row">
-          <span>End</span>
-          <b>00:28.9</b>
+          <span>Captions</span>
+          <b>Karaoke</b>
         </div>
       </div>
     );

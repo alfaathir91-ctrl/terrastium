@@ -61,14 +61,6 @@ export interface CaptionOptions {
 
 type Segment = { start: number; end: number; text: string };
 
-import type {
-  EditorDoc,
-  CaptionStyle as EditorCaptionStyle,
-  Framing,
-  Effects,
-} from "./editor";
-import { DEFAULT_FRAMING } from "./editor";
-
 export type ExportOptions = {
   sourceUrl: string;
   /** Separate audio stream (e.g. YouTube adaptive audio) mixed into the export. */
@@ -88,8 +80,6 @@ export type ExportOptions = {
   detectFaces?: boolean;
   offsetX?: number; // -1 (left) to 1 (right), 0 = center
   offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
-  /** Full supoclip-style editor document. Overrides style/framing/effects when set. */
-  editorDoc?: EditorDoc;
   aspectRatio?: "9:16" | "1:1" | "16:9";
   onProgress?: (pct: number) => void;
   onCanvas?: (canvas: HTMLCanvasElement) => void;
@@ -661,16 +651,14 @@ function drawCover(
   height: number,
   face: FaceBox | null,
   offsetX: number,
-  offsetY: number,
-  framing?: Framing
+  offsetY: number
 ) {
   const vw = media.videoWidth;
   const vh = media.videoHeight;
   if (!vw || !vh) return;
 
-  const fr = framing ?? DEFAULT_FRAMING;
   const { sx, sy, sw, sh, tw, th } = computeFramedCrop(
-    vw, vh, width, height, fr, face, offsetX, offsetY
+    vw, vh, width, height, face, offsetX, offsetY
   );
   ctx.drawImage(media, sx, sy, sw, sh, 0, 0, tw, th);
 
@@ -702,50 +690,18 @@ function drawBackdrop(
   ctx.globalAlpha = 1;
 }
 
-function applyEffects(ctx: CanvasRenderingContext2D, effects: Effects) {
-  const b = clamp(effects.brightness, 0, 2) * 100;
-  const c = clamp(effects.contrast, 0, 2) * 100;
-  const s = clamp(effects.saturation, 0, 2) * 100;
-  const bl = clamp(effects.blur, 0, 20);
-  const h = clamp(effects.hue, 0, 360);
-  ctx.filter = `brightness(${b}%) contrast(${c}%) saturate(${s}%) blur(${bl}px) hue-rotate(${h}deg)`;
-}
-
 function computeFramedCrop(
   vw: number,
   vh: number,
   width: number,
   height: number,
-  framing: Framing,
   face: FaceBox | null,
   offsetX: number,
   offsetY: number
 ) {
-  const { aspect, fit, zoom, x: offX, y: offY } = framing;
-
-  let tw = width;
-  let th = height;
-  if (aspect === "vertical") {
-    tw = width;
-    th = height;
-  } else if (aspect === "square") {
-    tw = Math.min(width, height);
-    th = tw;
-  } else {
-    tw = width;
-    th = Math.round(width * (9 / 16));
-    if (th > height) th = height;
-  }
-
-  let scale: number;
-  if (fit === "cover") {
-    scale = Math.max(tw / vw, th / vh);
-  } else if (fit === "contain") {
-    scale = Math.min(tw / vw, th / vh);
-  } else {
-    scale = Math.max(tw / vw, th / vh);
-  }
-  scale *= clamp(zoom, 0.5, 2);
+  const tw = width;
+  const th = height;
+  const scale = Math.max(tw / vw, th / vh);
 
   const sw = tw / scale;
   const sh = th / scale;
@@ -756,8 +712,8 @@ function computeFramedCrop(
     cx = face.x + face.w / 2;
     cy = face.y + face.h / 2;
   }
-  cx += offX * sw * 0.5;
-  cy += offY * sh * 0.5;
+  cx += offsetX * sw * 0.5;
+  cy += offsetY * sh * 0.5;
 
   const sx = clamp(cx - sw / 2, 0, Math.max(0, vw - sw));
   const sy = clamp(cy - sh / 2, 0, Math.max(0, vh - sh));
@@ -1197,47 +1153,9 @@ function drawCaption(
   activeWordIndex: number | null,
   keywords: string[] | undefined,
   captionOptions?: Partial<CaptionOptions>,
-  cap?: EditorCaptionStyle,
   time: number = 0
 ) {
-  const useEditor = !!cap;
-  let options: CaptionOptions;
-  
-  if (useEditor) {
-    options = {
-      style: cap.style as CaptionStyle,
-      animation: cap.animation as CaptionAnimation,
-      emojiMode: "none",
-      fontSize: cap.size,
-      fontWeight: 800,
-      fontFamily: cap.fontFamily || 'system-ui, "Segoe UI", Arial, sans-serif',
-      color: cap.color,
-      accentColor: cap.accent,
-      strokeColor: cap.strokeColor,
-      strokeWidth: cap.strokeWidth,
-      shadow: cap.shadow,
-      shadowColor: "rgba(0,0,0,0.7)",
-      shadowBlur: 6,
-      shadowOffsetX: 2,
-      shadowOffsetY: 2,
-      glow: cap.glow,
-      glowColor: cap.accent,
-      wordBox: cap.wordBox,
-      wordBoxColor: cap.wordBoxColor,
-      wordBoxPadding: 10,
-      wordBoxRadius: 8,
-      highlightKeywords: cap.highlightKeywords,
-      highlightColor: cap.highlightColor,
-      uppercase: cap.uppercase,
-      letterSpacing: 0,
-      lineHeight: 1.3,
-      maxLines: cap.maxLines || 2,
-      yPosition: cap.y,
-      xPosition: cap.x || 0.5,
-    };
-  } else {
-    options = getCaptionOptions(style, captionOptions);
-  }
+  const options = getCaptionOptions(style, captionOptions);
 
   const fs = options.fontSize;
   ctx.font = `${options.fontWeight} ${fs}px ${options.fontFamily}`;
@@ -1288,7 +1206,6 @@ export async function exportClip(
     detectFaces = false,
     offsetX = 0,
     offsetY = 0,
-    editorDoc,
     onProgress,
     onCanvas,
     onFace,
@@ -1447,7 +1364,6 @@ export async function exportClip(
       }
 
       if (kind === "video") {
-        if (editorDoc) applyEffects(ctx, editorDoc.effects);
         drawCover(
           ctx,
           media as HTMLVideoElement,
@@ -1455,8 +1371,7 @@ export async function exportClip(
           height,
           currentFace,
           offsetX,
-          offsetY,
-          editorDoc ? editorDoc.framing : undefined
+          offsetY
         );
         ctx.filter = "none";
         const gradient = ctx.createLinearGradient(
@@ -1500,7 +1415,7 @@ export async function exportClip(
       let activeWord: number | null = null;
       // Active word for karaoke, pop, bounce, scale animations
       const animatedStyles: CaptionStyle[] = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"];
-      const shouldAnimate = animatedStyles.includes(style) || (editorDoc && editorDoc.captions);
+      const shouldAnimate = animatedStyles.includes(style);
       if (shouldAnimate && wordCues) {
         const idx = wordCues.findIndex(
           (item) => time >= item.start - 0.03 && time <= item.end + 0.03
@@ -1521,7 +1436,6 @@ export async function exportClip(
           activeWord,
           keywords,
           options.captionOptions,
-          editorDoc ? editorDoc.captions : undefined,
           time
         );
       }
@@ -1621,7 +1535,6 @@ export type MultiClipOptions = {
   detectFaces?: boolean;
   offsetX?: number;
   offsetY?: number;
-  editorDoc?: EditorDoc;
   onProgress?: (pct: number) => void;
   onCanvas?: (canvas: HTMLCanvasElement) => void;
   onFace?: (found: boolean, x: number, y: number) => void;
@@ -1676,7 +1589,6 @@ export async function exportMultiClip(
     detectFaces = false,
     offsetX = 0,
     offsetY = 0,
-    editorDoc,
     onProgress,
     onCanvas,
     onFace,
@@ -1850,7 +1762,6 @@ export async function exportMultiClip(
                 );
               }
             }
-            if (editorDoc) applyEffects(ctx, editorDoc.effects);
             drawCover(
               ctx,
               mediaA as HTMLVideoElement,
@@ -1858,8 +1769,7 @@ export async function exportMultiClip(
               size.height,
               currentFace,
               offsetX,
-              offsetY,
-              editorDoc ? editorDoc.framing : undefined
+              offsetY
             );
             ctx.filter = "none";
 
@@ -1909,7 +1819,7 @@ export async function exportMultiClip(
 
           let activeWord: number | null = null;
           const animatedStyles: CaptionStyle[] = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"];
-          const shouldAnimate = animatedStyles.includes(clip.style) || (editorDoc && editorDoc.captions);
+          const shouldAnimate = animatedStyles.includes(clip.style);
           if (shouldAnimate && clip.wordCues) {
             const idx = clip.wordCues.findIndex(
               (item) => time >= item.start - 0.03 && time <= item.end + 0.03
@@ -1930,7 +1840,6 @@ export async function exportMultiClip(
               activeWord,
               clip.keywords,
               clip.captionOptions,
-              editorDoc ? editorDoc.captions : undefined,
               time
             );
           }

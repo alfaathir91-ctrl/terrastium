@@ -885,6 +885,11 @@
 
 /* clip options */
 
+.generation-summary {
+  margin: 0 0 0.35rem;
+  letter-spacing: 0.02em;
+}
+
 .clip-options {
   display: flex;
   flex-wrap: wrap;
@@ -1023,11 +1028,6 @@
   background:
     radial-gradient(120% 80% at 100% 0%, var(--accent-soft), transparent 60%),
     var(--surface);
-}
-
-.highlight.clip-card.trimming {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .clip-select {
@@ -1382,31 +1382,6 @@
   font-weight: 600;
 }
 
-.trim-editor {
-  display: flex;
-  flex: 1 1 100%;
-  flex-direction: column;
-  gap: 0.45rem;
-  margin-top: 0.15rem;
-  padding: 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface-strong);
-}
-
-.trim-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: var(--text-soft);
-  font-size: 0.7rem;
-}
-
-.trim-row label {
-  width: 62px;
-  flex: 0 0 auto;
-}
-
 .trim-input {
   flex: 1;
   min-width: 0;
@@ -1422,16 +1397,6 @@
 
 .trim-input:focus {
   border-color: var(--accent);
-}
-
-.trim-actions {
-  display: flex;
-  gap: 0.4rem;
-  margin-top: 0.1rem;
-}
-
-.trim-actions .btn {
-  flex: 1;
 }
 
 .studio-footnote {
