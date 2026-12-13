@@ -112,6 +112,20 @@ export function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union ? inter / union : 0;
 }
 
+/**
+ * Overlap coefficient |intersection| / min(|a|, |b|): catches subset
+ * duplicates (a short repeated chorus inside a longer clip) that plain
+ * Jaccard under-rates.
+ */
+export function overlapCoefficient(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const w of a) {
+    if (b.has(w)) inter += 1;
+  }
+  return inter / Math.min(a.size, b.size);
+}
+
 export type BadVisualReason = "dark" | "blurry";
 export type BadVisualRange = { start: number; end: number; reason: BadVisualReason };
 export type VisualSample = { t: number; dark: boolean; blurry: boolean };

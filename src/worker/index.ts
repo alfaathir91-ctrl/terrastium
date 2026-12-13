@@ -12,6 +12,7 @@ import {
   findEnergyPeaks,
   isDuplicateTitle,
   jaccardSimilarity,
+  overlapCoefficient,
   peakOverlapFraction,
   speechDensity,
   summarizeObjectRanges,
@@ -1045,7 +1046,10 @@ function rankClips(
       const words = clipWordSet(clip, segments);
       if (
         words.size >= 4 &&
-        keptWords.some((w) => jaccardSimilarity(words, w) >= 0.55)
+        keptWords.some(
+          (w) =>
+            jaccardSimilarity(words, w) >= 0.55 || overlapCoefficient(words, w) >= 0.8
+        )
       ) {
         continue;
       }
@@ -1168,6 +1172,34 @@ function normalizeClips(
           ) || window;
       }
     }
+    // Final guard trim without refitting: fitWindow may re-expand the
+    // window over a cut/bad range to reach its target duration.
+    {
+      let s = window.startIndex;
+      let e = window.endIndex;
+      if (scenes.length) {
+        const a = adjustWindowForScenes(segments, s, e, scenes);
+        s = a.startIndex;
+        e = a.endIndex;
+      }
+      if (badVisual.length) {
+        const a = adjustWindowForBadVisuals(segments, s, e, badVisual);
+        s = a.startIndex;
+        e = a.endIndex;
+      }
+      if (
+        (s !== window.startIndex || e !== window.endIndex) &&
+        segments[e].end - segments[s].start >= 5
+      ) {
+        window = {
+          ...window,
+          startIndex: s,
+          endIndex: e,
+          start: segments[s].start,
+          end: segments[e].end,
+        };
+      }
+    }
 
     const text = segments
       .slice(window.startIndex, window.endIndex + 1)
@@ -1225,7 +1257,8 @@ function heuristicClips(
   blocked: TimeRange[] = [],
   badVisual: BadVisualRange[] = [],
   energyPeaks: ClipSpan[] = [],
-  posePeaks: ClipSpan[] = []
+  posePeaks: ClipSpan[] = [],
+  scenes: number[] = []
 ) {
   const candidates: ClipCandidate[] = [];
   const seen = new Set<string>();
@@ -1237,7 +1270,7 @@ function heuristicClips(
 
   for (let i = 0; i < segments.length; i++) {
     if (isOutro(segments[i].text)) continue;
-    const start = segments[i].start;
+    let start = segments[i].start;
     let endIdx = i;
     let end = Math.min(segments[endIdx].end, duration);
 
@@ -1254,6 +1287,28 @@ function heuristicClips(
       if (nextEnd - start > range.max) break;
       endIdx++;
       end = nextEnd;
+    }
+
+    // Keep heuristic windows off scene cuts and bad-visual ranges too.
+    {
+      let adjStart = i;
+      let adjEnd = endIdx;
+      if (scenes.length) {
+        const a = adjustWindowForScenes(segments, adjStart, adjEnd, scenes);
+        adjStart = a.startIndex;
+        adjEnd = a.endIndex;
+      }
+      if (badVisual.length) {
+        const a = adjustWindowForBadVisuals(segments, adjStart, adjEnd, badVisual);
+        adjStart = a.startIndex;
+        adjEnd = a.endIndex;
+      }
+      if (adjStart !== i || adjEnd !== endIdx) {
+        i = adjStart;
+        endIdx = adjEnd;
+        start = segments[i].start;
+        end = Math.min(segments[endIdx].end, duration);
+      }
     }
 
     const seconds = end - start;
@@ -1713,7 +1768,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M23",
+        version: "M24",
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),
@@ -2302,7 +2357,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           blockedByExisting,
           badVisual,
           energyPeaks,
-          posePeaks
+          posePeaks,
+          scenes
         ).filter(
           (candidate) =>
             !clips.some(

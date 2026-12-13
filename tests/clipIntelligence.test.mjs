@@ -13,6 +13,7 @@ import {
   peakOverlapFraction,
   findEnergyPeaks,
   summarizeObjectRanges,
+  overlapCoefficient,
 } from "../.test-build/clipIntelligence.mjs";
 
 const segments = [
@@ -146,6 +147,14 @@ test("summarizeObjectRanges groups sustained sightings per label", () => {
   assert.equal(ranges.some((r) => r.label === "car"), false);
   assert.equal(ranges.some((r) => r.label === "dog"), false);
   assert.deepEqual(summarizeObjectRanges([]), []);
+});
+
+test("overlapCoefficient catches subset duplicates Jaccard misses", () => {
+  const big = new Set(["never", "gonna", "give", "let", "down", "run", "desert", "cry"]);
+  const subset = new Set(["never", "gonna", "give"]);
+  assert.equal(overlapCoefficient(big, subset), 1);
+  assert.ok(jaccardSimilarity(big, subset) < 0.55);
+  assert.equal(overlapCoefficient(new Set(), big), 0);
 });
 
 test("isDuplicateTitle catches retitled clips", () => {
