@@ -19,6 +19,16 @@ YOUTUBE_API_KEY=your-youtube-data-api-v3-key
 # Optional: Piped instances are tried first (they answer datacenter egress):
 # PIPED_INSTANCES=https://api.piped.private.coffee
 
+# Google sign-in (optional). Create an OAuth 2.0 Web client at
+# https://console.cloud.google.com/apis/credentials and add these authorized
+# redirect URIs:
+#   https://terrastium.alfaathir91.workers.dev/api/auth/callback
+#   http://localhost:8787/api/auth/callback   (local dev only)
+# Then set all three (production: wrangler secret put <NAME>):
+# GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+# GOOGLE_CLIENT_SECRET=your-client-secret
+# SESSION_SECRET=random-long-string-at-least-32-chars
+
 # Optional dedicated resolver, tried before all public instances. Set it to
 # your own Invidious/Piped instance origin (https). In production:
 #   npx wrangler secret put YOUTUBE_PROXY_URL

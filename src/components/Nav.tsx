@@ -3,6 +3,7 @@ import Brand from "./Brand";
 import Icon from "./Icon";
 import { useLanguage } from "../hooks/useLanguage";
 import { useTheme } from "../hooks/useTheme";
+import { useAuth } from "../hooks/useAuth";
 
 type Props = {
   variant?: "landing" | "app";
@@ -18,6 +19,7 @@ const LINKS = [
 export default function Nav({ variant = "landing" }: Props) {
   const { t, lang, setLang } = useLanguage();
   const { theme, toggle } = useTheme();
+  const { user, configured, loading: authLoading, logout } = useAuth();
   const [scrolled, setScrolled] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [open, setOpen] = React.useState(false);
@@ -88,6 +90,32 @@ export default function Nav({ variant = "landing" }: Props) {
           )}
 
           <div className="nav-actions">
+            {!authLoading &&
+              (user ? (
+                <div className="nav-user">
+                  {user.picture && (
+                    <img
+                      className="nav-avatar"
+                      src={user.picture}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                    />
+                  )}
+                  <span className="nav-user-name">{user.name || user.email}</span>
+                  <button
+                    type="button"
+                    className="btn ghost"
+                    onClick={() => void logout()}
+                  >
+                    {t("auth.signOut")}
+                  </button>
+                </div>
+              ) : configured ? (
+                <a className="btn ghost nav-signin" href="/login">
+                  {t("auth.signIn")}
+                </a>
+              ) : null)}
+
             <div className="lang-switch" role="group" aria-label="Language">
               <button
                 type="button"
@@ -154,6 +182,27 @@ export default function Nav({ variant = "landing" }: Props) {
               {variant === "landing" ? t("nav.openStudio") : t("nav.backHome")}
               <Icon name="arrow" size={16} />
             </a>
+            {!authLoading &&
+              (user ? (
+                <button
+                  type="button"
+                  className="btn ghost mobile-menu-cta"
+                  onClick={() => {
+                    setOpen(false);
+                    void logout();
+                  }}
+                >
+                  {t("auth.signOut")}
+                </button>
+              ) : configured ? (
+                <a
+                  className="btn ghost mobile-menu-cta"
+                  href="/login"
+                  onClick={() => setOpen(false)}
+                >
+                  {t("auth.signIn")}
+                </a>
+              ) : null)}
           </div>
         )}
       </header>

@@ -353,5 +353,23 @@
     "clipCount": "Jumlah klip",
     "clipCountHint": "Berapa klip yang dibuat tiap proses (5-25).",
     "focusHint": "Topik opsional yang diprioritaskan AI saat memilih klip."
+  },
+  "auth": {
+    "signIn": "Masuk",
+    "signOut": "Keluar",
+    "title": "Masuk ke Terrastium",
+    "subtitle": "Opsional — klip tetap bisa dibuat tanpa akun. Masuk hanya menambahkan profil Google kamu.",
+    "continueGoogle": "Lanjutkan dengan Google",
+    "signedInAs": "Masuk sebagai {email}",
+    "goDashboard": "Buka Studio",
+    "checking": "Memeriksa sesi kamu…",
+    "notConfigured": "Login Google belum dikonfigurasi di deployment ini.",
+    "note": "Profil Google hanya dipakai untuk masuk. Tanpa pelacakan, tanpa iklan.",
+    "errorGeneric": "Masuk gagal. Silakan coba lagi.",
+    "errorNotConfigured": "Login Google belum dikonfigurasi di deployment ini.",
+    "errorInvalidState": "Sesi masuk kedaluwarsa. Silakan coba lagi.",
+    "errorAccessDenied": "Akses ditolak di layar masuk Google.",
+    "errorTokenExchange": "Proses masuk dengan Google gagal diselesaikan. Silakan coba lagi.",
+    "errorInvalidToken": "Respons kredensial dari Google tidak valid."
   }
 }

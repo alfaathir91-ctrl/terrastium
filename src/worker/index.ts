@@ -4,6 +4,20 @@ import {
   parseIsoDuration,
 } from "../lib/youtube";
 import {
+  buildGoogleAuthorizeUrl,
+  clearCookie,
+  createOAuthState,
+  parseCookie,
+  serializeCookie,
+  signSession,
+  verifyGoogleIdToken,
+  verifySession,
+  OAUTH_STATE_COOKIE,
+  SESSION_COOKIE,
+  SESSION_MAX_AGE_SECONDS,
+  type SessionUser,
+} from "../lib/auth";
+import {
   adjustWindowForBadVisuals,
   adjustWindowForScenes,
   badVisualFraction,
@@ -567,6 +581,61 @@ async function resolveYouTubeFormats(
     return muxedFallback;
   }
   return null;
+}
+
+// --- Google sign-in (OAuth2 + signed session cookie) ---
+function authConfigured(env: any): boolean {
+  return Boolean(
+    env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET
+  );
+}
+
+async function sessionUser(
+  request: Request,
+  env: any
+): Promise<SessionUser | null> {
+  const token = parseCookie(request.headers.get("cookie"), SESSION_COOKIE);
+  if (!token || !env.SESSION_SECRET) return null;
+  return verifySession(token, String(env.SESSION_SECRET));
+}
+
+let usersTableReady = false;
+async function ensureUsersTable(env: any): Promise<boolean> {
+  if (!env?.DB) return false;
+  if (usersTableReady) return true;
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', picture TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL)"
+    ).run();
+    usersTableReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function upsertUser(env: any, user: SessionUser): Promise<void> {
+  if (!(await ensureUsersTable(env))) return;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    await env.DB.prepare(
+      "INSERT INTO users (sub, email, name, picture, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(sub) DO UPDATE SET email = excluded.email, name = excluded.name, picture = excluded.picture, last_login_at = excluded.last_login_at"
+    )
+      .bind(user.sub, user.email, user.name, user.picture, now, now)
+      .run();
+  } catch {
+    // session still works without the profile record
+  }
+}
+
+function redirectResponse(
+  to: string,
+  headers: Record<string, string> = {}
+): Response {
+  return new Response(null, {
+    status: 302,
+    headers: { Location: to, ...headers },
+  });
 }
 
 function json(data: unknown, status = 200) {
@@ -1763,12 +1832,138 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       });
     }
 
+    // --- Google sign-in ---
+    if (url.pathname === "/api/auth/me") {
+      if (request.method !== "GET") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const user = await sessionUser(request, env);
+      return json({
+        authenticated: Boolean(user),
+        configured: authConfigured(env),
+        user,
+      });
+    }
+
+    if (url.pathname === "/api/auth/google") {
+      if (!authConfigured(env)) {
+        return redirectResponse("/login?error=not_configured");
+      }
+      const { state, nonce } = createOAuthState();
+      const authorizeUrl = buildGoogleAuthorizeUrl({
+        clientId: String(env.GOOGLE_CLIENT_ID),
+        redirectUri: `${url.origin}/api/auth/callback`,
+        state,
+        nonce,
+      });
+      const res = redirectResponse(authorizeUrl);
+      res.headers.append(
+        "Set-Cookie",
+        serializeCookie(OAUTH_STATE_COOKIE, `${state}.${nonce}`, {
+          maxAgeSeconds: 600,
+          path: "/api/auth",
+          secure: url.protocol === "https:",
+        })
+      );
+      return res;
+    }
+
+    if (url.pathname === "/api/auth/callback") {
+      const fail = (code: string) => {
+        const res = redirectResponse(`/login?error=${code}`);
+        res.headers.append(
+          "Set-Cookie",
+          clearCookie(OAUTH_STATE_COOKIE, "/api/auth")
+        );
+        return res;
+      };
+      if (!authConfigured(env)) return fail("not_configured");
+      const googleError = url.searchParams.get("error") || "";
+      if (googleError) {
+        return fail(
+          /^[a-z_]+$/.test(googleError) ? googleError : "oauth_error"
+        );
+      }
+      const code = url.searchParams.get("code") || "";
+      const state = url.searchParams.get("state") || "";
+      const cookieValue =
+        parseCookie(request.headers.get("cookie"), OAUTH_STATE_COOKIE) || "";
+      const [expectedState, expectedNonce] = cookieValue.split(".");
+      if (!code || !state || !expectedState || state !== expectedState) {
+        return fail("invalid_state");
+      }
+      const redirectUri = `${url.origin}/api/auth/callback`;
+      let idToken = "";
+      try {
+        const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            code,
+            client_id: String(env.GOOGLE_CLIENT_ID),
+            client_secret: String(env.GOOGLE_CLIENT_SECRET),
+            redirect_uri: redirectUri,
+            grant_type: "authorization_code",
+          }),
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!tokenRes.ok) return fail("token_exchange_failed");
+        const tokenJson: any = await tokenRes.json().catch(() => null);
+        idToken = String(tokenJson?.id_token || "");
+      } catch {
+        return fail("token_exchange_failed");
+      }
+      if (!idToken) return fail("token_exchange_failed");
+      let jwks: unknown = null;
+      try {
+        const jwksRes = await fetch("https://www.googleapis.com/oauth2/v3/certs", {
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!jwksRes.ok) return fail("token_exchange_failed");
+        jwks = await jwksRes.json();
+      } catch {
+        return fail("token_exchange_failed");
+      }
+      const user = await verifyGoogleIdToken(idToken, {
+        clientId: String(env.GOOGLE_CLIENT_ID),
+        nonce: expectedNonce || undefined,
+        jwks,
+      });
+      if (!user) return fail("invalid_id_token");
+      await upsertUser(env, user);
+      const session = await signSession(user, String(env.SESSION_SECRET));
+      const res = redirectResponse("/dashboard");
+      res.headers.append(
+        "Set-Cookie",
+        serializeCookie(SESSION_COOKIE, session, {
+          maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+          path: "/",
+          secure: url.protocol === "https:",
+        })
+      );
+      res.headers.append(
+        "Set-Cookie",
+        clearCookie(OAUTH_STATE_COOKIE, "/api/auth")
+      );
+      return res;
+    }
+
+    if (url.pathname === "/api/auth/logout") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const res = json({ ok: true });
+      res.headers.append("Set-Cookie", clearCookie(SESSION_COOKIE, "/"));
+      return res;
+    }
+
     if (url.pathname === "/api/health") {
       const nvidia = Boolean(nvidiaApiKey(env));
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M25",
+        version: "M26",
+        auth: authConfigured(env),
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),
