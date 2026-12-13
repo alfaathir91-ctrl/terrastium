@@ -381,6 +381,29 @@ function pipedInstances(env: any): string[] {
   return instanceList(env, "PIPED_INSTANCES", DEFAULT_PIPED_INSTANCES);
 }
 
+/**
+ * Optional dedicated resolver from the YOUTUBE_PROXY_URL secret/var: an
+ * https instance origin (self-hosted Invidious/Piped or a private mirror).
+ * It is tried before the public defaults, in both API shapes.
+ */
+function proxyResolverOrigin(env: any): string | null {
+  const raw = String(env.YOUTUBE_PROXY_URL || "").trim();
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (checkPublicUrl(url) !== null) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
+function withProxyOrigin(list: string[], env: any): string[] {
+  const origin = proxyResolverOrigin(env);
+  if (!origin || list.includes(origin)) return list;
+  return [origin, ...list];
+}
+
 function pickFormat(formats: any[], itags: number[]) {
   for (const itag of itags) {
     const found = formats.find(
@@ -469,7 +492,7 @@ async function resolveYouTubeFormats(
 
   // Piped first: it answers from datacenter egress where several Invidious
   // instances refuse to serve (403).
-  for (const instance of pipedInstances(env)) {
+  for (const instance of withProxyOrigin(pipedInstances(env), env)) {
     try {
       const res = await fetch(`${instance}/streams/${videoId}`, {
         headers,
@@ -495,7 +518,7 @@ async function resolveYouTubeFormats(
     }
   }
 
-  for (const instance of invidiousInstances(env)) {
+  for (const instance of withProxyOrigin(invidiousInstances(env), env)) {
     try {
       const res = await fetch(`${instance}/api/v1/videos/${videoId}`, {
         headers,
