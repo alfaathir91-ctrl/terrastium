@@ -452,6 +452,7 @@ export default function Transcribe() {
     setError("");
     let streamVideoUrl = "";
     let streamAudioUrl = "";
+    let serverVideoItag = 0;
     try {
       const res = await fetch(
         `/api/youtube/streams?url=${encodeURIComponent(watchUrl)}`
@@ -460,9 +461,19 @@ export default function Transcribe() {
       if (res.ok) {
         streamVideoUrl = String(data?.videoUrl || "");
         streamAudioUrl = String(data?.audioUrl || "");
+        serverVideoItag = Number(data?.videoItag || 0);
       }
     } catch {
       // fall back to browser-side resolution below
+    }
+    // Server resolvers may only offer muxed 360p; the browser often reaches
+    // adaptive formats the datacenter cannot. Try to upgrade, keep 360p if not.
+    if (streamVideoUrl && serverVideoItag === 18) {
+      const upgraded = await resolveViaBrowser(videoId);
+      if (upgraded) {
+        streamVideoUrl = upgraded.videoUrl;
+        streamAudioUrl = upgraded.audioUrl;
+      }
     }
     if (!streamVideoUrl || !streamAudioUrl) {
       const viaBrowser = await resolveViaBrowser(videoId);

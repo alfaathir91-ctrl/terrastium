@@ -280,6 +280,81 @@ type YtFormats = {
 
 const ytFormatCache = new Map<string, YtFormats>();
 
+// Format URLs are cached in D1 (shared across isolates) with the in-memory
+// map as a fast path. Registration from a browser must be visible to the
+// proxy no matter which isolate serves the media request.
+let ytTableReady = false;
+async function ensureYtTable(env: any): Promise<boolean> {
+  if (!env?.DB) return false;
+  if (ytTableReady) return true;
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS yt_formats (video_id TEXT PRIMARY KEY, audio_itag INTEGER NOT NULL, video_itag INTEGER NOT NULL, urls TEXT NOT NULL, expires_at INTEGER NOT NULL)"
+    ).run();
+    ytTableReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function getStoredFormats(
+  videoId: string,
+  env: any
+): Promise<YtFormats | null> {
+  const now = Date.now();
+  const mem = ytFormatCache.get(videoId);
+  if (mem && mem.expiresAt > now + 60_000) return mem;
+  if (await ensureYtTable(env)) {
+    try {
+      const row: any = await env.DB.prepare(
+        "SELECT audio_itag, video_itag, urls, expires_at FROM yt_formats WHERE video_id = ?"
+      )
+        .bind(videoId)
+        .first();
+      if (row && Number(row.expires_at) > now + 60_000) {
+        const formats: YtFormats = {
+          audioItag: Number(row.audio_itag),
+          videoItag: Number(row.video_itag),
+          videoQuality: "",
+          urls: JSON.parse(String(row.urls)),
+          expiresAt: Number(row.expires_at),
+        };
+        ytFormatCache.set(videoId, formats);
+        return formats;
+      }
+    } catch {
+      // fall through to live resolution
+    }
+  }
+  return null;
+}
+
+async function storeFormats(
+  videoId: string,
+  formats: YtFormats,
+  env: any
+): Promise<void> {
+  ytFormatCache.set(videoId, formats);
+  if (await ensureYtTable(env)) {
+    try {
+      await env.DB.prepare(
+        "INSERT OR REPLACE INTO yt_formats (video_id, audio_itag, video_itag, urls, expires_at) VALUES (?, ?, ?, ?, ?)"
+      )
+        .bind(
+          videoId,
+          formats.audioItag,
+          formats.videoItag,
+          JSON.stringify(formats.urls),
+          formats.expiresAt
+        )
+        .run();
+    } catch {
+      // memory cache still serves this isolate
+    }
+  }
+}
+
 function instanceList(env: any, envKey: string, defaults: string[]): string[] {
   const raw = String(env[envKey] || "");
   const candidates = raw
@@ -377,19 +452,18 @@ async function resolveYouTubeFormats(
   videoId: string,
   env: any
 ): Promise<YtFormats | null> {
-  const now = Date.now();
-  const cached = ytFormatCache.get(videoId);
-  if (cached && cached.expiresAt > now + 60_000) return cached;
+  const cached = await getStoredFormats(videoId, env);
+  if (cached) return cached;
   const headers = { Accept: "application/json", "User-Agent": RESOLVER_UA };
   // Muxed 360p (itag 18) is only a last resort: keep hunting for adaptive
   // formats first, then fall back to it.
   let muxedFallback: YtFormats | null = null;
-  const accept = (resolved: YtFormats): YtFormats | null => {
+  const accept = async (resolved: YtFormats): Promise<YtFormats | null> => {
     if (resolved.videoItag === 18) {
       muxedFallback ??= resolved;
       return null;
     }
-    ytFormatCache.set(videoId, resolved);
+    await storeFormats(videoId, resolved, env);
     return resolved;
   };
 
@@ -399,7 +473,7 @@ async function resolveYouTubeFormats(
     try {
       const res = await fetch(`${instance}/streams/${videoId}`, {
         headers,
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) continue;
       const body: any = await res.json();
@@ -414,7 +488,7 @@ async function resolveYouTubeFormats(
       if (!audio) continue;
       const resolved = finishFormats(audio, video);
       if (!resolved) continue;
-      const accepted = accept(resolved);
+      const accepted = await accept(resolved);
       if (accepted) return accepted;
     } catch {
       // try the next instance
@@ -425,7 +499,7 @@ async function resolveYouTubeFormats(
     try {
       const res = await fetch(`${instance}/api/v1/videos/${videoId}`, {
         headers,
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(8000),
       });
       if (!res.ok) continue;
       const body: any = await res.json();
@@ -438,14 +512,14 @@ async function resolveYouTubeFormats(
       if (!audio || !video) continue;
       const resolved = finishFormats(audio, video);
       if (!resolved) continue;
-      const accepted = accept(resolved);
+      const accepted = await accept(resolved);
       if (accepted) return accepted;
     } catch {
       // try the next instance
     }
   }
   if (muxedFallback) {
-    ytFormatCache.set(videoId, muxedFallback);
+    await storeFormats(videoId, muxedFallback, env);
     return muxedFallback;
   }
   return null;
@@ -1478,13 +1552,17 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
       // Always store the registered formats: a cached muxed fallback (or an
       // older resolution) must not shadow the itags returned below.
-      ytFormatCache.set(videoId, {
-        audioItag,
-        videoItag,
-        videoQuality: "",
-        urls: { [audioItag]: audioUrl.toString(), [videoItag]: videoUrl.toString() },
-        expiresAt,
-      });
+      await storeFormats(
+        videoId,
+        {
+          audioItag,
+          videoItag,
+          videoQuality: "",
+          urls: { [audioItag]: audioUrl.toString(), [videoItag]: videoUrl.toString() },
+          expiresAt,
+        },
+        env
+      );
       const mediaPath = (itag: number) =>
         `/api/yt-media?videoId=${videoId}&itag=${itag}`;
       return json({
@@ -1503,7 +1581,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M19",
+        version: "M20",
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),
