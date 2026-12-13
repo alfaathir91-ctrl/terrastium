@@ -7,6 +7,11 @@ import {
   clipWordSet,
   jaccardSimilarity,
   isDuplicateTitle,
+  aggregateBadVisualSamples,
+  adjustWindowForBadVisuals,
+  badVisualFraction,
+  peakOverlapFraction,
+  findEnergyPeaks,
 } from "../.test-build/clipIntelligence.mjs";
 
 const segments = [
@@ -58,6 +63,70 @@ test("clipWordSet and jaccard detect retold moments", () => {
   assert.equal(jaccardSimilarity(a, retold), 1);
   assert.ok(jaccardSimilarity(a, different) < 0.3);
   assert.equal(jaccardSimilarity(new Set(), a), 0);
+});
+
+test("aggregateBadVisualSamples merges sustained bad stretches only", () => {
+  const samples = [];
+  for (let t = 0; t <= 3; t += 0.25) {
+    samples.push({
+      t,
+      dark: t >= 1 && t <= 2.25,
+      blurry: t >= 2.5 && t <= 3,
+    });
+  }
+  // Dark (1.0-2.25) flows straight into blurry (2.5-3.0): one merged bad
+  // run, reason by majority (dark). End is padded one sample interval.
+  assert.deepEqual(aggregateBadVisualSamples(samples), [
+    { start: 1, end: 3.25, reason: "dark" },
+  ]);
+  const blurryRun = [0, 0.25, 0.5, 0.75, 1, 1.25].map((t) => ({
+    t,
+    dark: false,
+    blurry: true,
+  }));
+  assert.deepEqual(aggregateBadVisualSamples(blurryRun), [
+    { start: 0, end: 1.5, reason: "blurry" },
+  ]);
+});
+
+test("adjustWindowForBadVisuals moves windows out of dark ranges", () => {
+  const longSegs = [
+    ...segments,
+    { start: 18.2, end: 22, text: "tambahan satu" },
+    { start: 22.2, end: 26, text: "tambahan dua" },
+  ];
+  const bad = [{ start: 5, end: 13, reason: "dark" }];
+  // Starts at segment 2 (t=6, inside dark) -> advance past 13: segment 4 (15),
+  // leaving 26-15=11s which clears the 5s guard.
+  const shifted = adjustWindowForBadVisuals(longSegs, 2, 6, bad);
+  assert.equal(shifted.startIndex, 4);
+  // Ends at segment 5 (ends 22, inside dark 20-24) -> retreat to segment 4.
+  const backed = adjustWindowForBadVisuals(
+    longSegs,
+    0,
+    5,
+    [{ start: 20, end: 24, reason: "dark" }]
+  );
+  assert.equal(backed.endIndex, 4);
+});
+
+test("badVisualFraction and peakOverlapFraction measure coverage", () => {
+  assert.equal(
+    badVisualFraction({ start: 0, end: 10 }, [{ start: 2, end: 6, reason: "dark" }]),
+    0.4
+  );
+  assert.equal(peakOverlapFraction({ start: 2.5, end: 7.5 }, [{ start: 0, end: 5 }]), 0.5);
+  assert.equal(peakOverlapFraction({ start: 0, end: 5 }, []), 0);
+});
+
+test("findEnergyPeaks groups loud seconds and merges 1s dips", () => {
+  assert.deepEqual(findEnergyPeaks([0.1, 0.9, 0.95, 0.2, 0.85, 0.1]), [
+    { start: 1, end: 5 },
+  ]);
+  // Peaks are relative to the loudest second, so a quiet profile still has one.
+  assert.deepEqual(findEnergyPeaks([0.1, 0.2, 0.15]), [{ start: 1, end: 2 }]);
+  assert.deepEqual(findEnergyPeaks([]), []);
+  assert.deepEqual(findEnergyPeaks([0, 0, 0]), []);
 });
 
 test("isDuplicateTitle catches retitled clips", () => {

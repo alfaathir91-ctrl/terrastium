@@ -112,6 +112,146 @@ export function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
   return union ? inter / union : 0;
 }
 
+export type BadVisualReason = "dark" | "blurry";
+export type BadVisualRange = { start: number; end: number; reason: BadVisualReason };
+export type VisualSample = { t: number; dark: boolean; blurry: boolean };
+
+/**
+ * Merge consecutive bad-visual samples into ranges. A run must span at
+ * least `minDurationSeconds` to count (single-frame glitches are ignored).
+ * The end is padded by one sample interval (0.25s).
+ */
+export function aggregateBadVisualSamples(
+  samples: VisualSample[],
+  minDurationSeconds = 1
+): BadVisualRange[] {
+  const ranges: BadVisualRange[] = [];
+  let runStart: number | null = null;
+  let runEnd = 0;
+  let darkCount = 0;
+  let blurryCount = 0;
+  const flush = () => {
+    if (runStart === null) return;
+    if (runEnd - runStart >= minDurationSeconds) {
+      ranges.push({
+        start: Math.round(runStart * 100) / 100,
+        end: Math.round((runEnd + 0.25) * 100) / 100,
+        reason: darkCount >= blurryCount ? "dark" : "blurry",
+      });
+    }
+    runStart = null;
+    darkCount = 0;
+    blurryCount = 0;
+  };
+  for (const s of samples) {
+    if (s.dark || s.blurry) {
+      if (runStart === null) runStart = s.t;
+      runEnd = s.t;
+      if (s.dark) darkCount += 1;
+      else blurryCount += 1;
+    } else {
+      flush();
+    }
+  }
+  flush();
+  return ranges;
+}
+
+/**
+ * Move a segment window out of bad-visual ranges: clips should not start
+ * inside a dark/blurry stretch nor end inside one. Only adjusts when the
+ * remaining window stays >= 5s.
+ */
+export function adjustWindowForBadVisuals(
+  segments: IntelligenceSegment[],
+  startIndex: number,
+  endIndex: number,
+  bad: BadVisualRange[]
+): { startIndex: number; endIndex: number } {
+  let s = startIndex;
+  let e = endIndex;
+  if (!bad?.length || !segments.length) return { startIndex: s, endIndex: e };
+  if (s < 0 || e >= segments.length || e < s) return { startIndex: s, endIndex: e };
+
+  const startTime = segments[s].start;
+  for (const range of bad) {
+    if (startTime >= range.start && startTime < range.end) {
+      let j = s + 1;
+      while (j <= e && segments[j].start < range.end) j++;
+      if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
+      break;
+    }
+  }
+
+  const endTime = segments[e].end;
+  for (const range of bad) {
+    if (endTime > range.start && endTime <= range.end) {
+      let j = e - 1;
+      while (j >= s && segments[j].end > range.start) j--;
+      if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
+      break;
+    }
+  }
+  return { startIndex: s, endIndex: e };
+}
+
+/** Fraction of [start, end] covered by the given ranges (0-1). */
+export function rangeCoverageFraction(
+  start: number,
+  end: number,
+  ranges: ClipSpan[]
+): number {
+  if (end <= start || !ranges?.length) return 0;
+  let covered = 0;
+  for (const r of ranges) {
+    const a = Math.max(r.start, start);
+    const b = Math.min(r.end, end);
+    if (b > a) covered += b - a;
+  }
+  return Math.min(1, covered / (end - start));
+}
+
+export function badVisualFraction(clip: ClipSpan, bad: BadVisualRange[]): number {
+  return rangeCoverageFraction(clip.start, clip.end, bad);
+}
+
+export function peakOverlapFraction(clip: ClipSpan, peaks: ClipSpan[]): number {
+  return rangeCoverageFraction(clip.start, clip.end, peaks);
+}
+
+/**
+ * Group per-second energy values into high-energy ranges. Seconds at or
+ * above `thresholdRatio` of the loudest second form peaks; peaks separated
+ * by a single quiet second are merged.
+ */
+export function findEnergyPeaks(
+  profile: number[],
+  thresholdRatio = 0.75
+): ClipSpan[] {
+  if (!profile?.length) return [];
+  const max = Math.max(...profile);
+  if (!(max > 0)) return [];
+  const threshold = max * thresholdRatio;
+  const ranges: ClipSpan[] = [];
+  let start: number | null = null;
+  for (let i = 0; i < profile.length; i++) {
+    if (profile[i] >= threshold) {
+      if (start === null) start = i;
+    } else if (start !== null) {
+      ranges.push({ start, end: i });
+      start = null;
+    }
+  }
+  if (start !== null) ranges.push({ start, end: profile.length });
+  const merged: ClipSpan[] = [];
+  for (const r of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && r.start - last.end <= 1) last.end = r.end;
+    else merged.push({ ...r });
+  }
+  return merged;
+}
+
 /** Same clip retitled: normalized titles equal or one contains the other. */
 export function isDuplicateTitle(a: string, b: string): boolean {
   const norm = (s: string) =>

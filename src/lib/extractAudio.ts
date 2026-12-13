@@ -1,3 +1,9 @@
+import {
+  aggregateBadVisualSamples,
+  type BadVisualRange,
+  type VisualSample,
+} from "./clipIntelligence";
+
 const MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
   "audio/webm",
@@ -13,6 +19,10 @@ export type ExtractResult = {
   duration: number;
   /** Scene-cut timestamps (seconds) sampled from the video, if collected. */
   scenes: number[];
+  /** Sustained dark/blurry ranges sampled from the video, if collected. */
+  badVisual: BadVisualRange[];
+  /** Per-second RMS energy normalized to 0-1 (loudest second = 1). */
+  energyProfile: number[];
 };
 
 export type ExtractOptions = {
@@ -41,8 +51,10 @@ export function createSceneSampler(
   let lastCutAt = -10;
   let samplesSeen = 0;
   const cuts: number[] = [];
+  const qualitySamples: VisualSample[] = [];
   return {
     cuts,
+    badVisual: () => aggregateBadVisualSamples(qualitySamples),
     sample(currentTime: number) {
       const video = getVideo();
       if (!ctx || !video || video.readyState < 2 || !video.videoWidth) return;
@@ -52,6 +64,32 @@ export function createSceneSampler(
         return;
       }
       const cur = ctx.getImageData(0, 0, 64, 36).data;
+      // Visual quality metrics on the same small frame: mean luminance
+      // (darkness) and mean horizontal detail (blur when very low).
+      let lumaSum = 0;
+      let detailSum = 0;
+      let detailN = 0;
+      for (let y = 0; y < 36; y++) {
+        const row = y * 64 * 4;
+        let prevLuma = -1;
+        for (let x = 0; x < 64; x++) {
+          const i = row + x * 4;
+          const luma = (cur[i] + cur[i + 1] + cur[i + 2]) / 3;
+          lumaSum += luma;
+          if (prevLuma >= 0) {
+            detailSum += Math.abs(luma - prevLuma);
+            detailN += 1;
+          }
+          prevLuma = luma;
+        }
+      }
+      const meanLuma = lumaSum / (64 * 36);
+      const detail = detailN ? detailSum / detailN : 0;
+      qualitySamples.push({
+        t: currentTime,
+        dark: meanLuma < 26,
+        blurry: meanLuma >= 26 && detail < 3.5,
+      });
       samplesSeen += 1;
       // Skip the first comparison: the first drawn frame can be a blank
       // placeholder before the video presents a real frame.
@@ -154,8 +192,17 @@ export async function extractAudioFromMedia({
   let stream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
   let aborted = false;
+  let audioCtx: AudioContext | null = null;
+  let analyser: AnalyserNode | null = null;
+  const energyData = new Uint8Array(2048);
+  const energySamples: Array<{ t: number; rms: number }> = [];
 
   const cleanup = () => {
+    try {
+      void audioCtx?.close();
+    } catch {
+      // ignore
+    }
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
     } catch {
@@ -196,6 +243,18 @@ export async function extractAudioFromMedia({
     if (!stream.getAudioTracks().length) throw new Error("NO_AUDIO_TRACK");
     const audioStream = new MediaStream(stream.getAudioTracks());
 
+    // Energy analysis on the captured audio (best effort; needs a user
+    // gesture for the AudioContext in some browsers).
+    try {
+      audioCtx = new AudioContext();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      audioCtx.createMediaStreamSource(audioStream).connect(analyser);
+      void audioCtx.resume().catch(() => {});
+    } catch {
+      analyser = null;
+    }
+
     recorder = new MediaRecorder(audioStream, {
       mimeType: mime,
       audioBitsPerSecond: 32000,
@@ -230,6 +289,18 @@ export async function extractAudioFromMedia({
         const tick = window.setInterval(() => {
           const current = media.currentTime;
           sampler?.sample(current);
+          if (analyser) {
+            analyser.getByteTimeDomainData(energyData);
+            let sum = 0;
+            for (let i = 0; i < energyData.length; i++) {
+              const v = (energyData[i] - 128) / 128;
+              sum += v * v;
+            }
+            energySamples.push({
+              t: current,
+              rms: Math.sqrt(sum / energyData.length),
+            });
+          }
           onProgress?.(Math.min(99, (current / total) * 100));
           if (aborted) {
             window.clearInterval(tick);
@@ -274,8 +345,32 @@ export async function extractAudioFromMedia({
       Math.min(total, (performance.now() - elapsedStart) / 1000)
     );
 
+    // Per-second energy profile (loudest second normalized to 1).
+    const energyProfile: number[] = [];
+    if (energySamples.length) {
+      const seconds = Math.max(1, Math.ceil(total));
+      const buckets = new Array<number>(seconds).fill(0);
+      for (const s of energySamples) {
+        const idx = Math.min(seconds - 1, Math.max(0, Math.floor(s.t)));
+        if (s.rms > buckets[idx]) buckets[idx] = s.rms;
+      }
+      const peak = Math.max(0, ...buckets);
+      if (peak > 0) {
+        for (const v of buckets) {
+          energyProfile.push(Math.round((v / peak) * 1000) / 1000);
+        }
+      }
+    }
+
     onProgress?.(100);
-    return { blob, mime, duration: actualDuration, scenes: sampler?.cuts ?? [] };
+    return {
+      blob,
+      mime,
+      duration: actualDuration,
+      scenes: sampler?.cuts ?? [],
+      badVisual: sampler?.badVisual() ?? [],
+      energyProfile,
+    };
   } finally {
     cleanup();
   }

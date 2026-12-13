@@ -13,6 +13,7 @@ import {
   createSceneSampler,
   extractAudioFromMedia,
 } from "../lib/extractAudio";
+import type { BadVisualRange } from "../lib/clipIntelligence";
 
 const MAX_SOURCE_BYTES = 500 * 1024 * 1024;
 const MAX_SOURCE_MB = Math.round(MAX_SOURCE_BYTES / 1024 / 1024);
@@ -148,6 +149,8 @@ export default function Transcribe() {
   const [source, setSource] = React.useState<Source | null>(null);
   const [upload, setUpload] = React.useState<File | null>(null);
   const [sceneCuts, setSceneCuts] = React.useState<number[]>([]);
+  const [badVisual, setBadVisual] = React.useState<BadVisualRange[]>([]);
+  const [energyProfile, setEnergyProfile] = React.useState<number[]>([]);
   const [duration, setDuration] = React.useState(0);
   const [mediaReady, setMediaReady] = React.useState(false);
   const [extracting, setExtracting] = React.useState(false);
@@ -233,8 +236,10 @@ export default function Transcribe() {
       },
       signal: controller.signal,
     })
-      .then(({ blob, mime, duration: extractedDuration, scenes }) => {
+      .then(({ blob, mime, duration: extractedDuration, scenes, badVisual, energyProfile }) => {
         if (scenes?.length) setSceneCuts(scenes);
+        if (badVisual?.length) setBadVisual(badVisual);
+        if (energyProfile?.length) setEnergyProfile(energyProfile);
         if (cancelled) return;
         const ext = mime.includes("mp4")
           ? "m4a"
@@ -304,6 +309,8 @@ export default function Transcribe() {
     setMediaReady(false);
     autoRunRef.current = null;
     setSceneCuts([]);
+    setBadVisual([]);
+    setEnergyProfile([]);
     setUpload(kind === "audio" && picked.size <= maxRequestBytes ? picked : null);
     setSource({
       name: picked.name,
@@ -343,6 +350,8 @@ export default function Transcribe() {
     setExportTarget(null);
     setExportMultiTarget(null);
     setSceneCuts([]);
+    setBadVisual([]);
+    setEnergyProfile([]);
     setError("");
     setRightsConfirmed(false);
     setFlowState("idle");
@@ -371,6 +380,8 @@ export default function Transcribe() {
     setMediaReady(false);
     setUpload(null);
     setSceneCuts([]);
+    setBadVisual([]);
+    setEnergyProfile([]);
     autoRunRef.current = null;
 
     // Direct public media URLs keep the existing import path.
@@ -525,7 +536,7 @@ export default function Transcribe() {
     );
     void sceneVideo.play().catch(() => {});
     try {
-      const { blob, mime, duration: extractedDuration } =
+      const { blob, mime, duration: extractedDuration, energyProfile: ytEnergy } =
         await extractAudioFromMedia({
           url: streamAudioUrl,
           maxSeconds: maxSecondsRef.current,
@@ -539,6 +550,7 @@ export default function Transcribe() {
           : "webm";
       const base = (source.name || `youtube-${videoId}`).replace(/\.[^.]+$/, "");
       setUpload(new File([blob], `${base}.${ext}`, { type: mime }));
+      if (ytEnergy?.length) setEnergyProfile(ytEnergy);
       if (extractedDuration > 0) setDuration(extractedDuration);
     } catch (err) {
       const message = String((err as Error)?.message || err);
@@ -556,6 +568,8 @@ export default function Transcribe() {
         // ignore
       }
       if (sampler.cuts.length) setSceneCuts(sampler.cuts);
+      const bad = sampler.badVisual();
+      if (bad.length) setBadVisual(bad);
       setExtracting(false);
       setYtResolving(false);
     }
@@ -1041,6 +1055,8 @@ export default function Transcribe() {
               initialClipCount={genSettings.clipCount}
               initialFocus={genSettings.focus}
               scenes={sceneCuts}
+              badVisual={badVisual}
+              energyProfile={energyProfile}
               autoRun
               force={forceRegenerate}
               onPreview={previewClip}
