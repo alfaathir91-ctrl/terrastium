@@ -10,6 +10,7 @@ import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
 import {
   canExtractAudio,
+  createSceneSampler,
   extractAudioFromMedia,
 } from "../lib/extractAudio";
 
@@ -146,6 +147,7 @@ export default function Transcribe() {
   const { t } = useLanguage();
   const [source, setSource] = React.useState<Source | null>(null);
   const [upload, setUpload] = React.useState<File | null>(null);
+  const [sceneCuts, setSceneCuts] = React.useState<number[]>([]);
   const [duration, setDuration] = React.useState(0);
   const [mediaReady, setMediaReady] = React.useState(false);
   const [extracting, setExtracting] = React.useState(false);
@@ -231,7 +233,8 @@ export default function Transcribe() {
       },
       signal: controller.signal,
     })
-      .then(({ blob, mime, duration: extractedDuration }) => {
+      .then(({ blob, mime, duration: extractedDuration, scenes }) => {
+        if (scenes?.length) setSceneCuts(scenes);
         if (cancelled) return;
         const ext = mime.includes("mp4")
           ? "m4a"
@@ -300,6 +303,7 @@ export default function Transcribe() {
     setExtracting(false);
     setMediaReady(false);
     autoRunRef.current = null;
+    setSceneCuts([]);
     setUpload(kind === "audio" && picked.size <= maxRequestBytes ? picked : null);
     setSource({
       name: picked.name,
@@ -338,6 +342,7 @@ export default function Transcribe() {
     setResult(null);
     setExportTarget(null);
     setExportMultiTarget(null);
+    setSceneCuts([]);
     setError("");
     setRightsConfirmed(false);
     setFlowState("idle");
@@ -365,6 +370,7 @@ export default function Transcribe() {
     setExtracting(false);
     setMediaReady(false);
     setUpload(null);
+    setSceneCuts([]);
     autoRunRef.current = null;
 
     // Direct public media URLs keep the existing import path.
@@ -501,6 +507,23 @@ export default function Transcribe() {
 
     setExtracting(true);
     setExtractPct(0);
+    // Sample scene cuts from a parallel muted video element while the audio
+    // extraction runs in realtime (same duration, no extra waiting).
+    const sceneVideo = document.createElement("video");
+    sceneVideo.crossOrigin = "anonymous";
+    sceneVideo.src = streamVideoUrl;
+    sceneVideo.muted = true;
+    sceneVideo.playsInline = true;
+    sceneVideo.preload = "auto";
+    sceneVideo.style.cssText =
+      "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+    document.body.appendChild(sceneVideo);
+    const sampler = createSceneSampler(() => sceneVideo);
+    const sceneTimer = window.setInterval(
+      () => sampler.sample(sceneVideo.currentTime),
+      250
+    );
+    void sceneVideo.play().catch(() => {});
     try {
       const { blob, mime, duration: extractedDuration } =
         await extractAudioFromMedia({
@@ -523,6 +546,16 @@ export default function Transcribe() {
         setError(t(extractionErrorKey(message)));
       }
     } finally {
+      window.clearInterval(sceneTimer);
+      try {
+        sceneVideo.pause();
+        sceneVideo.removeAttribute("src");
+        sceneVideo.load();
+        sceneVideo.remove();
+      } catch {
+        // ignore
+      }
+      if (sampler.cuts.length) setSceneCuts(sampler.cuts);
       setExtracting(false);
       setYtResolving(false);
     }
@@ -1007,6 +1040,7 @@ export default function Transcribe() {
               highlightRemaining={quota?.highlight_remaining ?? null}
               initialClipCount={genSettings.clipCount}
               initialFocus={genSettings.focus}
+              scenes={sceneCuts}
               autoRun
               force={forceRegenerate}
               onPreview={previewClip}

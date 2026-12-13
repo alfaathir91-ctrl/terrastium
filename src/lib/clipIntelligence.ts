@@ -1,0 +1,127 @@
+/**
+ * Pure helpers for clip selection intelligence: speech/silence structure,
+ * scene-cut boundary handling, and duplicate detection. Used by the Worker
+ * highlight pipeline; kept dependency-free so it can be unit tested.
+ */
+
+export type IntelligenceSegment = { start: number; end: number; text: string };
+export type ClipSpan = { start: number; end: number };
+
+/** Pauses longer than `minGapSeconds` between consecutive speech segments. */
+export function computeSilenceRanges(
+  segments: IntelligenceSegment[],
+  minGapSeconds = 0.8
+): ClipSpan[] {
+  const ranges: ClipSpan[] = [];
+  for (let i = 1; i < segments.length; i++) {
+    const gapStart = segments[i - 1].end;
+    const gapEnd = segments[i].start;
+    if (gapEnd - gapStart > minGapSeconds) {
+      ranges.push({ start: gapStart, end: gapEnd });
+    }
+  }
+  return ranges;
+}
+
+/** Fraction of [start, end] covered by actual speech segments (0-1). */
+export function speechDensity(
+  start: number,
+  end: number,
+  segments: IntelligenceSegment[]
+): number {
+  if (end <= start) return 0;
+  let covered = 0;
+  for (const segment of segments) {
+    const a = Math.max(segment.start, start);
+    const b = Math.min(segment.end, end);
+    if (b > a) covered += b - a;
+  }
+  return Math.min(1, covered / (end - start));
+}
+
+/**
+ * Move a segment window off scene cuts: a clip should not begin in the
+ * first `guardSeconds` after a cut, nor end in the last `guardSeconds`
+ * before one. Only adjusts when the remaining window stays >= 5s.
+ */
+export function adjustWindowForScenes(
+  segments: IntelligenceSegment[],
+  startIndex: number,
+  endIndex: number,
+  scenes: number[],
+  guardSeconds = 0.7
+): { startIndex: number; endIndex: number } {
+  let s = startIndex;
+  let e = endIndex;
+  if (!scenes?.length || !segments.length) return { startIndex: s, endIndex: e };
+  if (s < 0 || e >= segments.length || e < s) return { startIndex: s, endIndex: e };
+
+  const startTime = segments[s].start;
+  for (const cut of scenes) {
+    if (startTime > cut && startTime < cut + guardSeconds) {
+      let j = s + 1;
+      while (j <= e && segments[j].start < cut + guardSeconds) j++;
+      if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
+      break;
+    }
+  }
+
+  const endTime = segments[e].end;
+  for (const cut of scenes) {
+    if (endTime > cut - guardSeconds && endTime <= cut) {
+      let j = e - 1;
+      while (j >= s && segments[j].end > cut - guardSeconds) j--;
+      if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
+      break;
+    }
+  }
+  return { startIndex: s, endIndex: e };
+}
+
+const STOPWORDS = new Set(
+  (
+    "the and for are but not you all any can had her was one our out day get has him his how man new now old see two way who did its let put say she too use ada akan atau adalah antara dapat dari dengan di dalam itu ini juga jangan karena kalau kenapa ketika lagi lain lebih mereka mungkin namun untuk pada saat saja sama saya sedang selalu sampai sangat saya telah tidak tentang yang"
+      .split(/\s+/)
+      .filter(Boolean)
+  )
+);
+
+/** Content words spoken inside a clip span (stopwords/short words removed). */
+export function clipWordSet(
+  clip: ClipSpan,
+  segments: IntelligenceSegment[]
+): Set<string> {
+  const words = new Set<string>();
+  for (const segment of segments) {
+    if (segment.end < clip.start || segment.start > clip.end) continue;
+    const found = segment.text.toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
+    for (const w of found) {
+      if (w.length >= 3 && !STOPWORDS.has(w)) words.add(w);
+    }
+  }
+  return words;
+}
+
+export function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const w of a) {
+    if (b.has(w)) inter += 1;
+  }
+  const union = a.size + b.size - inter;
+  return union ? inter / union : 0;
+}
+
+/** Same clip retitled: normalized titles equal or one contains the other. */
+export function isDuplicateTitle(a: string, b: string): boolean {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+      .replace(/\s+/g, " ");
+  const x = norm(a || "");
+  const y = norm(b || "");
+  if (!x || !y) return false;
+  return x === y || (x.length > 8 && y.includes(x)) || (y.length > 8 && x.includes(y));
+}

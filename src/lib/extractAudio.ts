@@ -11,6 +11,8 @@ export type ExtractResult = {
   blob: Blob;
   mime: string;
   duration: number;
+  /** Scene-cut timestamps (seconds) sampled from the video, if collected. */
+  scenes: number[];
 };
 
 export type ExtractOptions = {
@@ -19,7 +21,58 @@ export type ExtractOptions = {
   kind: ExtractKind;
   onProgress?: (pct: number) => void;
   signal?: AbortSignal;
+  /** Sample frames for scene detection (default: only for video sources). */
+  collectScenes?: boolean;
 };
+
+/**
+ * Lightweight scene-cut detector: compares small grayscale-ish frames over
+ * time; a hard camera cut produces a large mean absolute difference.
+ * Call `sample(currentTime)` periodically while the video plays.
+ */
+export function createSceneSampler(
+  getVideo: () => HTMLVideoElement | null
+) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 36;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let prev: Uint8ClampedArray | null = null;
+  let lastCutAt = -10;
+  let samplesSeen = 0;
+  const cuts: number[] = [];
+  return {
+    cuts,
+    sample(currentTime: number) {
+      const video = getVideo();
+      if (!ctx || !video || video.readyState < 2 || !video.videoWidth) return;
+      try {
+        ctx.drawImage(video, 0, 0, 64, 36);
+      } catch {
+        return;
+      }
+      const cur = ctx.getImageData(0, 0, 64, 36).data;
+      samplesSeen += 1;
+      // Skip the first comparison: the first drawn frame can be a blank
+      // placeholder before the video presents a real frame.
+      if (prev && samplesSeen > 2) {
+        let sum = 0;
+        for (let i = 0; i < cur.length; i += 4) {
+          sum +=
+            Math.abs(cur[i] - prev[i]) +
+            Math.abs(cur[i + 1] - prev[i + 1]) +
+            Math.abs(cur[i + 2] - prev[i + 2]);
+        }
+        const diff = sum / (64 * 36) / 3;
+        if (diff > 18 && currentTime - lastCutAt >= 1) {
+          cuts.push(Math.round(currentTime * 100) / 100);
+          lastCutAt = currentTime;
+        }
+      }
+      prev = cur;
+    },
+  };
+}
 
 export function canExtractAudio() {
   if (typeof window === "undefined") return false;
@@ -73,6 +126,7 @@ export async function extractAudioFromMedia({
   kind,
   onProgress,
   signal,
+  collectScenes,
 }: ExtractOptions): Promise<ExtractResult> {
   if (!canExtractAudio()) throw new Error("UNSUPPORTED_CAPTURE");
   const mime = pickMimeType();
@@ -91,6 +145,11 @@ export async function extractAudioFromMedia({
   media.style.cssText =
     "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
   document.body.appendChild(media);
+
+  const wantScenes = (collectScenes ?? kind === "video") && kind === "video";
+  const sampler = wantScenes
+    ? createSceneSampler(() => media as HTMLVideoElement)
+    : null;
 
   let stream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
@@ -170,6 +229,7 @@ export async function extractAudioFromMedia({
       await new Promise<void>((resolve, reject) => {
         const tick = window.setInterval(() => {
           const current = media.currentTime;
+          sampler?.sample(current);
           onProgress?.(Math.min(99, (current / total) * 100));
           if (aborted) {
             window.clearInterval(tick);
@@ -215,7 +275,7 @@ export async function extractAudioFromMedia({
     );
 
     onProgress?.(100);
-    return { blob, mime, duration: actualDuration };
+    return { blob, mime, duration: actualDuration, scenes: sampler?.cuts ?? [] };
   } finally {
     cleanup();
   }

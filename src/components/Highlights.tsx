@@ -26,6 +26,7 @@ type Props = {
   highlightRemaining?: number | null;
   initialClipCount?: number;
   initialFocus?: string;
+  scenes?: number[];
   autoRun?: boolean;
   /** Skip the local result cache, e.g. when the user asks for a fresh roll. */
   force?: boolean;
@@ -113,6 +114,7 @@ export default function Highlights({
   highlightRemaining,
   initialClipCount = 5,
   initialFocus = "",
+  scenes,
   autoRun,
   force,
   onPreview,
@@ -172,7 +174,7 @@ export default function Highlights({
     }
     return `${hash}:${duration.toFixed(1)}:${clipCount}:${focus
       .trim()
-      .toLowerCase()}`;
+      .toLowerCase()}:${scenes?.length || 0}`;
   }
 
   async function findHighlights(bypassCache = false) {
@@ -211,6 +213,7 @@ export default function Highlights({
           language: language || undefined,
           count: clipCount,
           focus: focus.trim() || undefined,
+          scenes: scenes?.length ? scenes : undefined,
         }),
       });
       const data = await res.json();
@@ -265,6 +268,7 @@ export default function Highlights({
           language: language || undefined,
           count: clipCount,
           focus: focus.trim() || undefined,
+          scenes: scenes?.length ? scenes : undefined,
           exclude: clips.map((clip) => ({ start: clip.start, end: clip.end })),
         }),
       });
