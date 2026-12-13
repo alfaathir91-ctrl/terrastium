@@ -1768,7 +1768,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M24",
+        version: "M25",
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),

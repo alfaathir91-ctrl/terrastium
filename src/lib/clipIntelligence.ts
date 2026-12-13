@@ -56,24 +56,31 @@ export function adjustWindowForScenes(
   if (!scenes?.length || !segments.length) return { startIndex: s, endIndex: e };
   if (s < 0 || e >= segments.length || e < s) return { startIndex: s, endIndex: e };
 
-  const startTime = segments[s].start;
-  for (const cut of scenes) {
-    if (startTime > cut && startTime < cut + guardSeconds) {
-      let j = s + 1;
-      while (j <= e && segments[j].start < cut + guardSeconds) j++;
-      if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
-      break;
+  // Iterate: with dense cuts, retreating from one cut can land in the
+  // guard zone of the previous one. Indices only move inward, so this
+  // always terminates.
+  for (let iter = 0; iter < 4; iter++) {
+    const beforeS = s;
+    const beforeE = e;
+    const startTime = segments[s].start;
+    for (const cut of scenes) {
+      if (startTime > cut && startTime < cut + guardSeconds) {
+        let j = s + 1;
+        while (j <= e && segments[j].start < cut + guardSeconds) j++;
+        if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
+        break;
+      }
     }
-  }
-
-  const endTime = segments[e].end;
-  for (const cut of scenes) {
-    if (endTime > cut - guardSeconds && endTime <= cut) {
-      let j = e - 1;
-      while (j >= s && segments[j].end > cut - guardSeconds) j--;
-      if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
-      break;
+    const endTime = segments[e].end;
+    for (const cut of scenes) {
+      if (endTime > cut - guardSeconds && endTime <= cut) {
+        let j = e - 1;
+        while (j >= s && segments[j].end > cut - guardSeconds) j--;
+        if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
+        break;
+      }
     }
+    if (s === beforeS && e === beforeE) break;
   }
   return { startIndex: s, endIndex: e };
 }
@@ -187,24 +194,28 @@ export function adjustWindowForBadVisuals(
   if (!bad?.length || !segments.length) return { startIndex: s, endIndex: e };
   if (s < 0 || e >= segments.length || e < s) return { startIndex: s, endIndex: e };
 
-  const startTime = segments[s].start;
-  for (const range of bad) {
-    if (startTime >= range.start && startTime < range.end) {
-      let j = s + 1;
-      while (j <= e && segments[j].start < range.end) j++;
-      if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
-      break;
+  for (let iter = 0; iter < 4; iter++) {
+    const beforeS = s;
+    const beforeE = e;
+    const startTime = segments[s].start;
+    for (const range of bad) {
+      if (startTime >= range.start && startTime < range.end) {
+        let j = s + 1;
+        while (j <= e && segments[j].start < range.end) j++;
+        if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
+        break;
+      }
     }
-  }
-
-  const endTime = segments[e].end;
-  for (const range of bad) {
-    if (endTime > range.start && endTime <= range.end) {
-      let j = e - 1;
-      while (j >= s && segments[j].end > range.start) j--;
-      if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
-      break;
+    const endTime = segments[e].end;
+    for (const range of bad) {
+      if (endTime > range.start && endTime <= range.end) {
+        let j = e - 1;
+        while (j >= s && segments[j].end > range.start) j--;
+        if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
+        break;
+      }
     }
+    if (s === beforeS && e === beforeE) break;
   }
   return { startIndex: s, endIndex: e };
 }

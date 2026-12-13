@@ -50,6 +50,20 @@ test("adjustWindowForScenes moves start off a fresh cut", () => {
   assert.equal(shifted.startIndex, 2); // next segment starts at 6 >= 2.5
 });
 
+test("adjustWindowForScenes iterates over dense cuts", () => {
+  const dense = [
+    { start: 0, end: 3, text: "satu" },
+    { start: 3.2, end: 6, text: "dua" },
+    { start: 6.2, end: 9, text: "tiga" },
+    { start: 9.2, end: 12, text: "empat" },
+    { start: 12.2, end: 15, text: "lima" },
+  ];
+  // End 12 is in the guard of cut 12 -> retreat to segment 2 (ends 9),
+  // which is itself in the guard of cut 9.05 -> retreat again to segment 1.
+  const shifted = adjustWindowForScenes(dense, 0, 3, [9.05, 12]);
+  assert.equal(shifted.endIndex, 1);
+});
+
 test("adjustWindowForScenes moves end off an approaching cut", () => {
   // Window ends at segment 3 (ends 12); cut at 12.4 -> end inside guard zone.
   const shifted = adjustWindowForScenes(segments, 0, 3, [12.4]);
