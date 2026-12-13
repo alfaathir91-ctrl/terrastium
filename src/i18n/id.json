@@ -320,7 +320,15 @@
     "bar": "Bar subtitle",
     "warm": "Narasi hangat",
     "quote": "Kutipan",
-    "pill": "Pil"
+    "pill": "Pil",
+    "glass": "Kaca",
+    "strip": "Strip",
+    "opusSimpleBg": "Simple BG",
+    "opusKaraokeFill": "Karaoke Fill",
+    "opusKaraokeBg": "Karaoke BG",
+    "highlighter": "Stabilo",
+    "comic": "Komik",
+    "editorial": "Editorial"
   },
   "genSettings": {
     "title": "Pengaturan klip",

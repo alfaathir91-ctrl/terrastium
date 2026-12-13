@@ -320,7 +320,15 @@
     "bar": "Subtitle bar",
     "warm": "Warm narration",
     "quote": "Quote",
-    "pill": "Pill"
+    "pill": "Pill",
+    "glass": "Glass",
+    "strip": "Strip",
+    "opusSimpleBg": "Simple BG",
+    "opusKaraokeFill": "Karaoke Fill",
+    "opusKaraokeBg": "Karaoke BG",
+    "highlighter": "Highlighter",
+    "comic": "Comic",
+    "editorial": "Editorial"
   },
   "genSettings": {
     "title": "Clip settings",
