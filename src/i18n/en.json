@@ -315,7 +315,11 @@
     "highlight": "Highlight",
     "minimal": "Minimal",
     "cinematic": "Cinematic",
-    "sampleCaption": "Make it viral"
+    "sampleCaption": "Make it viral",
+    "outline": "Outline",
+    "bar": "Subtitle bar",
+    "warm": "Warm narration",
+    "quote": "Quote"
   },
   "genSettings": {
     "title": "Clip settings",

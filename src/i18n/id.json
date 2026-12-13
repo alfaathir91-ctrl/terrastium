@@ -315,7 +315,11 @@
     "highlight": "Highlight",
     "minimal": "Minimal",
     "cinematic": "Cinematic",
-    "sampleCaption": "Bikin viral"
+    "sampleCaption": "Bikin viral",
+    "outline": "Garis tepi",
+    "bar": "Bar subtitle",
+    "warm": "Narasi hangat",
+    "quote": "Kutipan"
   },
   "genSettings": {
     "title": "Pengaturan klip",

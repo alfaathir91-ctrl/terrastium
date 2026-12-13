@@ -4,6 +4,10 @@ export type WordCue = { start: number; end: number; text: string };
 export type CaptionStyle =
   | "clean"
   | "bold"
+  | "outline"
+  | "bar"
+  | "warm"
+  | "quote"
   | "box"
   | "karaoke"
   | "hormozi"
@@ -17,6 +21,10 @@ export type CaptionStyle =
 export const CAPTION_STYLES: CaptionStyle[] = [
   "clean",
   "bold",
+  "outline",
+  "bar",
+  "warm",
+  "quote",
   "box",
   "karaoke",
   "hormozi",
@@ -71,6 +79,9 @@ export interface CaptionOptions {
   maxLines: number;
   yPosition: number;          // 0-1 (top to bottom)
   xPosition: number;          // 0-1 (left to right)
+  lineBackground?: string;    // solid bar behind the whole caption line
+  lineBackgroundRadius?: number;
+  lineBackgroundPadding?: number;
 }
 
 type Segment = { start: number; end: number; text: string };
@@ -163,6 +174,136 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     uppercase: true,
     letterSpacing: 1,
     lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+  },
+  outline: {
+    style: "outline",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 50,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffd60a",
+    strokeColor: "#000000",
+    strokeWidth: 4,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.6)",
+    shadowBlur: 5,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffd60a",
+    wordBox: false,
+    wordBoxColor: "#ffd60a",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffd60a",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.82,
+    xPosition: 0.5,
+  },
+  bar: {
+    style: "bar",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 48,
+    fontWeight: 500,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffd60a",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.5)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: false,
+    glowColor: "#ffd60a",
+    wordBox: false,
+    wordBoxColor: "#ffd60a",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffd60a",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+    lineBackground: "#11151c",
+    lineBackgroundRadius: 10,
+    lineBackgroundPadding: 18,
+  },
+  warm: {
+    style: "warm",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 48,
+    fontWeight: 500,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#fff0d5",
+    accentColor: "#ffd69a",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.5)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: false,
+    glowColor: "#ffd69a",
+    wordBox: false,
+    wordBoxColor: "#ffd69a",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffd69a",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+    lineBackground: "#493b32",
+    lineBackgroundRadius: 10,
+    lineBackgroundPadding: 16,
+  },
+  quote: {
+    style: "quote",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 56,
+    fontWeight: 600,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#a0f1df",
+    accentColor: "#62ead1",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.55)",
+    shadowBlur: 6,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#62ead1",
+    wordBox: false,
+    wordBoxColor: "#62ead1",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#62ead1",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.35,
     maxLines: 2,
     yPosition: 0.8,
     xPosition: 0.5,
@@ -1107,6 +1248,25 @@ function drawCaptionLine(
   totalWidth -= spaceWidth; // remove last space
   
   let x = width * options.xPosition - totalWidth / 2;
+
+  // Solid bar behind the whole line, like classic subtitle presets.
+  if (options.lineBackground) {
+    const padding = options.lineBackgroundPadding ?? 14;
+    const barWidth = totalWidth + padding * 2;
+    const barHeight = lineHeight + padding;
+    ctx.save();
+    ctx.fillStyle = options.lineBackground;
+    roundRect(
+      ctx,
+      width * options.xPosition - barWidth / 2,
+      drawY - barHeight / 2,
+      barWidth,
+      barHeight,
+      options.lineBackgroundRadius ?? 8
+    );
+    ctx.fill();
+    ctx.restore();
+  }
 
   words.forEach((word, wi) => {
     const wordWidth = wordWidths[wi];
