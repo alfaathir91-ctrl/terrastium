@@ -99,7 +99,7 @@ export default function Transcribe() {
     HighlightClip[] | null
   >(null);
   const [genSettings, setGenSettings] = React.useState<GenSettings>({
-    clipDuration: 15,
+    clipCount: 5,
     aspect: "9:16",
     style: "clean",
   });
@@ -803,7 +803,7 @@ export default function Transcribe() {
         <div className="result">
           <p className="muted tiny generation-summary">
             {t("transcribe.generationSummary", {
-              duration: genSettings.clipDuration,
+              count: genSettings.clipCount,
               aspect: genSettings.aspect,
               style: t(`export.${genSettings.style}`),
             })}
@@ -817,7 +817,7 @@ export default function Transcribe() {
               duration={result.duration}
               language={result.language}
               highlightRemaining={quota?.highlight_remaining ?? null}
-              clipDuration={genSettings.clipDuration}
+              initialClipCount={genSettings.clipCount}
               autoRun
               force={forceRegenerate}
               onPreview={previewClip}
@@ -856,9 +856,9 @@ export default function Transcribe() {
           settings={genSettings}
           onApply={(next) => {
             setGenSettings(next);
-            // Only clip length changes the AI request. Caption style and
+            // Only the clip count changes the AI request. Caption style and
             // aspect ratio apply instantly at export time.
-            if (next.clipDuration !== genSettings.clipDuration) {
+            if (next.clipCount !== genSettings.clipCount) {
               setForceRegenerate(false);
               setRegenerateCount((count) => count + 1);
             }

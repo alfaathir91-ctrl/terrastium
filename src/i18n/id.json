@@ -228,7 +228,7 @@
     "settings": "Pengaturan",
     "regenerate": "Buat ulang",
     "errorUrlLoaded": "URL ini sudah dimuat.",
-    "generationSummary": "Klip ~{duration} dtk · {aspect} · caption {style}",
+    "generationSummary": "{count} klip ? {aspect} ? caption {style}",
     "audioNote": "Audio besar dipotong ke {maxMin} menit pertama sebelum transkripsi.",
     "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek."
   },
@@ -324,11 +324,11 @@
   },
   "genSettings": {
     "title": "Pengaturan klip",
-    "clipDuration": "Durasi klip",
-    "clipDurationHint": "Target durasi tiap klip (5-25 detik).",
     "aspect": "Rasio aspek",
     "captionStyle": "Gaya caption",
     "apply": "Simpan & buat ulang",
-    "cancel": "Batal"
+    "cancel": "Batal",
+    "clipCount": "Jumlah klip",
+    "clipCountHint": "Berapa klip yang dibuat tiap proses (5-25)."
   }
 }

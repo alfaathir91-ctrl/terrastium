@@ -1233,9 +1233,16 @@ function measureWordBox(
   word: string,
   lineHeight: number
 ) {
-  // Keep the caller's font so the box matches the drawn text.
-  const w = ctx.measureText(word).width;
-  return { w, h: lineHeight * 0.85 };
+  // Keep the caller's font so the box matches the drawn text, and use the
+  // real glyph bounds so it hugs the word.
+  const metrics = ctx.measureText(word);
+  const ascent = metrics.actualBoundingBoxAscent || lineHeight * 0.35;
+  const descent = metrics.actualBoundingBoxDescent || lineHeight * 0.15;
+  return {
+    w: metrics.width,
+    h: ascent + descent,
+    offsetY: (descent - ascent) / 2,
+  };
 }
 
 function readableTextOn(color: string): string {
@@ -1371,15 +1378,26 @@ function drawCaptionLine(
           ? highlightColor || accent
           : wordBoxColor;
 
-    // Word box highlight — drawn first so the word stays readable on top.
+    const offset = getAnimationOffset(animation, active, time);
+    const scale = getAnimationScale(animation, true, active, time);
+
+    // Word box highlight — drawn first so the word stays readable on top,
+    // with the same animation transform as the text and sized to its glyphs.
     if (boxed) {
-      const { w: bw, h: bh } = measureWordBox(ctx, display, lineHeight);
+      const { w: bw, h: bh, offsetY } = measureWordBox(
+        ctx,
+        display,
+        lineHeight
+      );
       const padding = options.wordBoxPadding;
       const radius = options.wordBoxRadius;
       ctx.save();
       ctx.globalAlpha = wordAlpha;
-      // Center the box on the same line as the text, not below it.
-      ctx.translate(x + wordWidth / 2, drawY);
+      ctx.translate(
+        x + wordWidth / 2 + offset.x,
+        drawY + offset.y + offsetY
+      );
+      if (scale !== 1) ctx.scale(scale, scale);
       ctx.fillStyle = boxColor;
       roundRect(ctx, -bw / 2 - padding, -bh / 2 - padding / 2, bw + padding * 2, bh + padding, radius);
       ctx.fill();
@@ -1388,8 +1406,6 @@ function drawCaptionLine(
 
     ctx.save();
     ctx.globalAlpha = wordAlpha;
-    const offset = getAnimationOffset(animation, active, time);
-    const scale = getAnimationScale(animation, true, active, time);
     ctx.translate(x + wordWidth / 2 + offset.x, drawY + offset.y);
     if (scale !== 1) ctx.scale(scale, scale);
 

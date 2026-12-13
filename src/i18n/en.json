@@ -228,7 +228,7 @@
     "settings": "Settings",
     "regenerate": "Regenerate",
     "errorUrlLoaded": "This URL is already loaded.",
-    "generationSummary": "~{duration}s clips · {aspect} · {style} captions",
+    "generationSummary": "{count} clips ? {aspect} ? {style} captions",
     "audioNote": "Large audio is trimmed to the first {maxMin} minutes before transcription.",
     "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file."
   },
@@ -324,11 +324,11 @@
   },
   "genSettings": {
     "title": "Clip settings",
-    "clipDuration": "Clip length",
-    "clipDurationHint": "Target length for each clip (5-25 seconds).",
     "aspect": "Aspect ratio",
     "captionStyle": "Caption style",
     "apply": "Save & regenerate",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "clipCount": "Number of clips",
+    "clipCountHint": "How many clips to generate per run (5-25)."
   }
 }

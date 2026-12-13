@@ -5,7 +5,7 @@ import StylePicker from "./StylePicker";
 import type { CaptionStyle } from "../lib/exportVideo";
 
 export type GenSettings = {
-  clipDuration: number;
+  clipCount: number;
   aspect: "9:16" | "1:1" | "16:9";
   style: CaptionStyle;
 };
@@ -17,17 +17,17 @@ type Props = {
 };
 
 const ASPECTS: GenSettings["aspect"][] = ["9:16", "1:1", "16:9"];
-const DURATIONS = [5, 10, 15, 20, 25];
+const CLIP_COUNTS = [5, 10, 15, 20, 25];
 
 export default function GenerationSettings({ settings, onApply, onClose }: Props) {
   const { t } = useLanguage();
-  const [clipDuration, setClipDuration] = React.useState(settings.clipDuration);
+  const [clipCount, setClipCount] = React.useState(settings.clipCount);
   const [aspect, setAspect] = React.useState<GenSettings["aspect"]>(settings.aspect);
   const [style, setStyle] = React.useState<GenSettings["style"]>(settings.style);
 
   function apply() {
-    const duration = Math.max(5, Math.min(60, Number(clipDuration) || 15));
-    onApply({ clipDuration: duration, aspect, style });
+    const count = Math.max(5, Math.min(25, Number(clipCount) || 5));
+    onApply({ clipCount: count, aspect, style });
     onClose();
   }
 
@@ -54,28 +54,28 @@ export default function GenerationSettings({ settings, onApply, onClose }: Props
         </header>
 
         <div className="style-row">
-          <span className="muted tiny" id="gen-duration-label">
-            {t("genSettings.clipDuration")}
+          <span className="muted tiny" id="gen-count-label">
+            {t("genSettings.clipCount")}
           </span>
           <div
             className="style-chips"
             role="group"
-            aria-labelledby="gen-duration-label"
+            aria-labelledby="gen-count-label"
           >
-            {DURATIONS.map((item) => (
+            {CLIP_COUNTS.map((item) => (
               <button
                 key={item}
                 type="button"
-                className={`style-chip ${clipDuration === item ? "active" : ""}`}
-                onClick={() => setClipDuration(item)}
-                aria-pressed={clipDuration === item}
+                className={`style-chip ${clipCount === item ? "active" : ""}`}
+                onClick={() => setClipCount(item)}
+                aria-pressed={clipCount === item}
               >
-                {item}s
+                {item}
               </button>
             ))}
           </div>
           <span className="muted tiny style-hint">
-            {t("genSettings.clipDurationHint")}
+            {t("genSettings.clipCountHint")}
           </span>
         </div>
 

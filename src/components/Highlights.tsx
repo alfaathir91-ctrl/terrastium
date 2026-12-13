@@ -24,7 +24,7 @@ type Props = {
   duration: number;
   language?: string | null;
   highlightRemaining?: number | null;
-  clipDuration?: number;
+  initialClipCount?: number;
   autoRun?: boolean;
   /** Skip the local result cache, e.g. when the user asks for a fresh roll. */
   force?: boolean;
@@ -110,7 +110,7 @@ export default function Highlights({
   duration,
   language,
   highlightRemaining,
-  clipDuration = 15,
+  initialClipCount = 5,
   autoRun,
   force,
   onPreview,
@@ -132,7 +132,10 @@ export default function Highlights({
   }, [highlightRemaining]);
   const [copiedKey, setCopiedKey] = React.useState<string | null>(null);
   const [source, setSource] = React.useState<"ai" | "mixed" | "heuristic" | "">("");
-  const [clipCount, setClipCount] = React.useState(3);
+  const [clipCount, setClipCount] = React.useState(initialClipCount);
+  React.useEffect(() => {
+    setClipCount(initialClipCount);
+  }, [initialClipCount]);
   const [focus, setFocus] = React.useState("");
   const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
   const [moreLoading, setMoreLoading] = React.useState(false);
@@ -162,7 +165,7 @@ export default function Highlights({
     for (let i = 0; i < text.length; i++) {
       hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
     }
-    return `${hash}:${duration.toFixed(1)}:${clipCount}:${clipDuration}:${focus
+    return `${hash}:${duration.toFixed(1)}:${clipCount}:${focus
       .trim()
       .toLowerCase()}`;
   }
@@ -202,7 +205,6 @@ export default function Highlights({
           segments,
           language: language || undefined,
           count: clipCount,
-          target_duration: clipDuration,
           focus: focus.trim() || undefined,
         }),
       });
@@ -257,7 +259,6 @@ export default function Highlights({
           segments,
           language: language || undefined,
           count: clipCount,
-          target_duration: clipDuration,
           focus: focus.trim() || undefined,
           exclude: clips.map((clip) => ({ start: clip.start, end: clip.end })),
         }),
@@ -433,9 +434,11 @@ export default function Highlights({
             onChange={(event) => setClipCount(Number(event.target.value))}
             disabled={loading || moreLoading}
           >
-            <option value={3}>3</option>
             <option value={5}>5</option>
-            <option value={8}>8</option>
+            <option value={10}>10</option>
+            <option value={15}>15</option>
+            <option value={20}>20</option>
+            <option value={25}>25</option>
           </select>
         </label>
         <label className="clip-option clip-focus">
