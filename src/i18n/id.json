@@ -307,7 +307,15 @@
     "multiTitle": "Ekspor beberapa klip",
     "multiSubtitle": "Gabungkan klip yang dipilih menjadi satu video dengan transisi.",
     "exportAll": "Ekspor semua klip",
-    "multiDone": "Ekspor multi selesai — unduhan dimulai."
+    "multiDone": "Ekspor multi selesai — unduhan dimulai.",
+    "hormozi": "Hormozi",
+    "mrbeast": "MrBeast",
+    "podcast": "Podcast",
+    "tiktok": "TikTok",
+    "highlight": "Highlight",
+    "minimal": "Minimal",
+    "cinematic": "Cinematic",
+    "sampleCaption": "Bikin viral"
   },
   "genSettings": {
     "title": "Pengaturan klip",

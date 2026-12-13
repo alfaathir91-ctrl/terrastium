@@ -7,6 +7,7 @@ import {
   exportClip,
   type CaptionStyle,
 } from "../lib/exportVideo";
+import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
 
 type Segment = { start: number; end: number; text: string };
@@ -21,8 +22,6 @@ type Props = {
   initialStyle?: CaptionStyle;
   onClose: () => void;
 };
-
-const BASIC_STYLES: CaptionStyle[] = ["clean", "bold", "box", "karaoke"];
 
 const ASPECT_SIZES: Record<string, { width: number; height: number }> = {
   "9:16": { width: 720, height: 1280 },
@@ -190,20 +189,15 @@ export default function ExportModal({
         <p className="muted">{t("export.subtitle")}</p>
 
         <div className="style-row">
-          <span className="muted tiny">{t("export.style")}</span>
-          <div className="style-chips">
-            {BASIC_STYLES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`style-chip ${style === item ? "active" : ""}`}
-                onClick={() => chooseStyle(item)}
-                disabled={running}
-              >
-                {t(`export.${item}`) || item}
-              </button>
-            ))}
-          </div>
+          <span className="muted tiny" id="export-style-label">
+            {t("export.style")}
+          </span>
+          <StylePicker
+            value={style}
+            onChange={chooseStyle}
+            disabled={running}
+            labelId="export-style-label"
+          />
         </div>
 
         <div className="preview-box">

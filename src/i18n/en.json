@@ -307,7 +307,15 @@
     "multiTitle": "Export multiple clips",
     "multiSubtitle": "Combine selected clips into one video with transitions.",
     "exportAll": "Export all clips",
-    "multiDone": "Multi-export complete — download started."
+    "multiDone": "Multi-export complete — download started.",
+    "hormozi": "Hormozi",
+    "mrbeast": "MrBeast",
+    "podcast": "Podcast",
+    "tiktok": "TikTok",
+    "highlight": "Highlight",
+    "minimal": "Minimal",
+    "cinematic": "Cinematic",
+    "sampleCaption": "Make it viral"
   },
   "genSettings": {
     "title": "Clip settings",

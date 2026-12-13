@@ -8,6 +8,7 @@ import {
   type CaptionStyle,
   type MultiClipSegment,
 } from "../lib/exportVideo";
+import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
 
 type Segment = { start: number; end: number; text: string };
@@ -22,8 +23,6 @@ type Props = {
   initialStyle?: CaptionStyle;
   onClose: () => void;
 };
-
-const BASIC_STYLES: CaptionStyle[] = ["clean", "bold", "box", "karaoke"];
 
 const ASPECT_SIZES: Record<string, { width: number; height: number }> = {
   "9:16": { width: 720, height: 1280 },
@@ -185,20 +184,15 @@ export default function ExportMultiModal({
         <p className="muted">{t("export.multiSubtitle")}</p>
 
         <div className="style-row">
-          <span className="muted tiny">{t("export.style")}</span>
-          <div className="style-chips">
-            {BASIC_STYLES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`style-chip ${style === item ? "active" : ""}`}
-                onClick={() => chooseStyle(item)}
-                disabled={running}
-              >
-                {t(`export.${item}`) || item}
-              </button>
-            ))}
-          </div>
+          <span className="muted tiny" id="export-multi-style-label">
+            {t("export.style")}
+          </span>
+          <StylePicker
+            value={style}
+            onChange={chooseStyle}
+            disabled={running}
+            labelId="export-multi-style-label"
+          />
         </div>
 
         <div className="preview-box">

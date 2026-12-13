@@ -14,6 +14,20 @@ export type CaptionStyle =
   | "minimal"
   | "cinematic";
 
+export const CAPTION_STYLES: CaptionStyle[] = [
+  "clean",
+  "bold",
+  "box",
+  "karaoke",
+  "hormozi",
+  "mrbeast",
+  "podcast",
+  "tiktok",
+  "highlight",
+  "minimal",
+  "cinematic",
+];
+
 export type CaptionAnimation =
   | "none"
   | "pop"
@@ -1182,6 +1196,54 @@ function drawCaption(
       options,
       time
     );
+  });
+}
+
+/**
+ * Draws a sample of a caption style on a small canvas so the UI can show an
+ * honest preview of what each style renders, using the same drawing code as
+ * the exported video.
+ */
+export function drawCaptionPreview(
+  canvas: HTMLCanvasElement,
+  style: CaptionStyle,
+  text: string,
+  keywords: string[] = []
+) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, "#262b45");
+  bg.addColorStop(1, "#0b0d16");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const glow = ctx.createRadialGradient(
+    w * 0.72,
+    h * 0.22,
+    2,
+    w * 0.72,
+    h * 0.22,
+    w * 0.7
+  );
+  glow.addColorStop(0, "rgba(124, 92, 255, 0.45)");
+  glow.addColorStop(1, "rgba(124, 92, 255, 0)");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, w, h);
+
+  const shade = ctx.createLinearGradient(0, h * 0.35, 0, h);
+  shade.addColorStop(0, "rgba(0,0,0,0)");
+  shade.addColorStop(1, "rgba(0,0,0,0.8)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, h * 0.35, w, h * 0.65);
+
+  drawCaption(ctx, text, style, w, h, 0, keywords, {
+    fontSize: 26,
+    maxLines: 2,
+    yPosition: 0.62,
   });
 }
 

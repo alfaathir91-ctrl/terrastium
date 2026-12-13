@@ -105,6 +105,7 @@ export default function Transcribe() {
   });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
+  const [forceRegenerate, setForceRegenerate] = React.useState(false);
   const [urlInput, setUrlInput] = React.useState("");
   const [flowState, setFlowState] = React.useState<FlowState>("idle");
   const [rightsConfirmed, setRightsConfirmed] = React.useState(false);
@@ -514,7 +515,10 @@ export default function Transcribe() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => setRegenerateCount((c) => c + 1)}
+            onClick={() => {
+              setForceRegenerate(true);
+              setRegenerateCount((c) => c + 1);
+            }}
             disabled={!result}
           >
             <Icon name="rotate-ccw" size={14} />
@@ -815,6 +819,7 @@ export default function Transcribe() {
               highlightRemaining={quota?.highlight_remaining ?? null}
               clipDuration={genSettings.clipDuration}
               autoRun
+              force={forceRegenerate}
               onPreview={previewClip}
               onExport={source?.url ? (clip) => setExportTarget(clip) : undefined}
               onExportMulti={source?.url ? (clips) => setExportMultiTarget(clips) : undefined}
@@ -851,7 +856,12 @@ export default function Transcribe() {
           settings={genSettings}
           onApply={(next) => {
             setGenSettings(next);
-            setRegenerateCount((count) => count + 1);
+            // Only clip length changes the AI request. Caption style and
+            // aspect ratio apply instantly at export time.
+            if (next.clipDuration !== genSettings.clipDuration) {
+              setForceRegenerate(false);
+              setRegenerateCount((count) => count + 1);
+            }
           }}
           onClose={() => setSettingsOpen(false)}
         />

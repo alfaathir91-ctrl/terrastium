@@ -1,11 +1,13 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
+import StylePicker from "./StylePicker";
+import type { CaptionStyle } from "../lib/exportVideo";
 
 export type GenSettings = {
   clipDuration: number;
   aspect: "9:16" | "1:1" | "16:9";
-  style: "clean" | "bold" | "box" | "karaoke";
+  style: CaptionStyle;
 };
 
 type Props = {
@@ -15,7 +17,6 @@ type Props = {
 };
 
 const ASPECTS: GenSettings["aspect"][] = ["9:16", "1:1", "16:9"];
-const STYLES: GenSettings["style"][] = ["clean", "bold", "box", "karaoke"];
 
 export default function GenerationSettings({ settings, onApply, onClose }: Props) {
   const { t } = useLanguage();
@@ -100,23 +101,11 @@ export default function GenerationSettings({ settings, onApply, onClose }: Props
           <span className="muted tiny" id="gen-style-label">
             {t("genSettings.captionStyle")}
           </span>
-          <div
-            className="style-chips"
-            role="group"
-            aria-labelledby="gen-style-label"
-          >
-            {STYLES.map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={`style-chip ${style === item ? "active" : ""}`}
-                onClick={() => setStyle(item)}
-                aria-pressed={style === item}
-              >
-                {t(`export.${item}`) || item}
-              </button>
-            ))}
-          </div>
+          <StylePicker
+            value={style}
+            onChange={setStyle}
+            labelId="gen-style-label"
+          />
         </div>
 
         <div className="tool-actions modal-actions">

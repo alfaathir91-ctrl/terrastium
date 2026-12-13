@@ -26,10 +26,34 @@ type Props = {
   highlightRemaining?: number | null;
   clipDuration?: number;
   autoRun?: boolean;
+  /** Skip the local result cache, e.g. when the user asks for a fresh roll. */
+  force?: boolean;
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
 };
+
+type CachedHighlights = {
+  clips: Clip[];
+  source: "ai" | "mixed" | "heuristic" | "";
+};
+
+// Survives Highlights remounts (settings changes) inside the same page.
+const HIGHLIGHT_CACHE = new Map<string, CachedHighlights>();
+const HIGHLIGHT_CACHE_MAX = 8;
+
+function rememberHighlights(
+  key: string,
+  clips: Clip[],
+  source: CachedHighlights["source"]
+) {
+  if (!clips.length) return;
+  if (HIGHLIGHT_CACHE.size >= HIGHLIGHT_CACHE_MAX) {
+    const oldest = HIGHLIGHT_CACHE.keys().next().value;
+    if (oldest !== undefined) HIGHLIGHT_CACHE.delete(oldest);
+  }
+  HIGHLIGHT_CACHE.set(key, { clips, source });
+}
 
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
@@ -88,6 +112,7 @@ export default function Highlights({
   highlightRemaining,
   clipDuration = 15,
   autoRun,
+  force,
   onPreview,
   onExport,
   onExportMulti,
@@ -121,13 +146,42 @@ export default function Highlights({
       setError(t("highlights.errorQuota"));
       return;
     }
-    void findHighlights();
+    void findHighlights(force);
     // Run once per mounted result; later refreshes stay manual.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRun]);
 
-  async function findHighlights() {
+  function cacheKeyFor() {
+    const text = segments
+      .map(
+        (item) =>
+          `${item.start.toFixed(1)}-${item.end.toFixed(1)}:${item.text}`
+      )
+      .join("|");
+    let hash = 5381;
+    for (let i = 0; i < text.length; i++) {
+      hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+    }
+    return `${hash}:${duration.toFixed(1)}:${clipCount}:${clipDuration}:${focus
+      .trim()
+      .toLowerCase()}`;
+  }
+
+  async function findHighlights(bypassCache = false) {
     if (loading || moreLoading) return;
+    const cacheKey = cacheKeyFor();
+    if (!bypassCache) {
+      const cached = HIGHLIGHT_CACHE.get(cacheKey);
+      if (cached) {
+        setError("");
+        setMoreInfo("");
+        setSelectedClips(new Set());
+        setClips(cached.clips);
+        setSource(cached.source);
+        setLoaded(true);
+        return;
+      }
+    }
     if (remaining === 0) {
       setError(t("highlights.errorQuota"));
       return;
@@ -163,14 +217,20 @@ export default function Highlights({
         return;
       }
 
-      setClips(Array.isArray(data.clips) ? (data.clips as Clip[]) : []);
+      const incoming = Array.isArray(data.clips) ? (data.clips as Clip[]) : [];
+      const nextSource: CachedHighlights["source"] =
+        data.source === "ai" ||
+        data.source === "mixed" ||
+        data.source === "heuristic"
+          ? data.source
+          : "";
+      setClips(incoming);
       if (typeof data.highlight_remaining === "number") {
         setRemaining(data.highlight_remaining);
       }
-      if (data.source === "ai" || data.source === "mixed" || data.source === "heuristic") {
-        setSource(data.source);
-      }
+      setSource(nextSource);
       setLoaded(true);
+      rememberHighlights(cacheKey, incoming, nextSource);
     } catch {
       setError(t("highlights.error"));
     } finally {
@@ -331,7 +391,7 @@ export default function Highlights({
           <button
             type="button"
             className="btn primary"
-            onClick={findHighlights}
+            onClick={() => findHighlights(clips.length > 0)}
             disabled={loading || moreLoading}
           >
             <Icon name="wand" size={15} />
