@@ -92,6 +92,9 @@ var AI_TRANSCRIPT_CHARS = 11e3;
 var WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 var HIGHLIGHT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
 var HIGHLIGHT_FALLBACK_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+var NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
+var NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
+var NVIDIA_TIMEOUT_MS = 3e4;
 var MAX_PROXY_BYTES = 15 * 1024 * 1024;
 var UPSTREAM_TIMEOUT_MS = 15e3;
 var MAX_REDIRECTS = 4;
@@ -855,6 +858,51 @@ function extractSegments(result) {
   if (current) segments.push(current);
   return segments;
 }
+function nvidiaApiKey(env) {
+  return String(env?.NVIDIA_API_KEY || "").trim();
+}
+function nvidiaModel(env) {
+  return String(env?.NVIDIA_MODEL || NVIDIA_MODEL).trim();
+}
+async function nvidiaHighlight(env, messages, maxTokens) {
+  const key = nvidiaApiKey(env);
+  if (!key) throw new Error("NVIDIA_API_KEY is not configured.");
+  const model = nvidiaModel(env);
+  const payload = {
+    model,
+    messages,
+    max_tokens: maxTokens,
+    temperature: 0.35,
+    stream: false
+  };
+  if (/nemotron-3/i.test(model)) {
+    payload.chat_template_kwargs = { enable_thinking: false };
+  }
+  const response = await fetch(NVIDIA_CHAT_URL, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      Accept: "application/json"
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(NVIDIA_TIMEOUT_MS)
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`NVIDIA ${response.status}: ${body.slice(0, 240)}`);
+  }
+  let data;
+  try {
+    data = JSON.parse(body);
+  } catch {
+    throw new Error("NVIDIA returned invalid JSON.");
+  }
+  const content = data?.choices?.[0]?.message?.content;
+  const text = typeof content === "string" ? content : content ? JSON.stringify(content) : "";
+  if (!text.trim()) throw new Error("NVIDIA returned an empty response.");
+  return { text, model };
+}
 var index_default = {
   async fetch(request, env, ctx) {
     try {
@@ -1011,13 +1059,15 @@ async function handle(request, env, _ctx) {
       });
     }
     if (url.pathname === "/api/health") {
+      const nvidia = Boolean(nvidiaApiKey(env));
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M16",
-        ai: Boolean(env.AI),
+        version: "M17",
+        ai: Boolean(env.AI) || nvidia,
+        nvidia,
         db: Boolean(env.DB),
-        highlights: HIGHLIGHT_MODEL
+        highlights: nvidia ? nvidiaModel(env) : HIGHLIGHT_MODEL
       });
     }
     if (url.pathname === "/api/db") {
@@ -1125,8 +1175,8 @@ async function handle(request, env, _ctx) {
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
       }
-      if (!env.AI) {
-        return json({ error: "Workers AI binding is not configured." }, 503);
+      if (!env.AI && !nvidiaApiKey(env)) {
+        return json({ error: "AI is not configured." }, 503);
       }
       let body;
       try {
@@ -1241,24 +1291,70 @@ Pick up to ${count} strongest clips. Copy start and end from the timestamps abov
         required: ["clips"]
       };
       let clips = [];
-      let modelUsed = HIGHLIGHT_MODEL;
+      const useNvidia = Boolean(nvidiaApiKey(env));
+      let modelUsed = useNvidia ? `nvidia:${nvidiaModel(env)}` : HIGHLIGHT_MODEL;
       let rawText = "";
       let lastError = "";
       let aiResponded = false;
+      const maxTokens = Math.min(4096, 600 + count * 320);
       const attempts = [
-        { model: HIGHLIGHT_MODEL, jsonMode: false },
-        { model: HIGHLIGHT_MODEL, jsonMode: true },
-        { model: HIGHLIGHT_FALLBACK_MODEL, jsonMode: false }
+        ...useNvidia ? [
+          {
+            provider: "nvidia",
+            model: nvidiaModel(env),
+            jsonMode: false
+          }
+        ] : [],
+        ...env.AI ? [
+          {
+            provider: "workers-ai",
+            model: HIGHLIGHT_MODEL,
+            jsonMode: false
+          },
+          {
+            provider: "workers-ai",
+            model: HIGHLIGHT_MODEL,
+            jsonMode: true
+          },
+          {
+            provider: "workers-ai",
+            model: HIGHLIGHT_FALLBACK_MODEL,
+            jsonMode: false
+          }
+        ] : []
       ];
       for (const attempt of attempts) {
         if (clips.length > 0) break;
         try {
+          if (attempt.provider === "nvidia") {
+            const result2 = await nvidiaHighlight(
+              env,
+              [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt }
+              ],
+              maxTokens
+            );
+            aiResponded = true;
+            rawText = result2.text;
+            modelUsed = `nvidia:${result2.model}`;
+            clips = normalizeClips(
+              rawText,
+              segments,
+              duration,
+              count,
+              range,
+              blocked
+            );
+            if (clips.length === 0) lastError = "empty result";
+            continue;
+          }
           const result = await env.AI.run(attempt.model, {
             messages: [
               { role: "system", content: systemPrompt },
               { role: "user", content: userPrompt }
             ],
-            max_tokens: Math.min(4096, 600 + count * 320),
+            max_tokens: maxTokens,
             temperature: 0.35,
             ...attempt.jsonMode ? {
               response_format: {
@@ -1270,7 +1366,7 @@ Pick up to ${count} strongest clips. Copy start and end from the timestamps abov
           aiResponded = true;
           const responseValue = result?.response;
           rawText = typeof responseValue === "string" && responseValue.length > 0 ? responseValue : responseValue && typeof responseValue === "object" ? JSON.stringify(responseValue) : String(result?.choices?.[0]?.message?.content ?? "");
-          modelUsed = attempt.model;
+          modelUsed = `workers-ai:${attempt.model}`;
           clips = normalizeClips(rawText, segments, duration, count, range, blocked);
           if (clips.length === 0) lastError = "empty result";
         } catch (e) {

@@ -2,3 +2,12 @@
 # In production set this as a Worker secret:
 #   npx wrangler secret put YOUTUBE_API_KEY
 YOUTUBE_API_KEY=your-youtube-data-api-v3-key
+
+# Optional: free NVIDIA NIM key for AI highlight generation.
+# Create one at https://build.nvidia.com/settings/api-keys
+# When set, highlights try NVIDIA first and fall back to Workers AI.
+#   npx wrangler secret put NVIDIA_API_KEY
+# NVIDIA_API_KEY=nvapi-...
+
+# Optional model override (default: nvidia/nemotron-3.5-lightning-30b-a3b)
+# NVIDIA_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b
