@@ -79,6 +79,64 @@ function extractionErrorKey(message: string) {
   return "transcribe.errorExtract";
 }
 
+// Browser-side fallback: some resolver instances refuse datacenter egress
+// but answer the user's own browser fine (CORS-enabled instance). The signed
+// format URLs are registered with our Worker, which range-proxies them.
+const BROWSER_RESOLVER_INSTANCES = ["https://yt.chocolatemoo53.com"];
+const BROWSER_AUDIO_ITAGS = [140, 139, 251, 249, 250];
+const BROWSER_VIDEO_ITAGS = [136, 137, 135, 134, 248, 247, 271, 18];
+
+async function resolveViaBrowser(
+  videoId: string
+): Promise<{ videoUrl: string; audioUrl: string } | null> {
+  for (const instance of BROWSER_RESOLVER_INSTANCES) {
+    try {
+      const res = await fetch(`${instance}/api/v1/videos/${videoId}`, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) continue;
+      const body: any = await res.json();
+      const all = [
+        ...(Array.isArray(body?.adaptiveFormats) ? body.adaptiveFormats : []),
+        ...(Array.isArray(body?.formatStreams) ? body.formatStreams : []),
+      ];
+      const pick = (itags: number[]) => {
+        for (const itag of itags) {
+          const found = all.find(
+            (item: any) =>
+              Number(item?.itag) === itag && typeof item?.url === "string" && item.url
+          );
+          if (found) return { itag, url: String(found.url) };
+        }
+        return null;
+      };
+      const video = pick(BROWSER_VIDEO_ITAGS);
+      if (!video) continue;
+      const audio = pick(BROWSER_AUDIO_ITAGS) || (video.itag === 18 ? video : null);
+      if (!audio) continue;
+      const reg = await fetch("/api/yt-media/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          videoId,
+          audioItag: audio.itag,
+          audioUrl: audio.url,
+          videoItag: video.itag,
+          videoUrl: video.url,
+        }),
+      });
+      const data: any = await reg.json().catch(() => null);
+      if (reg.ok && data?.videoUrl && data?.audioUrl) {
+        return { videoUrl: String(data.videoUrl), audioUrl: String(data.audioUrl) };
+      }
+    } catch {
+      // try the next instance
+    }
+  }
+  return null;
+}
+
 export default function Transcribe() {
   const { t } = useLanguage();
   const [source, setSource] = React.useState<Source | null>(null);
@@ -392,27 +450,37 @@ export default function Transcribe() {
     const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
     setYtResolving(true);
     setError("");
+    let streamVideoUrl = "";
     let streamAudioUrl = "";
     try {
       const res = await fetch(
         `/api/youtube/streams?url=${encodeURIComponent(watchUrl)}`
       );
       const data = await res.json().catch(() => null);
-      const videoUrl = String(data?.videoUrl || "");
-      streamAudioUrl = String(data?.audioUrl || "");
-      if (!res.ok || !videoUrl || !streamAudioUrl) {
-        throw new Error("YT_STREAMS_UNAVAILABLE");
+      if (res.ok) {
+        streamVideoUrl = String(data?.videoUrl || "");
+        streamAudioUrl = String(data?.audioUrl || "");
       }
-      setSource((prev) =>
-        prev && prev.youtubeId === videoId
-          ? { ...prev, streamVideoUrl: videoUrl, streamAudioUrl }
-          : prev
-      );
     } catch {
+      // fall back to browser-side resolution below
+    }
+    if (!streamVideoUrl || !streamAudioUrl) {
+      const viaBrowser = await resolveViaBrowser(videoId);
+      if (viaBrowser) {
+        streamVideoUrl = viaBrowser.videoUrl;
+        streamAudioUrl = viaBrowser.audioUrl;
+      }
+    }
+    if (!streamVideoUrl || !streamAudioUrl) {
       setError(t("transcribe.ytLinkFailed"));
       setYtResolving(false);
       return;
     }
+    setSource((prev) =>
+      prev && prev.youtubeId === videoId
+        ? { ...prev, streamVideoUrl, streamAudioUrl }
+        : prev
+    );
 
     setExtracting(true);
     setExtractPct(0);

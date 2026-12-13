@@ -266,6 +266,9 @@ const DEFAULT_INVIDIOUS_INSTANCES = [
 const AUDIO_ITAGS = [140, 139, 251, 249, 250];
 const VIDEO_ITAGS = [136, 137, 135, 134, 248, 247, 271, 18];
 const YT_MEDIA_ITAGS = new Set([...AUDIO_ITAGS, ...VIDEO_ITAGS]);
+const DEFAULT_PIPED_INSTANCES = ["https://api.piped.private.coffee"];
+const RESOLVER_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36";
 
 type YtFormats = {
   audioItag: number;
@@ -277,11 +280,11 @@ type YtFormats = {
 
 const ytFormatCache = new Map<string, YtFormats>();
 
-function invidiousInstances(env: any): string[] {
-  const raw = String(env.INVIDIOUS_INSTANCES || "");
+function instanceList(env: any, envKey: string, defaults: string[]): string[] {
+  const raw = String(env[envKey] || "");
   const candidates = raw
     ? raw.split(",").map((item) => item.trim()).filter(Boolean)
-    : DEFAULT_INVIDIOUS_INSTANCES;
+    : defaults;
   const valid: string[] = [];
   for (const candidate of candidates) {
     try {
@@ -293,6 +296,14 @@ function invidiousInstances(env: any): string[] {
     }
   }
   return valid;
+}
+
+function invidiousInstances(env: any): string[] {
+  return instanceList(env, "INVIDIOUS_INSTANCES", DEFAULT_INVIDIOUS_INSTANCES);
+}
+
+function pipedInstances(env: any): string[] {
+  return instanceList(env, "PIPED_INSTANCES", DEFAULT_PIPED_INSTANCES);
 }
 
 function pickFormat(formats: any[], itags: number[]) {
@@ -324,6 +335,44 @@ function googleVideoUrl(raw: string): URL | null {
   }
 }
 
+/** Accept direct googlevideo URLs and Piped-style proxy URLs, normalized. */
+function normalizeStreamUrl(raw: string): URL | null {
+  const direct = googleVideoUrl(raw);
+  if (direct) return direct;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || !url.pathname.startsWith("/videoplayback")) {
+      return null;
+    }
+    const host = url.searchParams.get("host") || "";
+    if (!/(^|\.)googlevideo\.com$/i.test(host)) return null;
+    const params = new URLSearchParams(url.searchParams);
+    params.delete("host");
+    return googleVideoUrl(`https://${host}/videoplayback?${params.toString()}`);
+  } catch {
+    return null;
+  }
+}
+
+function finishFormats(
+  audio: { itag: number; url: string; quality: string },
+  video: { itag: number; url: string; quality: string }
+): YtFormats | null {
+  const audioUrl = normalizeStreamUrl(audio.url);
+  const videoUrl = normalizeStreamUrl(video.url);
+  if (!audioUrl || !videoUrl) return null;
+  const expireMs = (url: URL) => Number(url.searchParams.get("expire") || "0") * 1000;
+  const expiresAt =
+    Math.min(expireMs(audioUrl), expireMs(videoUrl)) || Date.now() + 5 * 60_000;
+  return {
+    audioItag: audio.itag,
+    videoItag: video.itag,
+    videoQuality: video.quality,
+    urls: { [audio.itag]: audioUrl.toString(), [video.itag]: videoUrl.toString() },
+    expiresAt,
+  };
+}
+
 async function resolveYouTubeFormats(
   videoId: string,
   env: any
@@ -331,11 +380,51 @@ async function resolveYouTubeFormats(
   const now = Date.now();
   const cached = ytFormatCache.get(videoId);
   if (cached && cached.expiresAt > now + 60_000) return cached;
+  const headers = { Accept: "application/json", "User-Agent": RESOLVER_UA };
+  // Muxed 360p (itag 18) is only a last resort: keep hunting for adaptive
+  // formats first, then fall back to it.
+  let muxedFallback: YtFormats | null = null;
+  const accept = (resolved: YtFormats): YtFormats | null => {
+    if (resolved.videoItag === 18) {
+      muxedFallback ??= resolved;
+      return null;
+    }
+    ytFormatCache.set(videoId, resolved);
+    return resolved;
+  };
+
+  // Piped first: it answers from datacenter egress where several Invidious
+  // instances refuse to serve (403).
+  for (const instance of pipedInstances(env)) {
+    try {
+      const res = await fetch(`${instance}/streams/${videoId}`, {
+        headers,
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) continue;
+      const body: any = await res.json();
+      const all = [
+        ...(Array.isArray(body?.audioStreams) ? body.audioStreams : []),
+        ...(Array.isArray(body?.videoStreams) ? body.videoStreams : []),
+      ];
+      const video = pickFormat(all, VIDEO_ITAGS);
+      if (!video) continue;
+      let audio = pickFormat(all, AUDIO_ITAGS);
+      if (!audio && video.itag === 18) audio = video; // muxed fallback
+      if (!audio) continue;
+      const resolved = finishFormats(audio, video);
+      if (!resolved) continue;
+      const accepted = accept(resolved);
+      if (accepted) return accepted;
+    } catch {
+      // try the next instance
+    }
+  }
 
   for (const instance of invidiousInstances(env)) {
     try {
       const res = await fetch(`${instance}/api/v1/videos/${videoId}`, {
-        headers: { Accept: "application/json" },
+        headers,
         signal: AbortSignal.timeout(15000),
       });
       if (!res.ok) continue;
@@ -347,25 +436,17 @@ async function resolveYouTubeFormats(
       const audio = pickFormat(all, AUDIO_ITAGS);
       const video = pickFormat(all, VIDEO_ITAGS);
       if (!audio || !video) continue;
-      const audioUrl = googleVideoUrl(audio.url);
-      const videoUrl = googleVideoUrl(video.url);
-      if (!audioUrl || !videoUrl) continue;
-      const expireMs = (url: URL) =>
-        Number(url.searchParams.get("expire") || "0") * 1000;
-      const expiresAt =
-        Math.min(expireMs(audioUrl), expireMs(videoUrl)) || now + 5 * 60_000;
-      const resolved: YtFormats = {
-        audioItag: audio.itag,
-        videoItag: video.itag,
-        videoQuality: video.quality,
-        urls: { [audio.itag]: audio.url, [video.itag]: video.url },
-        expiresAt,
-      };
-      ytFormatCache.set(videoId, resolved);
-      return resolved;
+      const resolved = finishFormats(audio, video);
+      if (!resolved) continue;
+      const accepted = accept(resolved);
+      if (accepted) return accepted;
     } catch {
       // try the next instance
     }
+  }
+  if (muxedFallback) {
+    ytFormatCache.set(videoId, muxedFallback);
+    return muxedFallback;
   }
   return null;
 }
@@ -1365,16 +1446,69 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
     }
 
+    // Browser-side fallback resolution: when server-side resolvers are
+    // refused (datacenter egress), the user's browser resolves formats
+    // through a CORS-enabled instance and registers the signed googlevideo
+    // URLs here so /api/yt-media can range-proxy them. Only validated
+    // googlevideo /videoplayback URLs on allowlisted itags are stored.
+    if (url.pathname === "/api/yt-media/register") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const body: any = await request.json().catch(() => null);
+      const videoId = String(body?.videoId || "");
+      const audioItag = Number(body?.audioItag || 0);
+      const videoItag = Number(body?.videoItag || 0);
+      const audioUrl = normalizeStreamUrl(String(body?.audioUrl || ""));
+      const videoUrl = normalizeStreamUrl(String(body?.videoUrl || ""));
+      if (
+        !/^[A-Za-z0-9_-]{11}$/.test(videoId) ||
+        !YT_MEDIA_ITAGS.has(audioItag) ||
+        !YT_MEDIA_ITAGS.has(videoItag) ||
+        !audioUrl ||
+        !videoUrl
+      ) {
+        return json({ error: "Invalid stream registration.", code: "INVALID_STREAM" }, 400);
+      }
+      const expireMs = (u: URL) => Number(u.searchParams.get("expire") || "0") * 1000;
+      const expiresAt = Math.min(expireMs(audioUrl), expireMs(videoUrl));
+      const now = Date.now();
+      if (!expiresAt || expiresAt < now + 60_000 || expiresAt > now + 7 * 24 * 3600_000) {
+        return json({ error: "Stream URL expiry is not sane.", code: "INVALID_STREAM" }, 400);
+      }
+      // Always store the registered formats: a cached muxed fallback (or an
+      // older resolution) must not shadow the itags returned below.
+      ytFormatCache.set(videoId, {
+        audioItag,
+        videoItag,
+        videoQuality: "",
+        urls: { [audioItag]: audioUrl.toString(), [videoItag]: videoUrl.toString() },
+        expiresAt,
+      });
+      const mediaPath = (itag: number) =>
+        `/api/yt-media?videoId=${videoId}&itag=${itag}`;
+      return json({
+        ok: true,
+        videoId,
+        audioItag,
+        videoItag,
+        audioUrl: mediaPath(audioItag),
+        videoUrl: mediaPath(videoItag),
+        expiresAt,
+      });
+    }
+
     if (url.pathname === "/api/health") {
       const nvidia = Boolean(nvidiaApiKey(env));
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M18",
+        version: "M19",
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),
-        yt_streams: invidiousInstances(env).length > 0,
+        yt_streams:
+          pipedInstances(env).length + invidiousInstances(env).length > 0,
         highlights: nvidia ? nvidiaModel(env) : HIGHLIGHT_MODEL,
       });
     }
