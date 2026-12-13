@@ -1,4 +1,10 @@
-export type Cue = { start: number; end: number; text: string };
+export type Cue = {
+  start: number;
+  end: number;
+  text: string;
+  /** Index of this cue's first word within the clip's full word list. */
+  wordStart?: number;
+};
 export type WordCue = { start: number; end: number; text: string };
 
 export type CaptionStyle =
@@ -84,6 +90,7 @@ export interface CaptionOptions {
   lineBackground?: string;    // solid bar behind the whole caption line
   lineBackgroundRadius?: number;
   lineBackgroundPadding?: number;
+  wordWindow?: number;        // show at most this many words around the active one
 }
 
 type Segment = { start: number; end: number; text: string };
@@ -346,6 +353,9 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   },
   box: {
     style: "box",
+    lineBackground: "rgba(12, 14, 24, 0.72)",
+    lineBackgroundRadius: 10,
+    lineBackgroundPadding: 14,
     animation: "pop",
     emojiMode: "auto",
     fontSize: 42,
@@ -408,6 +418,9 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   },
   hormozi: {
     style: "hormozi",
+    lineBackground: "rgba(12, 14, 24, 0.72)",
+    lineBackgroundRadius: 10,
+    lineBackgroundPadding: 14,
     animation: "pop",
     emojiMode: "start",
     fontSize: 54,
@@ -439,6 +452,9 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   },
   mrbeast: {
     style: "mrbeast",
+    lineBackground: "rgba(12, 14, 24, 0.72)",
+    lineBackgroundRadius: 10,
+    lineBackgroundPadding: 14,
     animation: "bounce",
     emojiMode: "both",
     fontSize: 48,
@@ -532,6 +548,9 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   },
   highlight: {
     style: "highlight",
+    lineBackground: "rgba(12, 14, 24, 0.72)",
+    lineBackgroundRadius: 10,
+    lineBackgroundPadding: 14,
     animation: "slide-up",
     emojiMode: "none",
     fontSize: 46,
@@ -625,9 +644,26 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   },
 };
 
+// OpusClip-style captions show a small window of words at a time. Styles
+// that work as full subtitle lines (bar, warm, podcast, minimal, cinematic)
+// keep the whole line.
+const WORD_WINDOW: Partial<Record<CaptionStyle, number>> = {
+  clean: 4,
+  bold: 4,
+  outline: 4,
+  pill: 4,
+  box: 4,
+  karaoke: 4,
+  hormozi: 3,
+  mrbeast: 3,
+  tiktok: 3,
+  highlight: 3,
+};
+
 function getCaptionOptions(style: CaptionStyle, custom?: Partial<CaptionOptions>): CaptionOptions {
   const base = DEFAULT_CAPTION_OPTIONS[style] || DEFAULT_CAPTION_OPTIONS.clean;
-  return { ...base, ...custom };
+  const window = WORD_WINDOW[style];
+  return { ...base, ...(window ? { wordWindow: window } : {}), ...custom };
 }
 
 export function buildCues(
@@ -636,6 +672,7 @@ export function buildCues(
   clipEnd: number
 ): Cue[] {
   const cues: Cue[] = [];
+  let wordCursor = 0;
 
   for (const segment of segments) {
     const start = Math.max(segment.start, clipStart);
@@ -663,7 +700,13 @@ export function buildCues(
     let cursor = start;
     for (const chunk of chunks) {
       const share = (chunk.length / totalChars) * duration;
-      cues.push({ start: cursor, end: cursor + share, text: chunk });
+      cues.push({
+        start: cursor,
+        end: cursor + share,
+        text: chunk,
+        wordStart: wordCursor,
+      });
+      wordCursor += chunk.split(/\s+/).filter(Boolean).length;
       cursor += share;
     }
   }
@@ -1316,10 +1359,10 @@ function drawCaptionLine(
     // progressive caption reveal.
     const upcoming =
       activeWordIndex !== null && activeWordIndex >= 0 && wi > activeWordIndex;
-    const wordAlpha = upcoming ? 0.42 : 1;
-    // Word-box styles keep a background behind every word; the active or
-    // keyword word switches to an emphasis color instead of losing its box.
-    const boxed = wordBox;
+    const wordAlpha = upcoming ? 0.55 : 1;
+    // The base caption sits on the line background; only the active or
+    // keyword word gets an emphasis box on top of it.
+    const boxed = wordBox && (key || active);
     const boxColor = !boxed
       ? ""
       : active
@@ -1403,12 +1446,28 @@ function drawCaption(
 ) {
   const options = getCaptionOptions(style, captionOptions);
 
+  // Keep only a few words around the active one, like OpusClip.
+  let captionText = text;
+  let activeIndex = activeWordIndex;
+  const windowSize = options.wordWindow ?? 0;
+  if (windowSize > 0 && activeWordIndex !== null && activeWordIndex >= 0) {
+    const words = text.split(/\s+/).filter(Boolean);
+    if (words.length > windowSize) {
+      const half = Math.floor(windowSize / 2);
+      let from = Math.max(0, activeWordIndex - half);
+      const to = Math.min(words.length, from + windowSize);
+      from = Math.max(0, to - windowSize);
+      captionText = words.slice(from, to).join(" ");
+      activeIndex = activeWordIndex - from;
+    }
+  }
+
   const fs = options.fontSize;
   ctx.font = `${options.fontWeight} ${fs}px ${options.fontFamily}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const lines = wrapLines(ctx, text, width * 0.88);
+  const lines = wrapLines(ctx, captionText, width * 0.88);
   const limitedLines = lines.slice(0, options.maxLines);
   const lineHeight = fs * options.lineHeight;
   const totalHeight = limitedLines.length * lineHeight;
@@ -1426,7 +1485,7 @@ function drawCaption(
       width,
       y,
       lineHeight,
-      activeWordIndex === null ? null : activeWordIndex - wordOffset,
+      activeIndex === null ? null : activeIndex - wordOffset,
       keywords,
       options,
       time
@@ -1731,7 +1790,7 @@ export async function exportClip(
           style,
           width,
           height,
-          activeWord,
+          activeWord === null ? null : activeWord - (cue.wordStart ?? 0),
           keywords,
           options.captionOptions,
           time
@@ -2129,7 +2188,7 @@ export async function exportMultiClip(
             clip.style,
             size.width,
             size.height,
-            activeWord,
+            activeWord === null ? null : activeWord - (cue.wordStart ?? 0),
             clip.keywords,
             clip.captionOptions,
             time
