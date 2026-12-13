@@ -20,6 +20,16 @@ export type CaptionStyle =
   | "opusSimpleBg"
   | "opusKaraokeFill"
   | "opusKaraokeBg"
+  | "opusKaraoke"
+  | "opusSimple"
+  | "opusGameplay"
+  | "opusBeasty"
+  | "opusDeepDiver"
+  | "opusYoushaei"
+  | "opusPod"
+  | "opusMozi"
+  | "opusPopline"
+  | "opusThinkMedia"
   | "highlighter"
   | "comic"
   | "editorial"
@@ -46,6 +56,16 @@ export const CAPTION_STYLES: CaptionStyle[] = [
   "opusSimpleBg",
   "opusKaraokeFill",
   "opusKaraokeBg",
+  "opusKaraoke",
+  "opusSimple",
+  "opusGameplay",
+  "opusBeasty",
+  "opusDeepDiver",
+  "opusYoushaei",
+  "opusPod",
+  "opusMozi",
+  "opusPopline",
+  "opusThinkMedia",
   "highlighter",
   "comic",
   "editorial",
@@ -98,6 +118,7 @@ export interface CaptionOptions {
   highlightKeywords: boolean;
   highlightColor: string;
   uppercase: boolean;
+  italic?: boolean;           // slanted text (e.g. Think Media preset)
   letterSpacing: number;
   lineHeight: number;
   maxLines: number;
@@ -108,6 +129,7 @@ export interface CaptionOptions {
   lineBackgroundPadding?: number;
   lineBackgroundFull?: boolean;   // stretch the bar across the whole frame
   lineBackgroundBorder?: string;  // hairline border for glass pills
+  wordUnderline?: string;     // accent bar under the active word (Popline preset)
   wordWindow?: number;        // show at most this many words around the active one
 }
 
@@ -532,6 +554,321 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     yPosition: 0.8,
     xPosition: 0.5,
   },
+  opusKaraoke: {
+    style: "opusKaraoke",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffe14d",
+    strokeColor: "#000000",
+    strokeWidth: 4,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.6)",
+    shadowBlur: 6,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffe14d",
+    wordBox: false,
+    wordBoxColor: "#ffe14d",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#ffe14d",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.78,
+    xPosition: 0.5,
+  },
+  opusSimple: {
+    style: "opusSimple",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffffff",
+    strokeColor: "#000000",
+    strokeWidth: 3,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.5)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffffff",
+    wordBox: false,
+    wordBoxColor: "#ffffff",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffffff",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 1,
+    yPosition: 0.48,
+    xPosition: 0.5,
+  },
+  opusGameplay: {
+    style: "opusGameplay",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 900,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffe14d",
+    strokeColor: "#000000",
+    strokeWidth: 5,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.6)",
+    shadowBlur: 6,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: true,
+    glowColor: "#ffe14d",
+    wordBox: false,
+    wordBoxColor: "#ffe14d",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#ffe14d",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.3,
+    xPosition: 0.5,
+  },
+  opusBeasty: {
+    style: "opusBeasty",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 900,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffe14d",
+    accentColor: "#ffe14d",
+    strokeColor: "#000000",
+    strokeWidth: 5,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.6)",
+    shadowBlur: 6,
+    shadowOffsetX: 2,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffe14d",
+    wordBox: false,
+    wordBoxColor: "#ffe14d",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#ffe14d",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.8,
+    xPosition: 0.5,
+  },
+  opusDeepDiver: {
+    style: "opusDeepDiver",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 42,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#151515",
+    accentColor: "#151515",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.4)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: false,
+    glowColor: "#151515",
+    wordBox: false,
+    wordBoxColor: "#151515",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#151515",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.3,
+    maxLines: 2,
+    yPosition: 0.78,
+    xPosition: 0.5,
+    lineBackground: "#f5f3ee",
+    lineBackgroundRadius: 999,
+    lineBackgroundPadding: 16,
+  },
+  opusYoushaei: {
+    style: "opusYoushaei",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 44,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#5fe3b4",
+    accentColor: "#5fe3b4",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.45)",
+    shadowBlur: 5,
+    shadowOffsetX: 1,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#5fe3b4",
+    wordBox: false,
+    wordBoxColor: "#5fe3b4",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#5fe3b4",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.48,
+    xPosition: 0.5,
+  },
+  opusPod: {
+    style: "opusPod",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 46,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ff2fa0",
+    accentColor: "#ff2fa0",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.45)",
+    shadowBlur: 5,
+    shadowOffsetX: 1,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ff2fa0",
+    wordBox: false,
+    wordBoxColor: "#ff2fa0",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ff2fa0",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 1,
+    yPosition: 0.78,
+    xPosition: 0.5,
+  },
+  opusMozi: {
+    style: "opusMozi",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 44,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffffff",
+    strokeColor: "#000000",
+    strokeWidth: 4,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.55)",
+    shadowBlur: 5,
+    shadowOffsetX: 1,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffffff",
+    wordBox: false,
+    wordBoxColor: "#ffffff",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffffff",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.75,
+    xPosition: 0.5,
+  },
+  opusPopline: {
+    style: "opusPopline",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 44,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffffff",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.5)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffffff",
+    wordBox: false,
+    wordBoxColor: "#ffffff",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffffff",
+    uppercase: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 1,
+    yPosition: 0.8,
+    xPosition: 0.5,
+    wordUnderline: "#a855f7",
+  },
+  opusThinkMedia: {
+    style: "opusThinkMedia",
+    animation: "pop",
+    emojiMode: "none",
+    fontSize: 44,
+    fontWeight: 800,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#ffffff",
+    accentColor: "#ffffff",
+    strokeColor: "#000000",
+    strokeWidth: 4,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.55)",
+    shadowBlur: 5,
+    shadowOffsetX: 1,
+    shadowOffsetY: 2,
+    glow: false,
+    glowColor: "#ffffff",
+    wordBox: false,
+    wordBoxColor: "#ffffff",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: false,
+    highlightColor: "#ffffff",
+    uppercase: true,
+    italic: true,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.78,
+    xPosition: 0.5,
+  },
   highlighter: {
     style: "highlighter",
     animation: "none",
@@ -930,6 +1267,16 @@ const WORD_WINDOW: Partial<Record<CaptionStyle, number>> = {
   opusSimpleBg: 4,
   opusKaraokeFill: 4,
   opusKaraokeBg: 4,
+  opusKaraoke: 4,
+  opusSimple: 1,
+  opusGameplay: 3,
+  opusBeasty: 4,
+  opusDeepDiver: 4,
+  opusYoushaei: 4,
+  opusPod: 1,
+  opusMozi: 4,
+  opusPopline: 1,
+  opusThinkMedia: 4,
   highlighter: 4,
   comic: 4,
   editorial: 4,
@@ -1580,7 +1927,7 @@ function drawCaptionLine(
   time: number
 ) {
   const fs = options.fontSize;
-  ctx.font = `${options.fontWeight} ${fs}px ${options.fontFamily}`;
+  ctx.font = `${options.italic ? "italic " : ""}${options.fontWeight} ${fs}px ${options.fontFamily}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "center";
 
@@ -1602,13 +1949,16 @@ function drawCaptionLine(
     line.split(/\s+/).filter(Boolean),
     options.emojiMode
   );
-  
+  // Measure the text that is actually drawn: uppercase glyphs are wider than
+  // lowercase ones, so measuring the raw word would overlap the next word.
+  const displays = words.map((word) => (uppercase ? word.toUpperCase() : word));
+
   // Measure total width with letter spacing
   const spaceWidth = ctx.measureText(" ").width + letterSpacing;
   let totalWidth = 0;
   const wordWidths: number[] = [];
-  words.forEach((word) => {
-    const w = ctx.measureText(word).width + letterSpacing * word.length;
+  displays.forEach((display) => {
+    const w = ctx.measureText(display).width + letterSpacing * display.length;
     wordWidths.push(w);
     totalWidth += w + spaceWidth;
   });
@@ -1646,11 +1996,13 @@ function drawCaptionLine(
   words.forEach((word, wi) => {
     const wordWidth = wordWidths[wi];
     const active =
-      (options.style === "karaoke" || options.highlightKeywords) &&
+      (options.style === "karaoke" ||
+        options.highlightKeywords ||
+        Boolean(options.wordUnderline)) &&
       activeWordIndex !== null &&
       wi === activeWordIndex;
     const key = options.highlightKeywords && isKeyword(word.replace(/[^\w]/g, ""), keywords);
-    const display = uppercase ? word.toUpperCase() : word;
+    const display = displays[wi];
     // Words that have not been spoken yet stay dimmed, like OpusClip's
     // progressive caption reveal.
     const upcoming =
@@ -1689,6 +2041,22 @@ function drawCaptionLine(
       if (scale !== 1) ctx.scale(scale, scale);
       ctx.fillStyle = boxColor;
       roundRect(ctx, -bw / 2 - padding, -bh / 2 - padding / 2, bw + padding * 2, bh + padding, radius);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Accent underline below the active word (Popline preset).
+    if (options.wordUnderline && active) {
+      const { w: uw } = measureWordBox(ctx, display, lineHeight);
+      ctx.save();
+      ctx.globalAlpha = wordAlpha;
+      ctx.translate(
+        x + wordWidth / 2 + offset.x,
+        drawY + offset.y + lineHeight * 0.4
+      );
+      if (scale !== 1) ctx.scale(scale, scale);
+      ctx.fillStyle = options.wordUnderline;
+      roundRect(ctx, -uw / 2 - 2, -3, uw + 4, 6, 3);
       ctx.fill();
       ctx.restore();
     }
@@ -1772,7 +2140,7 @@ function drawCaption(
   }
 
   const fs = options.fontSize;
-  ctx.font = `${options.fontWeight} ${fs}px ${options.fontFamily}`;
+  ctx.font = `${options.italic ? "italic " : ""}${options.fontWeight} ${fs}px ${options.fontFamily}`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 

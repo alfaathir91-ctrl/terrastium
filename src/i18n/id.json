@@ -328,7 +328,17 @@
     "opusKaraokeBg": "Karaoke BG",
     "highlighter": "Stabilo",
     "comic": "Komik",
-    "editorial": "Editorial"
+    "editorial": "Editorial",
+    "opusKaraoke": "Karaoke",
+    "opusSimple": "Sederhana",
+    "opusGameplay": "Gameplay",
+    "opusBeasty": "Beasty",
+    "opusDeepDiver": "Deep Diver",
+    "opusYoushaei": "Youshaei",
+    "opusPod": "Pod",
+    "opusMozi": "Mozi",
+    "opusPopline": "Popline",
+    "opusThinkMedia": "Think Media"
   },
   "genSettings": {
     "title": "Pengaturan klip",

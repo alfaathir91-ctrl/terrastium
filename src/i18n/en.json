@@ -328,7 +328,17 @@
     "opusKaraokeBg": "Karaoke BG",
     "highlighter": "Highlighter",
     "comic": "Comic",
-    "editorial": "Editorial"
+    "editorial": "Editorial",
+    "opusKaraoke": "Karaoke",
+    "opusSimple": "Simple",
+    "opusGameplay": "Gameplay",
+    "opusBeasty": "Beasty",
+    "opusDeepDiver": "Deep Diver",
+    "opusYoushaei": "Youshaei",
+    "opusPod": "Pod",
+    "opusMozi": "Mozi",
+    "opusPopline": "Popline",
+    "opusThinkMedia": "Think Media"
   },
   "genSettings": {
     "title": "Clip settings",
