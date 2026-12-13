@@ -319,7 +319,8 @@
     "outline": "Garis tepi",
     "bar": "Bar subtitle",
     "warm": "Narasi hangat",
-    "quote": "Kutipan"
+    "quote": "Kutipan",
+    "pill": "Pil"
   },
   "genSettings": {
     "title": "Pengaturan klip",

@@ -6,6 +6,7 @@ export type CaptionStyle =
   | "bold"
   | "outline"
   | "bar"
+  | "pill"
   | "warm"
   | "quote"
   | "box"
@@ -23,6 +24,7 @@ export const CAPTION_STYLES: CaptionStyle[] = [
   "bold",
   "outline",
   "bar",
+  "pill",
   "warm",
   "quote",
   "box",
@@ -242,6 +244,40 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     lineBackground: "#11151c",
     lineBackgroundRadius: 10,
     lineBackgroundPadding: 18,
+  },
+  pill: {
+    style: "pill",
+    animation: "none",
+    emojiMode: "none",
+    fontSize: 44,
+    fontWeight: 700,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    color: "#111111",
+    accentColor: "#4353d8",
+    strokeColor: "#000000",
+    strokeWidth: 0,
+    shadow: false,
+    shadowColor: "rgba(0,0,0,0.3)",
+    shadowBlur: 4,
+    shadowOffsetX: 1,
+    shadowOffsetY: 1,
+    glow: false,
+    glowColor: "#4353d8",
+    wordBox: false,
+    wordBoxColor: "#4353d8",
+    wordBoxPadding: 8,
+    wordBoxRadius: 8,
+    highlightKeywords: true,
+    highlightColor: "#4353d8",
+    uppercase: false,
+    letterSpacing: 0,
+    lineHeight: 1.25,
+    maxLines: 2,
+    yPosition: 0.82,
+    xPosition: 0.5,
+    lineBackground: "#ffffff",
+    lineBackgroundRadius: 14,
+    lineBackgroundPadding: 16,
   },
   warm: {
     style: "warm",
@@ -1276,6 +1312,11 @@ function drawCaptionLine(
       wi === activeWordIndex;
     const key = options.highlightKeywords && isKeyword(word.replace(/[^\w]/g, ""), keywords);
     const display = uppercase ? word.toUpperCase() : word;
+    // Words that have not been spoken yet stay dimmed, like OpusClip's
+    // progressive caption reveal.
+    const upcoming =
+      activeWordIndex !== null && activeWordIndex >= 0 && wi > activeWordIndex;
+    const wordAlpha = upcoming ? 0.42 : 1;
     // Word-box styles keep a background behind every word; the active or
     // keyword word switches to an emphasis color instead of losing its box.
     const boxed = wordBox;
@@ -1293,6 +1334,7 @@ function drawCaptionLine(
       const padding = options.wordBoxPadding;
       const radius = options.wordBoxRadius;
       ctx.save();
+      ctx.globalAlpha = wordAlpha;
       // Center the box on the same line as the text, not below it.
       ctx.translate(x + wordWidth / 2, drawY);
       ctx.fillStyle = boxColor;
@@ -1302,6 +1344,7 @@ function drawCaptionLine(
     }
 
     ctx.save();
+    ctx.globalAlpha = wordAlpha;
     const offset = getAnimationOffset(animation, active, time);
     const scale = getAnimationScale(animation, true, active, time);
     ctx.translate(x + wordWidth / 2 + offset.x, drawY + offset.y);

@@ -319,7 +319,8 @@
     "outline": "Outline",
     "bar": "Subtitle bar",
     "warm": "Warm narration",
-    "quote": "Quote"
+    "quote": "Quote",
+    "pill": "Pill"
   },
   "genSettings": {
     "title": "Clip settings",
