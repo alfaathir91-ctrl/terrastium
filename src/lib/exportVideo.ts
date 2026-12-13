@@ -164,31 +164,6 @@ export type ExportOptions = {
 const MAX_CUE_CHARS = 42;
 const MAX_EXPORT_SECONDS = 120;
 
-// Montserrat is the caption font selected in OpusClip's public Font tab.
-// Anton and Bangers are free stand-ins for the heavy/comic fonts shown there.
-const CAPTION_FONT = '"Montserrat", system-ui, "Segoe UI", Arial, sans-serif';
-const CAPTION_FONT_DISPLAY =
-  '"Anton", "Montserrat", system-ui, "Segoe UI", Arial, sans-serif';
-const CAPTION_FONT_COMIC =
-  '"Bangers", "Komika-axis", "Comic Sans MS", sans-serif';
-
-let captionFontsReady: Promise<void> | null = null;
-
-/** Warm the webfonts before canvas draws so captions use the right glyphs. */
-export function ensureCaptionFonts(): Promise<void> {
-  if (typeof document === "undefined" || !document.fonts) {
-    return Promise.resolve();
-  }
-  if (!captionFontsReady) {
-    captionFontsReady = Promise.all(
-      ['800 48px "Montserrat"', '400 48px "Anton"', '400 48px "Bangers"'].map(
-        (font) => document.fonts.load(font).catch(() => undefined)
-      )
-    ).then(() => undefined);
-  }
-  return captionFontsReady;
-}
-
 const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   clean: {
     style: "clean",
@@ -196,7 +171,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 600,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -227,7 +202,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 50,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -258,7 +233,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 50,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -289,7 +264,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 500,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -323,7 +298,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#111111",
     accentColor: "#4353d8",
     strokeColor: "#000000",
@@ -357,7 +332,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -392,7 +367,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 600,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -427,7 +402,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 500,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#fff0d5",
     accentColor: "#ffd69a",
     strokeColor: "#000000",
@@ -461,7 +436,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 56,
     fontWeight: 600,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#a0f1df",
     accentColor: "#62ead1",
     strokeColor: "#000000",
@@ -492,7 +467,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#04f827",
     strokeColor: "#000000",
@@ -523,7 +498,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 50,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#04f827",
     strokeColor: "#000000",
@@ -554,7 +529,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#04f827",
     strokeColor: "#000000",
@@ -585,7 +560,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -616,7 +591,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -647,7 +622,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 900,
-    fontFamily: CAPTION_FONT_DISPLAY,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -678,7 +653,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 900,
-    fontFamily: CAPTION_FONT_DISPLAY,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffe14d",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -709,7 +684,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 42,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#151515",
     accentColor: "#151515",
     strokeColor: "#000000",
@@ -743,7 +718,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#5fe3b4",
     accentColor: "#5fe3b4",
     strokeColor: "#000000",
@@ -774,7 +749,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ff2fa0",
     accentColor: "#ff2fa0",
     strokeColor: "#000000",
@@ -805,7 +780,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -836,7 +811,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -868,7 +843,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -900,7 +875,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 800,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -931,7 +906,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "auto",
     fontSize: 52,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT_COMIC,
+    fontFamily: '"Comic Sans MS", "Segoe UI", sans-serif',
     color: "#ffffff",
     accentColor: "#ffd176",
     strokeColor: "#000000",
@@ -996,7 +971,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "auto",
     fontSize: 42,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -1027,7 +1002,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#00ff88",
     strokeColor: "#000000",
@@ -1061,7 +1036,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "start",
     fontSize: 54,
     fontWeight: 900,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -1157,7 +1132,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "auto",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#00f2ea",
     strokeColor: "#000000",
@@ -1191,7 +1166,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 700,
-    fontFamily: CAPTION_FONT,
+    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#ffffff",
     accentColor: "#7c5cff",
     strokeColor: "#000000",
@@ -2212,7 +2187,6 @@ export function drawCaptionPreview(
   const w = canvas.width;
   const h = canvas.height;
 
-  const paint = () => {
   const bg = ctx.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, "#262b45");
   bg.addColorStop(1, "#0b0d16");
@@ -2243,15 +2217,6 @@ export function drawCaptionPreview(
     maxLines: 2,
     yPosition: 0.62,
   });
-  };
-
-  paint();
-  // Webfonts may still be loading on first paint; redraw once they are ready.
-  if (typeof document !== "undefined") {
-    void ensureCaptionFonts().then(() => {
-      if (canvas.isConnected) paint();
-    });
-  }
 }
 
 export async function exportClip(
@@ -2282,7 +2247,6 @@ export async function exportClip(
   } = options;
 
   if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
-  await ensureCaptionFonts();
   if (end - start < 0.5) throw new Error("CLIP_TOO_SHORT");
   if (end - start > MAX_EXPORT_SECONDS) {
     throw new Error("CLIP_TOO_LONG");
@@ -2298,6 +2262,7 @@ export async function exportClip(
   const media = document.createElement(
     kind === "video" ? "video" : "audio"
   ) as HTMLMediaElement;
+  if (/^https?:\/\//i.test(sourceUrl)) media.crossOrigin = "anonymous";
   media.src = sourceUrl;
   media.preload = "auto";
   media.muted = true;
@@ -2307,16 +2272,10 @@ export async function exportClip(
   document.body.appendChild(media);
 
   // YouTube adaptive streams carry video and audio separately. When audioUrl
-  // is provided, capture its audio track and mix it into the recording.
-  const audioEl = audioUrl ? document.createElement("audio") : null;
-  if (audioEl) {
-    audioEl.src = audioUrl;
-    audioEl.preload = "auto";
-    audioEl.muted = true;
-    audioEl.style.cssText =
-      "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
-    document.body.appendChild(audioEl);
-  }
+  // is provided, capture its audio track and mix it into the recording. The
+  // element is created only after the video is ready: loading both remote
+  // streams at once can starve the second one behind the first.
+  let audioEl: HTMLAudioElement | null = null;
 
   let canvasStream: MediaStream | null = null;
   let mediaStream: MediaStream | null = null;
@@ -2361,7 +2320,15 @@ export async function exportClip(
   try {
     await waitForMetadata(media);
     await seekTo(media, start);
-    if (audioEl) {
+    if (audioUrl) {
+      audioEl = document.createElement("audio");
+      if (/^https?:\/\//i.test(audioUrl)) audioEl.crossOrigin = "anonymous";
+      audioEl.src = audioUrl;
+      audioEl.preload = "auto";
+      audioEl.muted = true;
+      audioEl.style.cssText =
+        "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+      document.body.appendChild(audioEl);
       await waitForMetadata(audioEl);
       await seekTo(audioEl, start);
     }
@@ -2685,6 +2652,7 @@ export async function exportMultiClip(
   const mediaA = document.createElement(
     kind === "video" ? "video" : "audio"
   ) as HTMLMediaElement;
+  if (/^https?:\/\//i.test(sourceUrl)) mediaA.crossOrigin = "anonymous";
   mediaA.src = sourceUrl;
   mediaA.preload = "auto";
   mediaA.muted = true;
@@ -2693,15 +2661,9 @@ export async function exportMultiClip(
     "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
   document.body.appendChild(mediaA);
 
-  const audioA = audioUrl ? document.createElement("audio") : null;
-  if (audioA) {
-    audioA.src = audioUrl;
-    audioA.preload = "auto";
-    audioA.muted = true;
-    audioA.style.cssText =
-      "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
-    document.body.appendChild(audioA);
-  }
+  // Created after the video is ready (see exportClip): loading both remote
+  // streams at once can starve the second one behind the first.
+  let audioA: HTMLAudioElement | null = null;
 
   let canvasStream: MediaStream | null = null;
   let mediaStreamA: MediaStream | null = null;
@@ -2745,7 +2707,17 @@ export async function exportMultiClip(
 
   try {
     await waitForMetadata(mediaA);
-    if (audioA) await waitForMetadata(audioA);
+    if (audioUrl) {
+      audioA = document.createElement("audio");
+      if (/^https?:\/\//i.test(audioUrl)) audioA.crossOrigin = "anonymous";
+      audioA.src = audioUrl;
+      audioA.preload = "auto";
+      audioA.muted = true;
+      audioA.style.cssText =
+        "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+      document.body.appendChild(audioA);
+      await waitForMetadata(audioA);
+    }
 
     canvasStream = canvas.captureStream(fps);
 

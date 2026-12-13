@@ -82,6 +82,8 @@ export async function extractAudioFromMedia({
     kind === "audio"
       ? document.createElement("audio")
       : document.createElement("video");
+  // Remote (proxied) streams need CORS mode so captureStream stays usable.
+  if (/^https?:\/\//i.test(url)) media.crossOrigin = "anonymous";
   media.src = url;
   media.preload = "auto";
   media.muted = true;

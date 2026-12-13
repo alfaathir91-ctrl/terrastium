@@ -221,7 +221,7 @@
     "ytOpen": "Open on YouTube",
     "ytPlayPreview": "Play YouTube preview",
     "ytNotEmbeddable": "This video does not allow embedding. Open it on YouTube.",
-    "ytLimitNote": "A YouTube URL alone cannot provide a processable video file. Terrastium does not download, scrape or store YouTube video or audio. To create clips, upload the original video you are allowed to process.",
+    "ytLimitNote": "After you confirm your rights, Terrastium can load this YouTube link directly (first minutes, for transcription) or you can attach the original video file.",
     "ytRightsLabel": "I confirm I own this video or have the rights to process it.",
     "ytRightsRequired": "Confirm your rights before uploading the source video.",
     "ytAttach": "Upload original video",
@@ -230,7 +230,11 @@
     "errorUrlLoaded": "This URL is already loaded.",
     "generationSummary": "{count} clips ? {aspect} ? {style} captions",
     "audioNote": "Large audio is trimmed to the first {maxMin} minutes before transcription.",
-    "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file."
+    "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file.",
+    "ytUseLink": "Use YouTube link directly",
+    "ytResolving": "Resolving stream?",
+    "ytLinkReady": "YouTube link ready",
+    "ytLinkFailed": "Could not load this YouTube stream right now. Attach the original file instead."
   },
   "highlights": {
     "eyebrow": "AI EDIT",

@@ -221,7 +221,7 @@
     "ytOpen": "Buka di YouTube",
     "ytPlayPreview": "Putar pratinjau YouTube",
     "ytNotEmbeddable": "Video ini tidak mengizinkan embed. Buka di YouTube.",
-    "ytLimitNote": "URL YouTube saja tidak bisa menghasilkan file video yang diproses. Terrastium tidak mengunduh, mengambil, atau menyimpan video/audio YouTube. Untuk membuat klip, unggah video asli yang boleh Anda olah.",
+    "ytLimitNote": "Setelah hak Anda dikonfirmasi, Terrastium bisa memuat link YouTube ini langsung (menit-menit awal, untuk transkripsi) atau Anda bisa melampirkan file video aslinya.",
     "ytRightsLabel": "Saya konfirmasi memiliki video ini atau memiliki hak untuk mengolahnya.",
     "ytRightsRequired": "Konfirmasi hak Anda sebelum mengunggah video sumber.",
     "ytAttach": "Unggah video asli",
@@ -230,7 +230,11 @@
     "errorUrlLoaded": "URL ini sudah dimuat.",
     "generationSummary": "{count} klip ? {aspect} ? caption {style}",
     "audioNote": "Audio besar dipotong ke {maxMin} menit pertama sebelum transkripsi.",
-    "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek."
+    "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek.",
+    "ytUseLink": "Pakai link YouTube langsung",
+    "ytResolving": "Mengambil stream?",
+    "ytLinkReady": "Link YouTube siap",
+    "ytLinkFailed": "Stream YouTube ini gagal dimuat sekarang. Lampirkan file aslinya saja."
   },
   "highlights": {
     "eyebrow": "EDIT AI",

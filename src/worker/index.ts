@@ -253,6 +253,123 @@ async function fetchCaptionTranscript(
   }
 }
 
+// --- YouTube stream resolution (direct link import) ---
+// Format URLs are resolved server-side through public Invidious instances and
+// never handed to the browser. The browser only talks to /api/yt-media, which
+// forwards Range requests to the signed googlevideo URL and adds CORS headers,
+// so the media element stays seekable and capturable for preview/export.
+const DEFAULT_INVIDIOUS_INSTANCES = [
+  "https://yt.chocolatemoo53.com",
+  "https://invidious.nerdvpn.de",
+  "https://inv.nadeko.net",
+];
+const AUDIO_ITAGS = [140, 139, 251, 249, 250];
+const VIDEO_ITAGS = [136, 137, 135, 134, 248, 247, 271, 18];
+const YT_MEDIA_ITAGS = new Set([...AUDIO_ITAGS, ...VIDEO_ITAGS]);
+
+type YtFormats = {
+  audioItag: number;
+  videoItag: number;
+  videoQuality: string;
+  urls: Record<number, string>;
+  expiresAt: number;
+};
+
+const ytFormatCache = new Map<string, YtFormats>();
+
+function invidiousInstances(env: any): string[] {
+  const raw = String(env.INVIDIOUS_INSTANCES || "");
+  const candidates = raw
+    ? raw.split(",").map((item) => item.trim()).filter(Boolean)
+    : DEFAULT_INVIDIOUS_INSTANCES;
+  const valid: string[] = [];
+  for (const candidate of candidates) {
+    try {
+      const url = new URL(candidate);
+      if (checkPublicUrl(url) !== null) continue;
+      valid.push(url.origin);
+    } catch {
+      // ignore malformed instance entries
+    }
+  }
+  return valid;
+}
+
+function pickFormat(formats: any[], itags: number[]) {
+  for (const itag of itags) {
+    const found = formats.find(
+      (item) => Number(item?.itag) === itag && typeof item?.url === "string" && item.url
+    );
+    if (found) {
+      return {
+        itag,
+        url: String(found.url),
+        quality: String(found.qualityLabel || found.quality || ""),
+      };
+    }
+  }
+  return null;
+}
+
+function googleVideoUrl(raw: string): URL | null {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:") return null;
+    const host = url.hostname.toLowerCase();
+    if (host !== "googlevideo.com" && !host.endsWith(".googlevideo.com")) return null;
+    if (!url.pathname.startsWith("/videoplayback")) return null;
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+async function resolveYouTubeFormats(
+  videoId: string,
+  env: any
+): Promise<YtFormats | null> {
+  const now = Date.now();
+  const cached = ytFormatCache.get(videoId);
+  if (cached && cached.expiresAt > now + 60_000) return cached;
+
+  for (const instance of invidiousInstances(env)) {
+    try {
+      const res = await fetch(`${instance}/api/v1/videos/${videoId}`, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!res.ok) continue;
+      const body: any = await res.json();
+      const all = [
+        ...(Array.isArray(body?.adaptiveFormats) ? body.adaptiveFormats : []),
+        ...(Array.isArray(body?.formatStreams) ? body.formatStreams : []),
+      ];
+      const audio = pickFormat(all, AUDIO_ITAGS);
+      const video = pickFormat(all, VIDEO_ITAGS);
+      if (!audio || !video) continue;
+      const audioUrl = googleVideoUrl(audio.url);
+      const videoUrl = googleVideoUrl(video.url);
+      if (!audioUrl || !videoUrl) continue;
+      const expireMs = (url: URL) =>
+        Number(url.searchParams.get("expire") || "0") * 1000;
+      const expiresAt =
+        Math.min(expireMs(audioUrl), expireMs(videoUrl)) || now + 5 * 60_000;
+      const resolved: YtFormats = {
+        audioItag: audio.itag,
+        videoItag: video.itag,
+        videoQuality: video.quality,
+        urls: { [audio.itag]: audio.url, [video.itag]: video.url },
+        expiresAt,
+      };
+      ytFormatCache.set(videoId, resolved);
+      return resolved;
+    } catch {
+      // try the next instance
+    }
+  }
+  return null;
+}
+
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -1148,15 +1265,116 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       });
     }
 
+    // Resolve a YouTube link to direct-import streams. Returns only our own
+    // /api/yt-media paths (videoId + itag), never signed upstream URLs.
+    if (url.pathname === "/api/youtube/streams") {
+      if (request.method !== "GET") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const parsed = parseImportUrl(url.searchParams.get("url") || "");
+      if (!parsed.ok || parsed.target.provider !== "youtube") {
+        return json(
+          { error: "A valid YouTube URL is required.", code: "INVALID_VIDEO_ID" },
+          400
+        );
+      }
+      const videoId = parsed.target.videoId;
+      const resolved = await resolveYouTubeFormats(videoId, env);
+      if (!resolved) {
+        return json(
+          {
+            error: "Could not resolve a stream for this video right now.",
+            code: "YT_STREAMS_UNAVAILABLE",
+          },
+          502
+        );
+      }
+      const mediaPath = (itag: number) =>
+        `/api/yt-media?videoId=${videoId}&itag=${itag}`;
+      return json({
+        ok: true,
+        videoId,
+        audioItag: resolved.audioItag,
+        videoItag: resolved.videoItag,
+        videoQuality: resolved.videoQuality,
+        audioUrl: mediaPath(resolved.audioItag),
+        videoUrl: mediaPath(resolved.videoItag),
+        expiresAt: resolved.expiresAt,
+      });
+    }
+
+    // Range-forwarding proxy for one resolved format. Clients can only ask
+    // for a validated videoId + allowlisted itag; the signed upstream URL is
+    // resolved (and re-validated) server-side on every request.
+    if (url.pathname === "/api/yt-media") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const videoId = url.searchParams.get("videoId") || "";
+      const itag = Number(url.searchParams.get("itag") || "");
+      if (!/^[A-Za-z0-9_-]{11}$/.test(videoId) || !YT_MEDIA_ITAGS.has(itag)) {
+        return json({ error: "Invalid stream request.", code: "INVALID_STREAM" }, 400);
+      }
+      const resolved = await resolveYouTubeFormats(videoId, env);
+      const upstreamUrl = resolved?.urls[itag];
+      if (!resolved || !upstreamUrl || !googleVideoUrl(upstreamUrl)) {
+        return json(
+          { error: "Stream is unavailable right now.", code: "YT_STREAMS_UNAVAILABLE" },
+          502
+        );
+      }
+      try {
+        const headers: Record<string, string> = {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+        };
+        const range = request.headers.get("range");
+        if (range) headers.Range = range;
+        const upstream = await fetch(upstreamUrl, {
+          headers,
+          redirect: "follow",
+        });
+        if (!upstream.ok && upstream.status !== 206) {
+          try { await upstream.body?.cancel(); } catch { /* ignore */ }
+          return json(
+            { error: "Upstream stream failed.", code: "YT_STREAMS_UNAVAILABLE" },
+            502
+          );
+        }
+        const responseHeaders = new Headers();
+        responseHeaders.set("Access-Control-Allow-Origin", "*");
+        responseHeaders.set("Cache-Control", "private, no-store");
+        responseHeaders.set("X-Content-Type-Options", "nosniff");
+        responseHeaders.set(
+          "Accept-Ranges",
+          upstream.headers.get("accept-ranges") || "bytes"
+        );
+        for (const name of ["content-type", "content-length", "content-range"]) {
+          const value = upstream.headers.get(name);
+          if (value) responseHeaders.set(name, value);
+        }
+        return new Response(request.method === "HEAD" ? null : upstream.body, {
+          status: upstream.status,
+          headers: responseHeaders,
+        });
+      } catch {
+        return json(
+          { error: "Stream proxy failed.", code: "YT_STREAMS_UNAVAILABLE" },
+          502
+        );
+      }
+    }
+
     if (url.pathname === "/api/health") {
       const nvidia = Boolean(nvidiaApiKey(env));
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M17",
+        version: "M18",
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),
+        yt_streams: invidiousInstances(env).length > 0,
         highlights: nvidia ? nvidiaModel(env) : HIGHLIGHT_MODEL,
       });
     }
