@@ -1012,12 +1012,28 @@ function addEmojis(text: string, mode: EmojiMode): string {
 function measureWordBox(
   ctx: CanvasRenderingContext2D,
   word: string,
-  fontSize: number,
   lineHeight: number
 ) {
-  ctx.font = `800 ${fontSize}px system-ui, "Segoe UI", Arial, sans-serif`;
+  // Keep the caller's font so the box matches the drawn text.
   const w = ctx.measureText(word).width;
   return { w, h: lineHeight * 0.85 };
+}
+
+function readableTextOn(color: string): string {
+  const hex = color.match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
+  if (!hex) return "#ffffff";
+  const value =
+    hex[1].length === 3
+      ? hex[1]
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : hex[1];
+  const r = parseInt(value.slice(0, 2), 16);
+  const g = parseInt(value.slice(2, 4), 16);
+  const b = parseInt(value.slice(4, 6), 16);
+  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+  return luminance > 150 ? "#151827" : "#ffffff";
 }
 
 function getAnimationScale(animation: CaptionAnimation, wordPop: boolean, active: boolean, time: number): number {
@@ -1094,20 +1110,24 @@ function drawCaptionLine(
 
   words.forEach((word, wi) => {
     const wordWidth = wordWidths[wi];
-    const active = (animation === "karaoke" || options.highlightKeywords) && 
-                   activeWordIndex !== null && wi === activeWordIndex;
+    const active =
+      (options.style === "karaoke" || options.highlightKeywords) &&
+      activeWordIndex !== null &&
+      wi === activeWordIndex;
     const key = options.highlightKeywords && isKeyword(word.replace(/[^\w]/g, ""), keywords);
     const display = uppercase ? word.toUpperCase() : word;
     const boxed = wordBox && (key || active);
+    const boxColor =
+      wordBoxColor || (active ? accent : highlightColor || "#ffd60a");
 
     // Word box highlight — drawn first so the word stays readable on top.
     if (boxed) {
-      const { w: bw, h: bh } = measureWordBox(ctx, display, fs, lineHeight);
-      const boxColor = wordBoxColor || (active ? accent : (highlightColor || "#ffd60a"));
+      const { w: bw, h: bh } = measureWordBox(ctx, display, lineHeight);
       const padding = options.wordBoxPadding;
       const radius = options.wordBoxRadius;
       ctx.save();
-      ctx.translate(x + wordWidth / 2, drawY + bh / 2 + 4);
+      // Center the box on the same line as the text, not below it.
+      ctx.translate(x + wordWidth / 2, drawY);
       ctx.fillStyle = boxColor;
       roundRect(ctx, -bw / 2 - padding, -bh / 2 - padding / 2, bw + padding * 2, bh + padding, radius);
       ctx.fill();
@@ -1146,7 +1166,7 @@ function drawCaptionLine(
     }
 
     let fill = color;
-    if (boxed) fill = "#151827";
+    if (boxed) fill = readableTextOn(boxColor);
     else if (active) fill = accent;
     else if (key && highlightColor) fill = highlightColor;
     ctx.fillStyle = fill;
