@@ -164,6 +164,31 @@ export type ExportOptions = {
 const MAX_CUE_CHARS = 42;
 const MAX_EXPORT_SECONDS = 120;
 
+// Montserrat is the caption font selected in OpusClip's public Font tab.
+// Anton and Bangers are free stand-ins for the heavy/comic fonts shown there.
+const CAPTION_FONT = '"Montserrat", system-ui, "Segoe UI", Arial, sans-serif';
+const CAPTION_FONT_DISPLAY =
+  '"Anton", "Montserrat", system-ui, "Segoe UI", Arial, sans-serif';
+const CAPTION_FONT_COMIC =
+  '"Bangers", "Komika-axis", "Comic Sans MS", sans-serif';
+
+let captionFontsReady: Promise<void> | null = null;
+
+/** Warm the webfonts before canvas draws so captions use the right glyphs. */
+export function ensureCaptionFonts(): Promise<void> {
+  if (typeof document === "undefined" || !document.fonts) {
+    return Promise.resolve();
+  }
+  if (!captionFontsReady) {
+    captionFontsReady = Promise.all(
+      ['800 48px "Montserrat"', '400 48px "Anton"', '400 48px "Bangers"'].map(
+        (font) => document.fonts.load(font).catch(() => undefined)
+      )
+    ).then(() => undefined);
+  }
+  return captionFontsReady;
+}
+
 const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   clean: {
     style: "clean",
@@ -171,7 +196,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 600,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -202,7 +227,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 50,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -233,7 +258,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 50,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -264,7 +289,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 500,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -298,7 +323,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#111111",
     accentColor: "#4353d8",
     strokeColor: "#000000",
@@ -332,7 +357,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -367,7 +392,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 600,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -402,7 +427,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 500,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#fff0d5",
     accentColor: "#ffd69a",
     strokeColor: "#000000",
@@ -436,7 +461,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 56,
     fontWeight: 600,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#a0f1df",
     accentColor: "#62ead1",
     strokeColor: "#000000",
@@ -467,7 +492,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#04f827",
     strokeColor: "#000000",
@@ -498,7 +523,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 50,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#04f827",
     strokeColor: "#000000",
@@ -529,7 +554,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#04f827",
     strokeColor: "#000000",
@@ -560,7 +585,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -591,7 +616,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -622,7 +647,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 900,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT_DISPLAY,
     color: "#ffffff",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -653,7 +678,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 900,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT_DISPLAY,
     color: "#ffe14d",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -684,7 +709,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 42,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#151515",
     accentColor: "#151515",
     strokeColor: "#000000",
@@ -718,7 +743,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#5fe3b4",
     accentColor: "#5fe3b4",
     strokeColor: "#000000",
@@ -749,7 +774,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ff2fa0",
     accentColor: "#ff2fa0",
     strokeColor: "#000000",
@@ -780,7 +805,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -811,7 +836,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -843,7 +868,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 44,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffffff",
     strokeColor: "#000000",
@@ -875,7 +900,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 48,
     fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffe14d",
     strokeColor: "#000000",
@@ -906,7 +931,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "auto",
     fontSize: 52,
     fontWeight: 700,
-    fontFamily: '"Comic Sans MS", "Segoe UI", sans-serif',
+    fontFamily: CAPTION_FONT_COMIC,
     color: "#ffffff",
     accentColor: "#ffd176",
     strokeColor: "#000000",
@@ -971,7 +996,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "auto",
     fontSize: 42,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -1002,7 +1027,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#00ff88",
     strokeColor: "#000000",
@@ -1036,7 +1061,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "start",
     fontSize: 54,
     fontWeight: 900,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
@@ -1132,7 +1157,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "auto",
     fontSize: 44,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#00f2ea",
     strokeColor: "#000000",
@@ -1166,7 +1191,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     emojiMode: "none",
     fontSize: 46,
     fontWeight: 700,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
+    fontFamily: CAPTION_FONT,
     color: "#ffffff",
     accentColor: "#7c5cff",
     strokeColor: "#000000",
@@ -2187,6 +2212,7 @@ export function drawCaptionPreview(
   const w = canvas.width;
   const h = canvas.height;
 
+  const paint = () => {
   const bg = ctx.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, "#262b45");
   bg.addColorStop(1, "#0b0d16");
@@ -2217,6 +2243,15 @@ export function drawCaptionPreview(
     maxLines: 2,
     yPosition: 0.62,
   });
+  };
+
+  paint();
+  // Webfonts may still be loading on first paint; redraw once they are ready.
+  if (typeof document !== "undefined") {
+    void ensureCaptionFonts().then(() => {
+      if (canvas.isConnected) paint();
+    });
+  }
 }
 
 export async function exportClip(
@@ -2247,6 +2282,7 @@ export async function exportClip(
   } = options;
 
   if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
+  await ensureCaptionFonts();
   if (end - start < 0.5) throw new Error("CLIP_TOO_SHORT");
   if (end - start > MAX_EXPORT_SECONDS) {
     throw new Error("CLIP_TOO_LONG");
