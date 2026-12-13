@@ -1116,9 +1116,16 @@ function drawCaptionLine(
       wi === activeWordIndex;
     const key = options.highlightKeywords && isKeyword(word.replace(/[^\w]/g, ""), keywords);
     const display = uppercase ? word.toUpperCase() : word;
-    const boxed = wordBox && (key || active);
-    const boxColor =
-      wordBoxColor || (active ? accent : highlightColor || "#ffd60a");
+    // Word-box styles keep a background behind every word; the active or
+    // keyword word switches to an emphasis color instead of losing its box.
+    const boxed = wordBox;
+    const boxColor = !boxed
+      ? ""
+      : active
+        ? accent
+        : key
+          ? highlightColor || accent
+          : wordBoxColor;
 
     // Word box highlight — drawn first so the word stays readable on top.
     if (boxed) {
@@ -1176,6 +1183,8 @@ function drawCaptionLine(
 
     x += wordWidth + spaceWidth;
   });
+
+  return words.length;
 }
 
 function drawCaption(
@@ -1202,20 +1211,24 @@ function drawCaption(
   const totalHeight = limitedLines.length * lineHeight;
   const centerStart = height * options.yPosition - totalHeight / 2;
 
+  // The active word index comes from the whole clip's word list, so shift it
+  // by the words already drawn on earlier lines.
+  let wordOffset = 0;
   limitedLines.forEach((line, index) => {
     const y = centerStart + index * lineHeight + lineHeight / 2;
-    drawCaptionLine(
+    const drawn = drawCaptionLine(
       ctx,
       line,
       style,
       width,
       y,
       lineHeight,
-      activeWordIndex,
+      activeWordIndex === null ? null : activeWordIndex - wordOffset,
       keywords,
       options,
       time
     );
+    wordOffset += drawn;
   });
 }
 
