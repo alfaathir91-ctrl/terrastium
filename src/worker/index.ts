@@ -258,10 +258,14 @@ async function fetchCaptionTranscript(
 // never handed to the browser. The browser only talks to /api/yt-media, which
 // forwards Range requests to the signed googlevideo URL and adds CORS headers,
 // so the media element stays seekable and capturable for preview/export.
+// Instances verified reachable both from residential browsers and from
+// Cloudflare egress, serving adaptive formats. (The older public list
+// mostly refuses datacenter IPs with 403.)
 const DEFAULT_INVIDIOUS_INSTANCES = [
+  "https://invidious.darkness.services",
+  "https://invi.susurrando.com",
+  "https://echostreamz.com",
   "https://yt.chocolatemoo53.com",
-  "https://invidious.nerdvpn.de",
-  "https://inv.nadeko.net",
 ];
 const AUDIO_ITAGS = [140, 139, 251, 249, 250];
 const VIDEO_ITAGS = [136, 137, 135, 134, 248, 247, 271, 18];

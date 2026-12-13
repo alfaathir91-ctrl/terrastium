@@ -82,7 +82,12 @@ function extractionErrorKey(message: string) {
 // Browser-side fallback: some resolver instances refuse datacenter egress
 // but answer the user's own browser fine (CORS-enabled instance). The signed
 // format URLs are registered with our Worker, which range-proxies them.
-const BROWSER_RESOLVER_INSTANCES = ["https://yt.chocolatemoo53.com"];
+const BROWSER_RESOLVER_INSTANCES = [
+  "https://invidious.darkness.services",
+  "https://invi.susurrando.com",
+  "https://echostreamz.com",
+  "https://yt.chocolatemoo53.com",
+];
 const BROWSER_AUDIO_ITAGS = [140, 139, 251, 249, 250];
 const BROWSER_VIDEO_ITAGS = [136, 137, 135, 134, 248, 247, 271, 18];
 
