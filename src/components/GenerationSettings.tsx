@@ -8,6 +8,7 @@ export type GenSettings = {
   clipCount: number;
   aspect: "9:16" | "1:1" | "16:9";
   style: CaptionStyle;
+  focus: string;
 };
 
 type Props = {
@@ -24,10 +25,11 @@ export default function GenerationSettings({ settings, onApply, onClose }: Props
   const [clipCount, setClipCount] = React.useState(settings.clipCount);
   const [aspect, setAspect] = React.useState<GenSettings["aspect"]>(settings.aspect);
   const [style, setStyle] = React.useState<GenSettings["style"]>(settings.style);
+  const [focus, setFocus] = React.useState(settings.focus);
 
   function apply() {
     const count = Math.max(5, Math.min(25, Number(clipCount) || 5));
-    onApply({ clipCount: count, aspect, style });
+    onApply({ clipCount: count, aspect, style, focus: focus.trim() });
     onClose();
   }
 
@@ -76,6 +78,24 @@ export default function GenerationSettings({ settings, onApply, onClose }: Props
           </div>
           <span className="muted tiny style-hint">
             {t("genSettings.clipCountHint")}
+          </span>
+        </div>
+
+        <div className="style-row">
+          <span className="muted tiny" id="gen-focus-label">
+            {t("highlights.focus")}
+          </span>
+          <input
+            className="trim-input"
+            type="text"
+            value={focus}
+            maxLength={120}
+            onChange={(event) => setFocus(event.target.value)}
+            placeholder={t("highlights.focusPlaceholder")}
+            aria-labelledby="gen-focus-label"
+          />
+          <span className="muted tiny style-hint">
+            {t("genSettings.focusHint")}
           </span>
         </div>
 

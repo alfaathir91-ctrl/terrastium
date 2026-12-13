@@ -168,6 +168,7 @@ export default function Transcribe() {
     clipCount: 5,
     aspect: "9:16",
     style: "clean",
+    focus: "",
   });
   const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
@@ -1005,6 +1006,7 @@ export default function Transcribe() {
               language={result.language}
               highlightRemaining={quota?.highlight_remaining ?? null}
               initialClipCount={genSettings.clipCount}
+              initialFocus={genSettings.focus}
               autoRun
               force={forceRegenerate}
               onPreview={previewClip}
@@ -1051,9 +1053,12 @@ export default function Transcribe() {
           settings={genSettings}
           onApply={(next) => {
             setGenSettings(next);
-            // Only the clip count changes the AI request. Caption style and
-            // aspect ratio apply instantly at export time.
-            if (next.clipCount !== genSettings.clipCount) {
+            // Only the clip count and focus change the AI request. Caption
+            // style and aspect ratio apply instantly at export time.
+            if (
+              next.clipCount !== genSettings.clipCount ||
+              next.focus !== genSettings.focus
+            ) {
               setForceRegenerate(false);
               setRegenerateCount((count) => count + 1);
             }

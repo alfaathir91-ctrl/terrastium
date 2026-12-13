@@ -351,6 +351,7 @@
     "apply": "Simpan & buat ulang",
     "cancel": "Batal",
     "clipCount": "Jumlah klip",
-    "clipCountHint": "Berapa klip yang dibuat tiap proses (5-25)."
+    "clipCountHint": "Berapa klip yang dibuat tiap proses (5-25).",
+    "focusHint": "Topik opsional yang diprioritaskan AI saat memilih klip."
   }
 }

@@ -351,6 +351,7 @@
     "apply": "Save & regenerate",
     "cancel": "Cancel",
     "clipCount": "Number of clips",
-    "clipCountHint": "How many clips to generate per run (5-25)."
+    "clipCountHint": "How many clips to generate per run (5-25).",
+    "focusHint": "Optional topic the AI should prioritize when picking clips."
   }
 }

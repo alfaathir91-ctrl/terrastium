@@ -25,6 +25,7 @@ type Props = {
   language?: string | null;
   highlightRemaining?: number | null;
   initialClipCount?: number;
+  initialFocus?: string;
   autoRun?: boolean;
   /** Skip the local result cache, e.g. when the user asks for a fresh roll. */
   force?: boolean;
@@ -111,6 +112,7 @@ export default function Highlights({
   language,
   highlightRemaining,
   initialClipCount = 5,
+  initialFocus = "",
   autoRun,
   force,
   onPreview,
@@ -136,7 +138,10 @@ export default function Highlights({
   React.useEffect(() => {
     setClipCount(initialClipCount);
   }, [initialClipCount]);
-  const [focus, setFocus] = React.useState("");
+  const [focus, setFocus] = React.useState(initialFocus);
+  React.useEffect(() => {
+    setFocus(initialFocus);
+  }, [initialFocus]);
   const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
   const [moreLoading, setMoreLoading] = React.useState(false);
   const [moreInfo, setMoreInfo] = React.useState("");
@@ -440,17 +445,6 @@ export default function Highlights({
             <option value={20}>20</option>
             <option value={25}>25</option>
           </select>
-        </label>
-        <label className="clip-option clip-focus">
-          <span>{t("highlights.focus")}</span>
-          <input
-            type="text"
-            value={focus}
-            maxLength={120}
-            onChange={(event) => setFocus(event.target.value)}
-            placeholder={t("highlights.focusPlaceholder")}
-            disabled={loading || moreLoading}
-          />
         </label>
       </div>
 

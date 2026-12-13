@@ -1480,25 +1480,295 @@ function wrapLines(
 
 type FaceBox = { x: number; y: number; w: number; h: number };
 
-async function detectFacesInFrame(
-  video: HTMLVideoElement
-): Promise<FaceBox | null> {
-  const detector = (window as any).FaceDetector;
-  if (!detector) return null;
-  try {
-    const fd = new detector({ fastMode: true });
-    const faces = await fd.detect(video);
-    if (!faces || faces.length === 0) return null;
-    let best = faces[0];
-    for (const f of faces) {
-      const area = f.boundingBox.width * f.boundingBox.height;
-      const bestArea = best.boundingBox.width * best.boundingBox.height;
-      if (area > bestArea) best = f;
+type FaceDetectorLike = {
+  detect: (video: HTMLVideoElement) => Promise<FaceBox[]>;
+};
+
+let faceDetectorPromise: Promise<FaceDetectorLike | null> | null = null;
+
+/**
+ * Face detection with two tiers: the browser's built-in FaceDetector when
+ * available, otherwise MediaPipe's detector loaded lazily from CDN (WASM +
+ * model). The promise is cached so the loader runs at most once per page.
+ */
+export function loadFaceDetector(): Promise<FaceDetectorLike | null> {
+  faceDetectorPromise ??= (async () => {
+    const NativeFD = (window as any).FaceDetector;
+    if (NativeFD) {
+      try {
+        const fd = new NativeFD({ fastMode: true, maxDetectedFaces: 6 });
+        if (fd && typeof fd.detect === "function") {
+          return {
+            detect: async (video: HTMLVideoElement) => {
+              const faces = await fd.detect(video);
+              return (faces || [])
+                .map((f: any) => ({
+                  x: f.boundingBox.x,
+                  y: f.boundingBox.y,
+                  w: f.boundingBox.width,
+                  h: f.boundingBox.height,
+                }))
+                .filter((b: FaceBox) => b.w > 0 && b.h > 0);
+            },
+          };
+        }
+      } catch {
+        // fall through to MediaPipe
+      }
     }
-    const { x, y, width: fw, height: fh } = best.boundingBox;
-    return { x, y, w: fw, h: fh };
-  } catch {
-    return null;
+    try {
+      const mod: any = await import(
+        /* @vite-ignore */ "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm"
+      );
+      const fileset = await mod.FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+      const fd = await mod.FaceDetector.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
+          delegate: "CPU",
+        },
+        runningMode: "VIDEO",
+        minDetectionConfidence: 0.5,
+      });
+      return {
+        detect: async (video: HTMLVideoElement) => {
+          const res = fd.detectForVideo(video, performance.now());
+          const dets = res?.detections || [];
+          return dets
+            .map((d: any) => {
+              const b = d.boundingBox;
+              return { x: b.originX, y: b.originY, w: b.width, h: b.height };
+            })
+            .filter((b: FaceBox) => b.w > 0 && b.h > 0);
+        },
+      };
+    } catch {
+      return null;
+    }
+  })();
+  return faceDetectorPromise;
+}
+
+type FaceTrack = { box: FaceBox; score: number; misses: number };
+
+/**
+ * Multi-face tracker that follows whoever is speaking. Faces are matched
+ * across detection ticks by proximity; each track earns a speaking score
+ * from mouth-region frame differencing (the talker's mouth moves most).
+ * The crop target only switches when a challenger sustains a clearly
+ * higher score, and the returned box is time-smoothed so pans are gradual.
+ */
+export class FaceTracker {
+  private tracks: FaceTrack[] = [];
+  private target: FaceTrack | null = null;
+  private smoothed: FaceBox | null = null;
+  private sampleCanvas: HTMLCanvasElement | null = null;
+  private prevSample: Uint8ClampedArray | null = null;
+  private sampleW = 0;
+  private sampleH = 0;
+  private inFlight = false;
+  private candidate: FaceTrack | null = null;
+  private candidateStreak = 0;
+
+  constructor(private getVideo: () => HTMLVideoElement | null) {}
+
+  resetMotion() {
+    this.prevSample = null;
+  }
+
+  get activeBox(): FaceBox | null {
+    return this.target?.box ?? null;
+  }
+
+  private sampleFrame(video: HTMLVideoElement): Uint8ClampedArray | null {
+    const vw = video.videoWidth;
+    const vh = video.videoHeight;
+    if (!vw || !vh) return null;
+    const w = Math.min(320, vw);
+    const h = Math.max(2, Math.round((w * vh) / vw));
+    if (!this.sampleCanvas) this.sampleCanvas = document.createElement("canvas");
+    if (this.sampleCanvas.width !== w || this.sampleCanvas.height !== h) {
+      this.sampleCanvas.width = w;
+      this.sampleCanvas.height = h;
+      this.prevSample = null;
+    }
+    this.sampleW = w;
+    this.sampleH = h;
+    const ctx = this.sampleCanvas.getContext("2d", {
+      willReadFrequently: true,
+    });
+    if (!ctx) return null;
+    try {
+      ctx.drawImage(video, 0, 0, w, h);
+      return ctx.getImageData(0, 0, w, h).data;
+    } catch {
+      return null;
+    }
+  }
+
+  private mouthMotion(
+    track: FaceTrack,
+    prev: Uint8ClampedArray,
+    cur: Uint8ClampedArray,
+    vw: number,
+    vh: number
+  ): number {
+    const sx = this.sampleW / vw;
+    const sy = this.sampleH / vh;
+    const x0 = Math.max(0, Math.floor((track.box.x + track.box.w * 0.28) * sx));
+    const x1 = Math.min(
+      this.sampleW,
+      Math.ceil((track.box.x + track.box.w * 0.72) * sx)
+    );
+    const y0 = Math.max(
+      0,
+      Math.floor((track.box.y + track.box.h * 0.6) * sy)
+    );
+    const y1 = Math.min(
+      this.sampleH,
+      Math.ceil((track.box.y + track.box.h * 0.95) * sy)
+    );
+    if (x1 <= x0 || y1 <= y0) return 0;
+    let sum = 0;
+    let n = 0;
+    for (let y = y0; y < y1; y++) {
+      const row = y * this.sampleW * 4;
+      for (let x = x0; x < x1; x++) {
+        const i = row + x * 4;
+        sum +=
+          Math.abs(cur[i] - prev[i]) +
+          Math.abs(cur[i + 1] - prev[i + 1]) +
+          Math.abs(cur[i + 2] - prev[i + 2]);
+        n += 1;
+      }
+    }
+    return n ? sum / n / 3 : 0;
+  }
+
+  async update(): Promise<void> {
+    if (this.inFlight) return;
+    const video = this.getVideo();
+    if (!video || video.readyState < 2 || !video.videoWidth) return;
+    this.inFlight = true;
+    try {
+      const detector = await loadFaceDetector();
+      if (!detector) return;
+      const faces = await detector.detect(video);
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const cur = this.sampleFrame(video);
+      const prev = this.prevSample;
+
+      for (const track of this.tracks) track.misses += 1;
+      const used = new Set<FaceTrack>();
+      for (const face of faces) {
+        const cx = face.x + face.w / 2;
+        const cy = face.y + face.h / 2;
+        let best: FaceTrack | null = null;
+        let bestDist = Infinity;
+        for (const t of this.tracks) {
+          if (used.has(t)) continue;
+          const dx = t.box.x + t.box.w / 2 - cx;
+          const dy = t.box.y + t.box.h / 2 - cy;
+          const d = Math.hypot(dx, dy);
+          if (d < bestDist) {
+            bestDist = d;
+            best = t;
+          }
+        }
+        if (best && bestDist <= Math.max(80, face.w * 0.9)) {
+          used.add(best);
+          best.misses = 0;
+          best.box = {
+            x: best.box.x + (face.x - best.box.x) * 0.6,
+            y: best.box.y + (face.y - best.box.y) * 0.6,
+            w: best.box.w + (face.w - best.box.w) * 0.6,
+            h: best.box.h + (face.h - best.box.h) * 0.6,
+          };
+        } else {
+          const t: FaceTrack = { box: { ...face }, score: 0, misses: 0 };
+          this.tracks.push(t);
+          used.add(t);
+        }
+      }
+      this.tracks = this.tracks.filter((t) => t.misses <= 12);
+
+      if (cur && prev && prev.length === cur.length) {
+        for (const t of this.tracks) {
+          const motion = this.mouthMotion(t, prev, cur, vw, vh);
+          // Fast decay + instant motion: a new speaker takes over within a
+          // tick or two, a silent face fades just as quickly.
+          t.score = Math.max(t.score * 0.5, motion);
+        }
+      }
+      if (cur) this.prevSample = cur;
+
+      this.chooseTarget();
+    } catch {
+      // keep the last known state
+    } finally {
+      this.inFlight = false;
+    }
+  }
+
+  private chooseTarget() {
+    if (!this.tracks.length) {
+      this.target = null;
+      this.candidate = null;
+      this.candidateStreak = 0;
+      return;
+    }
+    let candidate = this.tracks[0];
+    for (const t of this.tracks) {
+      if (t.score > candidate.score) candidate = t;
+    }
+    if (!this.target || !this.tracks.includes(this.target)) {
+      this.target = candidate;
+      this.candidate = null;
+      this.candidateStreak = 0;
+      return;
+    }
+    if (candidate === this.target) {
+      this.candidate = null;
+      this.candidateStreak = 0;
+      return;
+    }
+    if (candidate.score > this.target.score * 1.35 + 0.4) {
+      if (this.candidate === candidate) {
+        this.candidateStreak += 1;
+      } else {
+        this.candidate = candidate;
+        this.candidateStreak = 1;
+      }
+      if (this.candidateStreak >= 3) {
+        this.target = candidate;
+        this.candidate = null;
+        this.candidateStreak = 0;
+      }
+    } else {
+      this.candidate = null;
+      this.candidateStreak = 0;
+    }
+  }
+
+  /** Time-smoothed box for the current speaker; holds position when lost. */
+  getBox(dtSeconds: number): FaceBox | null {
+    const targetBox = this.target?.box ?? null;
+    if (!targetBox) return this.smoothed;
+    if (!this.smoothed) {
+      this.smoothed = { ...targetBox };
+      return this.smoothed;
+    }
+    const k = 1 - Math.exp(-Math.max(0, dtSeconds) / 0.22);
+    this.smoothed = {
+      x: this.smoothed.x + (targetBox.x - this.smoothed.x) * k,
+      y: this.smoothed.y + (targetBox.y - this.smoothed.y) * k,
+      w: this.smoothed.w + (targetBox.w - this.smoothed.w) * k,
+      h: this.smoothed.h + (targetBox.h - this.smoothed.h) * k,
+    };
+    return this.smoothed;
   }
 }
 
@@ -2285,9 +2555,16 @@ export async function exportClip(
   let syncTimer = 0;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
+  let lastFrameAt = performance.now();
+  const faceTracker =
+    kind === "video" && detectFaces
+      ? new FaceTracker(() => media as HTMLVideoElement)
+      : null;
+  let faceTimer = 0;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
+    if (faceTimer) window.clearInterval(faceTimer);
     if (syncTimer) window.clearInterval(syncTimer);
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
@@ -2331,6 +2608,22 @@ export async function exportClip(
       document.body.appendChild(audioEl);
       await waitForMetadata(audioEl);
       await seekTo(audioEl, start);
+    }
+
+    // Detection runs on its own timer so face tracking keeps working even
+    // if animation frames are throttled (background tab).
+    if (faceTracker) {
+      const tickFaces = () =>
+        void faceTracker.update().then(() => {
+          const active = faceTracker.activeBox;
+          onFace?.(
+            !!active,
+            active ? active.x / (media as HTMLVideoElement).videoWidth : 0,
+            active ? active.y / (media as HTMLVideoElement).videoHeight : 0
+          );
+        });
+      tickFaces();
+      faceTimer = window.setInterval(tickFaces, 220);
     }
 
     const capture = media as HTMLMediaElement & {
@@ -2391,13 +2684,26 @@ export async function exportClip(
     const drawFrame = async () => {
       const time = media.currentTime;
 
-      if (kind === "video" && detectFaces) {
+      if (faceTracker) {
         faceDetectFrame += 1;
-        if (faceDetectFrame % 15 === 0) {
-          const face = await detectFacesInFrame(media as HTMLVideoElement);
-          currentFace = face;
-          onFace?.(!!face, face ? face.x / (media as HTMLVideoElement).videoWidth : 0, face ? face.y / (media as HTMLVideoElement).videoHeight : 0);
+        if (faceDetectFrame % 10 === 0) void faceTracker.update();
+        const nowMs = performance.now();
+        const dt = Math.min(
+          0.1,
+          Math.max(0.001, (nowMs - lastFrameAt) / 1000)
+        );
+        lastFrameAt = nowMs;
+        currentFace = faceTracker.getBox(dt);
+        if (faceDetectFrame % 10 === 0) {
+          const active = faceTracker.activeBox;
+          onFace?.(
+            !!active,
+            active ? active.x / (media as HTMLVideoElement).videoWidth : 0,
+            active ? active.y / (media as HTMLVideoElement).videoHeight : 0
+          );
         }
+      } else {
+        lastFrameAt = performance.now();
       }
 
       if (kind === "video") {
@@ -2672,11 +2978,18 @@ export async function exportMultiClip(
   let raf = 0;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
+  let lastFrameAtA = performance.now();
+  const faceTrackerA =
+    kind === "video" && detectFaces
+      ? new FaceTracker(() => mediaA as HTMLVideoElement)
+      : null;
+  let faceTimerA = 0;
   let activeClip: MultiClipSegment | null = null;
   let transitionProgress: number | null = null;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
+    if (faceTimerA) window.clearInterval(faceTimerA);
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
     } catch {
@@ -2717,6 +3030,20 @@ export async function exportMultiClip(
         "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
       document.body.appendChild(audioA);
       await waitForMetadata(audioA);
+    }
+
+    if (faceTrackerA) {
+      const tickFacesA = () =>
+        void faceTrackerA.update().then(() => {
+          const active = faceTrackerA.activeBox;
+          onFace?.(
+            !!active,
+            active ? active.x / (mediaA as HTMLVideoElement).videoWidth : 0,
+            active ? active.y / (mediaA as HTMLVideoElement).videoHeight : 0
+          );
+        });
+      tickFacesA();
+      faceTimerA = window.setInterval(tickFacesA, 220);
     }
 
     canvasStream = canvas.captureStream(fps);
@@ -2781,17 +3108,26 @@ export async function exportMultiClip(
       const time = mediaA.currentTime;
       const clip = activeClip;
 
-      if (clip && kind === "video" && detectFaces) {
+      if (clip && faceTrackerA) {
         faceDetectFrame += 1;
-        if (faceDetectFrame % 15 === 0) {
-          const face = await detectFacesInFrame(mediaA as HTMLVideoElement);
-          currentFace = face;
+        if (faceDetectFrame % 10 === 0) void faceTrackerA.update();
+        const nowMs = performance.now();
+        const dt = Math.min(
+          0.1,
+          Math.max(0.001, (nowMs - lastFrameAtA) / 1000)
+        );
+        lastFrameAtA = nowMs;
+        currentFace = faceTrackerA.getBox(dt);
+        if (faceDetectFrame % 10 === 0) {
+          const active = faceTrackerA.activeBox;
           onFace?.(
-            !!face,
-            face ? face.x / (mediaA as HTMLVideoElement).videoWidth : 0,
-            face ? face.y / (mediaA as HTMLVideoElement).videoHeight : 0
+            !!active,
+            active ? active.x / (mediaA as HTMLVideoElement).videoWidth : 0,
+            active ? active.y / (mediaA as HTMLVideoElement).videoHeight : 0
           );
         }
+      } else {
+        lastFrameAtA = performance.now();
       }
 
       if (kind === "video") {
@@ -2909,6 +3245,7 @@ export async function exportMultiClip(
       activeClip = clip;
 
       await seekTo(mediaA, clip.start);
+      faceTrackerA?.resetMotion();
       if (audioA) await seekTo(audioA, clip.start);
 
       await new Promise<void>((resolve) => {
