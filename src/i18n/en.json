@@ -325,7 +325,7 @@
   "genSettings": {
     "title": "Clip settings",
     "clipDuration": "Clip length",
-    "clipDurationHint": "Target length for each clip (5-60 seconds).",
+    "clipDurationHint": "Target length for each clip (5-25 seconds).",
     "aspect": "Aspect ratio",
     "captionStyle": "Caption style",
     "apply": "Save & regenerate",

@@ -17,6 +17,7 @@ type Props = {
 };
 
 const ASPECTS: GenSettings["aspect"][] = ["9:16", "1:1", "16:9"];
+const DURATIONS = [5, 10, 15, 20, 25];
 
 export default function GenerationSettings({ settings, onApply, onClose }: Props) {
   const { t } = useLanguage();
@@ -53,22 +54,26 @@ export default function GenerationSettings({ settings, onApply, onClose }: Props
         </header>
 
         <div className="style-row">
-          <label
-            className="muted tiny"
-            htmlFor="gen-clip-duration"
-          >
+          <span className="muted tiny" id="gen-duration-label">
             {t("genSettings.clipDuration")}
-          </label>
-          <input
-            id="gen-clip-duration"
-            type="number"
-            min={5}
-            max={60}
-            step={1}
-            className="trim-input"
-            value={clipDuration}
-            onChange={(e) => setClipDuration(Number(e.target.value) || 15)}
-          />
+          </span>
+          <div
+            className="style-chips"
+            role="group"
+            aria-labelledby="gen-duration-label"
+          >
+            {DURATIONS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`style-chip ${clipDuration === item ? "active" : ""}`}
+                onClick={() => setClipDuration(item)}
+                aria-pressed={clipDuration === item}
+              >
+                {item}s
+              </button>
+            ))}
+          </div>
           <span className="muted tiny style-hint">
             {t("genSettings.clipDurationHint")}
           </span>

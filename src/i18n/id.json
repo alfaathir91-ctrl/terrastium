@@ -325,7 +325,7 @@
   "genSettings": {
     "title": "Pengaturan klip",
     "clipDuration": "Durasi klip",
-    "clipDurationHint": "Target durasi tiap klip (5-60 detik).",
+    "clipDurationHint": "Target durasi tiap klip (5-25 detik).",
     "aspect": "Rasio aspek",
     "captionStyle": "Gaya caption",
     "apply": "Simpan & buat ulang",

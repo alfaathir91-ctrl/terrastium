@@ -1203,30 +1203,29 @@ function getEmojiForWord(word: string): string {
   return "";
 }
 
-function addEmojis(text: string, mode: EmojiMode): string {
-  if (mode === "none") return text;
-  const words = text.split(/\s+/);
-  if (words.length === 0) return text;
-  const firstWord = words[0];
-  const lastWord = words[words.length - 1];
-  const firstEmoji = getEmojiForWord(firstWord);
-  const lastEmoji = getEmojiForWord(lastWord);
-  if (mode === "start" && firstEmoji) return `${firstEmoji} ${text}`;
-  if (mode === "end" && lastEmoji) return `${text} ${lastEmoji}`;
-  if (mode === "both") {
-    let result = text;
-    if (firstEmoji) result = `${firstEmoji} ${result}`;
-    if (lastEmoji && lastWord !== firstWord) result = `${result} ${lastEmoji}`;
-    return result;
-  }
+/**
+ * Decorates words with emojis without changing the word count, so the active
+ * word index keeps pointing at the right word.
+ */
+function decorateWords(words: string[], mode: EmojiMode): string[] {
+  if (mode === "none" || words.length === 0) return words;
   if (mode === "auto") {
-    // Add emoji to keywords/important words
-    return words.map((w) => {
-      const emoji = getEmojiForWord(w);
-      return emoji ? `${w} ${emoji}` : w;
-    }).join(" ");
+    return words.map((word) => {
+      const emoji = getEmojiForWord(word);
+      return emoji ? `${word} ${emoji}` : word;
+    });
   }
-  return text;
+
+  const decorated = [...words];
+  const firstEmoji = getEmojiForWord(words[0]);
+  const lastEmoji = getEmojiForWord(words[words.length - 1]);
+  if ((mode === "start" || mode === "both") && firstEmoji) {
+    decorated[0] = `${firstEmoji} ${decorated[0]}`;
+  }
+  if ((mode === "end" || mode === "both") && lastEmoji && words.length > 1) {
+    decorated[decorated.length - 1] = `${decorated[decorated.length - 1]} ${lastEmoji}`;
+  }
+  return decorated;
 }
 
 function measureWordBox(
@@ -1311,9 +1310,10 @@ function drawCaptionLine(
   const letterSpacing = options.letterSpacing;
   const drawY = y;
 
-  // Apply emoji mode to the whole line
-  const displayLine = addEmojis(line, options.emojiMode);
-  const words = displayLine.split(/\s+/);
+  const words = decorateWords(
+    line.split(/\s+/).filter(Boolean),
+    options.emojiMode
+  );
   
   // Measure total width with letter spacing
   const spaceWidth = ctx.measureText(" ").width + letterSpacing;
@@ -1453,10 +1453,14 @@ function drawCaption(
   if (windowSize > 0 && activeWordIndex !== null && activeWordIndex >= 0) {
     const words = text.split(/\s+/).filter(Boolean);
     if (words.length > windowSize) {
-      const half = Math.floor(windowSize / 2);
-      let from = Math.max(0, activeWordIndex - half);
-      const to = Math.min(words.length, from + windowSize);
-      from = Math.max(0, to - windowSize);
+      // Fixed pages of words instead of a sliding window, so the caption does
+      // not reflow on every single word.
+      const page = Math.floor(activeWordIndex / windowSize);
+      const from = Math.min(
+        page * windowSize,
+        Math.max(0, words.length - windowSize)
+      );
+      const to = from + windowSize;
       captionText = words.slice(from, to).join(" ");
       activeIndex = activeWordIndex - from;
     }
