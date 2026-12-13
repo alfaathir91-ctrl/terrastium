@@ -1,8 +1,14 @@
 import {
   aggregateBadVisualSamples,
   type BadVisualRange,
+  type ObjectProfileEntry,
   type VisualSample,
 } from "./clipIntelligence";
+import {
+  loadObjectDetector,
+  loadPoseDetector,
+  type Landmark,
+} from "./vision";
 
 const MIME_CANDIDATES = [
   "audio/webm;codecs=opus",
@@ -23,6 +29,10 @@ export type ExtractResult = {
   badVisual: BadVisualRange[];
   /** Per-second RMS energy normalized to 0-1 (loudest second = 1). */
   energyProfile: number[];
+  /** Per-second body-motion profile normalized to 0-1 (pose landmarks). */
+  poseProfile: number[];
+  /** Per-sample top object labels detected in the frame. */
+  objects: ObjectProfileEntry[];
 };
 
 export type ExtractOptions = {
@@ -52,9 +62,86 @@ export function createSceneSampler(
   let samplesSeen = 0;
   const cuts: number[] = [];
   const qualitySamples: VisualSample[] = [];
+  const poseSamples: Array<{ t: number; motion: number }> = [];
+  const objectSamples: ObjectProfileEntry[] = [];
+  let prevLandmarks: Landmark[] | null = null;
+  let analyzeInFlight = false;
+  let lastAnalyzeAt = 0;
   return {
     cuts,
     badVisual: () => aggregateBadVisualSamples(qualitySamples),
+    objects: () => objectSamples,
+    poseProfile() {
+      if (!poseSamples.length) return [];
+      const seconds =
+        Math.max(1, Math.ceil(Math.max(...poseSamples.map((s) => s.t))) + 1);
+      const buckets = new Array<number>(seconds).fill(0);
+      for (const s of poseSamples) {
+        const idx = Math.min(seconds - 1, Math.max(0, Math.floor(s.t)));
+        if (s.motion > buckets[idx]) buckets[idx] = s.motion;
+      }
+      const peak = Math.max(0, ...buckets);
+      if (!(peak > 0)) return buckets.map(() => 0);
+      return buckets.map((v) => Math.round((v / peak) * 1000) / 1000);
+    },
+    /**
+     * Pose + object analysis tick (throttled, best-effort): body motion from
+     * landmark velocity, top object labels per sample. Safe to call often.
+     */
+    async analyze(nowMs: number) {
+      if (analyzeInFlight || nowMs - lastAnalyzeAt < 700) return;
+      const video = getVideo();
+      if (!video || video.readyState < 2 || !video.videoWidth) return;
+      analyzeInFlight = true;
+      lastAnalyzeAt = nowMs;
+      try {
+        const t = video.currentTime;
+        const pose = await loadPoseDetector();
+        if (pose) {
+          const landmarks = await pose.detect(video).catch(() => null);
+          let motion = 0;
+          if (
+            landmarks &&
+            prevLandmarks &&
+            landmarks.length === prevLandmarks.length
+          ) {
+            let sum = 0;
+            let n = 0;
+            for (let i = 0; i < landmarks.length; i++) {
+              const a = landmarks[i];
+              const b = prevLandmarks[i];
+              if ((a.visibility ?? 1) < 0.3 || (b.visibility ?? 1) < 0.3) {
+                continue;
+              }
+              sum += Math.hypot(a.x - b.x, a.y - b.y);
+              n += 1;
+            }
+            motion = n ? sum / n : 0;
+          }
+          prevLandmarks = landmarks;
+          poseSamples.push({ t, motion });
+        }
+        const objects = await loadObjectDetector();
+        if (objects) {
+          const dets = await objects.detect(video).catch(() => []);
+          const labels = [
+            ...new Map(
+              dets
+                .filter((d) => d.score >= 0.5)
+                .sort((x, y) => y.score - x.score)
+                .map((d) => [d.label, d] as const)
+            ).values(),
+          ]
+            .slice(0, 3)
+            .map((d) => d.label);
+          objectSamples.push({ t: Math.round(t * 100) / 100, objects: labels });
+        }
+      } catch {
+        // detectors are best-effort enhancements
+      } finally {
+        analyzeInFlight = false;
+      }
+    },
     sample(currentTime: number) {
       const video = getVideo();
       if (!ctx || !video || video.readyState < 2 || !video.videoWidth) return;
@@ -289,6 +376,7 @@ export async function extractAudioFromMedia({
         const tick = window.setInterval(() => {
           const current = media.currentTime;
           sampler?.sample(current);
+          void sampler?.analyze(performance.now());
           if (analyser) {
             analyser.getByteTimeDomainData(energyData);
             let sum = 0;
@@ -370,6 +458,8 @@ export async function extractAudioFromMedia({
       scenes: sampler?.cuts ?? [],
       badVisual: sampler?.badVisual() ?? [],
       energyProfile,
+      poseProfile: sampler?.poseProfile() ?? [],
+      objects: sampler?.objects() ?? [],
     };
   } finally {
     cleanup();

@@ -1,7 +1,10 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
-import type { BadVisualRange } from "../lib/clipIntelligence";
+import type {
+  BadVisualRange,
+  ObjectProfileEntry,
+} from "../lib/clipIntelligence";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -30,6 +33,8 @@ type Props = {
   scenes?: number[];
   badVisual?: BadVisualRange[];
   energyProfile?: number[];
+  poseProfile?: number[];
+  objects?: ObjectProfileEntry[];
   autoRun?: boolean;
   /** Skip the local result cache, e.g. when the user asks for a fresh roll. */
   force?: boolean;
@@ -120,6 +125,8 @@ export default function Highlights({
   scenes,
   badVisual,
   energyProfile,
+  poseProfile,
+  objects,
   autoRun,
   force,
   onPreview,
@@ -179,7 +186,7 @@ export default function Highlights({
     }
     return `${hash}:${duration.toFixed(1)}:${clipCount}:${focus
       .trim()
-      .toLowerCase()}:${scenes?.length || 0}:${badVisual?.length || 0}:${energyProfile?.length || 0}`;
+      .toLowerCase()}:${scenes?.length || 0}:${badVisual?.length || 0}:${energyProfile?.length || 0}:${poseProfile?.length || 0}:${objects?.length || 0}`;
   }
 
   async function findHighlights(bypassCache = false) {
@@ -221,6 +228,8 @@ export default function Highlights({
           scenes: scenes?.length ? scenes : undefined,
           badVisual: badVisual?.length ? badVisual : undefined,
           energy: energyProfile?.length ? energyProfile : undefined,
+          pose: poseProfile?.length ? poseProfile : undefined,
+          objects: objects?.length ? objects : undefined,
         }),
       });
       const data = await res.json();
@@ -278,6 +287,8 @@ export default function Highlights({
           scenes: scenes?.length ? scenes : undefined,
           badVisual: badVisual?.length ? badVisual : undefined,
           energy: energyProfile?.length ? energyProfile : undefined,
+          pose: poseProfile?.length ? poseProfile : undefined,
+          objects: objects?.length ? objects : undefined,
           exclude: clips.map((clip) => ({ start: clip.start, end: clip.end })),
         }),
       });

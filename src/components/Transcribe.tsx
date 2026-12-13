@@ -13,7 +13,10 @@ import {
   createSceneSampler,
   extractAudioFromMedia,
 } from "../lib/extractAudio";
-import type { BadVisualRange } from "../lib/clipIntelligence";
+import type {
+  BadVisualRange,
+  ObjectProfileEntry,
+} from "../lib/clipIntelligence";
 
 const MAX_SOURCE_BYTES = 500 * 1024 * 1024;
 const MAX_SOURCE_MB = Math.round(MAX_SOURCE_BYTES / 1024 / 1024);
@@ -151,6 +154,8 @@ export default function Transcribe() {
   const [sceneCuts, setSceneCuts] = React.useState<number[]>([]);
   const [badVisual, setBadVisual] = React.useState<BadVisualRange[]>([]);
   const [energyProfile, setEnergyProfile] = React.useState<number[]>([]);
+  const [poseProfile, setPoseProfile] = React.useState<number[]>([]);
+  const [objectProfile, setObjectProfile] = React.useState<ObjectProfileEntry[]>([]);
   const [duration, setDuration] = React.useState(0);
   const [mediaReady, setMediaReady] = React.useState(false);
   const [extracting, setExtracting] = React.useState(false);
@@ -236,10 +241,12 @@ export default function Transcribe() {
       },
       signal: controller.signal,
     })
-      .then(({ blob, mime, duration: extractedDuration, scenes, badVisual, energyProfile }) => {
+      .then(({ blob, mime, duration: extractedDuration, scenes, badVisual, energyProfile, poseProfile, objects }) => {
         if (scenes?.length) setSceneCuts(scenes);
         if (badVisual?.length) setBadVisual(badVisual);
         if (energyProfile?.length) setEnergyProfile(energyProfile);
+        if (poseProfile?.length) setPoseProfile(poseProfile);
+        if (objects?.length) setObjectProfile(objects);
         if (cancelled) return;
         const ext = mime.includes("mp4")
           ? "m4a"
@@ -311,6 +318,8 @@ export default function Transcribe() {
     setSceneCuts([]);
     setBadVisual([]);
     setEnergyProfile([]);
+    setPoseProfile([]);
+    setObjectProfile([]);
     setUpload(kind === "audio" && picked.size <= maxRequestBytes ? picked : null);
     setSource({
       name: picked.name,
@@ -352,6 +361,8 @@ export default function Transcribe() {
     setSceneCuts([]);
     setBadVisual([]);
     setEnergyProfile([]);
+    setPoseProfile([]);
+    setObjectProfile([]);
     setError("");
     setRightsConfirmed(false);
     setFlowState("idle");
@@ -382,6 +393,8 @@ export default function Transcribe() {
     setSceneCuts([]);
     setBadVisual([]);
     setEnergyProfile([]);
+    setPoseProfile([]);
+    setObjectProfile([]);
     autoRunRef.current = null;
 
     // Direct public media URLs keep the existing import path.
@@ -530,10 +543,10 @@ export default function Transcribe() {
       "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
     document.body.appendChild(sceneVideo);
     const sampler = createSceneSampler(() => sceneVideo);
-    const sceneTimer = window.setInterval(
-      () => sampler.sample(sceneVideo.currentTime),
-      250
-    );
+    const sceneTimer = window.setInterval(() => {
+      sampler.sample(sceneVideo.currentTime);
+      void sampler.analyze(performance.now());
+    }, 250);
     void sceneVideo.play().catch(() => {});
     try {
       const { blob, mime, duration: extractedDuration, energyProfile: ytEnergy } =
@@ -570,6 +583,10 @@ export default function Transcribe() {
       if (sampler.cuts.length) setSceneCuts(sampler.cuts);
       const bad = sampler.badVisual();
       if (bad.length) setBadVisual(bad);
+      const pose = sampler.poseProfile();
+      if (pose.length) setPoseProfile(pose);
+      const objs = sampler.objects();
+      if (objs.length) setObjectProfile(objs);
       setExtracting(false);
       setYtResolving(false);
     }
@@ -1057,6 +1074,8 @@ export default function Transcribe() {
               scenes={sceneCuts}
               badVisual={badVisual}
               energyProfile={energyProfile}
+              poseProfile={poseProfile}
+              objects={objectProfile}
               autoRun
               force={forceRegenerate}
               onPreview={previewClip}

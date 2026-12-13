@@ -12,6 +12,7 @@ import {
   badVisualFraction,
   peakOverlapFraction,
   findEnergyPeaks,
+  summarizeObjectRanges,
 } from "../.test-build/clipIntelligence.mjs";
 
 const segments = [
@@ -127,6 +128,24 @@ test("findEnergyPeaks groups loud seconds and merges 1s dips", () => {
   assert.deepEqual(findEnergyPeaks([0.1, 0.2, 0.15]), [{ start: 1, end: 2 }]);
   assert.deepEqual(findEnergyPeaks([]), []);
   assert.deepEqual(findEnergyPeaks([0, 0, 0]), []);
+});
+
+test("summarizeObjectRanges groups sustained sightings per label", () => {
+  const entries = [
+    { t: 0, objects: ["person"] },
+    { t: 1, objects: ["person", "car"] },
+    { t: 2, objects: ["person"] },
+    { t: 5, objects: ["person"] },
+    { t: 6, objects: ["person", "dog"] },
+    { t: 20, objects: ["dog"] },
+  ];
+  const ranges = summarizeObjectRanges(entries);
+  const person = ranges.find((r) => r.label === "person");
+  assert.deepEqual(person, { label: "person", start: 0, end: 7 });
+  // Single-second sightings are below the 2s minimum.
+  assert.equal(ranges.some((r) => r.label === "car"), false);
+  assert.equal(ranges.some((r) => r.label === "dog"), false);
+  assert.deepEqual(summarizeObjectRanges([]), []);
 });
 
 test("isDuplicateTitle catches retitled clips", () => {

@@ -252,6 +252,51 @@ export function findEnergyPeaks(
   return merged;
 }
 
+export type ObjectProfileEntry = { t: number; objects: string[] };
+export type ObjectRange = { label: string; start: number; end: number };
+
+/**
+ * Group per-second object sightings into sustained presence ranges.
+ * Seconds for the same label merge across gaps up to `mergeGapSeconds`;
+ * ranges shorter than `minDurationSeconds` are dropped.
+ */
+export function summarizeObjectRanges(
+  entries: ObjectProfileEntry[],
+  minDurationSeconds = 2,
+  mergeGapSeconds = 2
+): ObjectRange[] {
+  const byLabel = new Map<string, number[]>();
+  for (const entry of entries || []) {
+    for (const label of entry.objects || []) {
+      const arr = byLabel.get(label) || [];
+      arr.push(entry.t);
+      byLabel.set(label, arr);
+    }
+  }
+  const ranges: ObjectRange[] = [];
+  for (const [label, times] of byLabel) {
+    times.sort((a, b) => a - b);
+    let start = times[0];
+    let prev = times[0];
+    const flush = () => {
+      const end = prev + 1;
+      if (end - start >= minDurationSeconds) {
+        ranges.push({ label, start, end });
+      }
+    };
+    for (let i = 1; i < times.length; i++) {
+      if (times[i] - prev > mergeGapSeconds + 1) {
+        flush();
+        start = times[i];
+      }
+      prev = times[i];
+    }
+    flush();
+  }
+  ranges.sort((a, b) => b.end - b.start - (a.end - a.start));
+  return ranges;
+}
+
 /** Same clip retitled: normalized titles equal or one contains the other. */
 export function isDuplicateTitle(a: string, b: string): boolean {
   const norm = (s: string) =>
