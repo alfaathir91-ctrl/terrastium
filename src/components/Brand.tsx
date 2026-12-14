@@ -2,7 +2,7 @@ export function LogoMark({ size = 30 }: { size?: number }) {
   return (
     <span className="brand-mark" style={{ width: size, height: size }}>
       <img
-        src="/terrastium-icon.png"
+        src="/terrastium-mark.png"
         width={size}
         height={size}
         alt=""

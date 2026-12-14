@@ -299,11 +299,9 @@ h1, h2, h3 {
 }
 
 .brand-mark img {
-  filter: grayscale(1) brightness(1.45) contrast(1.05);
-}
-
-:root[data-theme="light"] .brand-mark img {
-  filter: grayscale(1) brightness(0.82) contrast(1.05);
+  display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .brand-word {

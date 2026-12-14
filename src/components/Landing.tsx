@@ -632,10 +632,6 @@ export default function Landing() {
 
         <div className="shell hero-shell">
           <Reveal className="hero-copy">
-            <span className="eyebrow">
-              <span className="eyebrow-dot" />
-              {t("landing.hero.eyebrow")}
-            </span>
             <h1>
               {t("landing.hero.titleA")}
               <br />
