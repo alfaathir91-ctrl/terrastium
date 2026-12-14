@@ -4,7 +4,8 @@ export function useTheme() {
   const [theme, setTheme] = React.useState<"light" | "dark">(() => {
     const saved = localStorage.getItem("terrastium-theme");
     if (saved === "light" || saved === "dark") return saved;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    // The titanium dark finish is the default look.
+    return "dark";
   });
   React.useEffect(() => {
     document.documentElement.dataset.theme = theme;

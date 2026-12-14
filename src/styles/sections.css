@@ -179,7 +179,7 @@
   overflow: hidden;
   border-radius: 8px;
   background:
-    radial-gradient(90% 60% at 70% 20%, rgba(169, 180, 198, 0.5), transparent 60%),
+    radial-gradient(90% 60% at 70% 20%, rgba(178, 188, 198, 0.5), transparent 60%),
     linear-gradient(160deg, #2a2d44, #14161f);
 }
 
@@ -245,7 +245,7 @@
   overflow: hidden;
   border-radius: 16px;
   background:
-    radial-gradient(90% 60% at 70% 20%, rgba(169, 180, 198, 0.5), transparent 60%),
+    radial-gradient(90% 60% at 70% 20%, rgba(178, 188, 198, 0.5), transparent 60%),
     linear-gradient(160deg, #2a2d44, #14161f);
 }
 
@@ -504,9 +504,9 @@
   padding: clamp(3rem, 7vw, 5.5rem) clamp(1.5rem, 5vw, 4rem);
   border-radius: var(--radius-xl);
   background:
-    radial-gradient(90% 80% at 18% 0%, rgba(141, 153, 174, 0.4), transparent 58%),
-    radial-gradient(80% 70% at 90% 110%, rgba(113, 128, 255, 0.3), transparent 62%),
-    linear-gradient(155deg, #2c3049 0%, #23253a 52%, #191b2b 100%);
+    radial-gradient(90% 80% at 18% 0%, rgba(152, 163, 173, 0.4), transparent 58%),
+    radial-gradient(80% 70% at 90% 110%, rgba(160, 172, 184, 0.3), transparent 62%),
+    linear-gradient(155deg, #2c3049 0%, #111519 52%, #0b0e11 100%);
   color: #f4f6fc;
   text-align: center;
   box-shadow: var(--shadow-lg);

@@ -8,6 +8,7 @@ import "./styles/studio.css";
 import "./styles/modals.css";
 import "./styles/tilted-hero.css";
 import "./styles/auth.css";
+import "./styles/titanium.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

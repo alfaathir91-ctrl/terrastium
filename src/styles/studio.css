@@ -44,7 +44,7 @@
   right: -80px;
   width: 480px;
   height: 480px;
-  background: radial-gradient(circle, rgba(169, 180, 198, 0.55), transparent 68%);
+  background: radial-gradient(circle, rgba(178, 188, 198, 0.55), transparent 68%);
 }
 
 .studio-orb-two {
@@ -52,7 +52,7 @@
   left: -160px;
   width: 420px;
   height: 420px;
-  background: radial-gradient(circle, rgba(113, 128, 255, 0.16), transparent 68%);
+  background: radial-gradient(circle, rgba(160, 172, 184, 0.16), transparent 68%);
 }
 
 .studio-hero {
@@ -129,7 +129,7 @@
   inset: 0;
   border-radius: inherit;
   background:
-    radial-gradient(40% 34% at 12% 0%, rgba(174, 184, 255, 0.18), transparent 70%),
+    radial-gradient(40% 34% at 12% 0%, rgba(205, 214, 222, 0.18), transparent 70%),
     radial-gradient(30% 30% at 94% 6%, rgba(224, 154, 86, 0.08), transparent 70%);
   pointer-events: none;
 }
@@ -163,7 +163,7 @@
 }
 
 [data-theme="dark"] .tool-icon {
-  color: #23253a;
+  color: #111519;
 }
 
 .tool-title .eyebrow {

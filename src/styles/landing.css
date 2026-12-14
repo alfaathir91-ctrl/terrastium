@@ -56,7 +56,7 @@
   right: 2%;
   width: 540px;
   height: 540px;
-  background: radial-gradient(circle at 40% 40%, rgba(169, 180, 198, 0.85), transparent 68%);
+  background: radial-gradient(circle at 40% 40%, rgba(178, 188, 198, 0.85), transparent 68%);
 }
 
 .orb-b {
@@ -64,7 +64,7 @@
   left: -14%;
   width: 480px;
   height: 480px;
-  background: radial-gradient(circle at 50% 50%, rgba(113, 128, 255, 0.22), transparent 66%);
+  background: radial-gradient(circle at 50% 50%, rgba(160, 172, 184, 0.22), transparent 66%);
   animation-delay: -6s;
 }
 
@@ -73,12 +73,12 @@
   bottom: -18%;
   width: 420px;
   height: 420px;
-  background: radial-gradient(circle at 50% 50%, rgba(141, 153, 174, 0.45), transparent 70%);
+  background: radial-gradient(circle at 50% 50%, rgba(152, 163, 173, 0.45), transparent 70%);
   animation-delay: -11s;
 }
 
 [data-theme="dark"] .orb-b {
-  background: radial-gradient(circle at 50% 50%, rgba(174, 184, 255, 0.22), transparent 66%);
+  background: radial-gradient(circle at 50% 50%, rgba(205, 214, 222, 0.22), transparent 66%);
 }
 
 .hero-shell {
@@ -282,8 +282,8 @@
   overflow: hidden;
   padding: 18px;
   background:
-    radial-gradient(120% 80% at 72% 8%, rgba(169, 180, 198, 0.55), transparent 58%),
-    radial-gradient(100% 70% at 10% 100%, rgba(113, 128, 255, 0.42), transparent 62%),
+    radial-gradient(120% 80% at 72% 8%, rgba(178, 188, 198, 0.55), transparent 58%),
+    radial-gradient(100% 70% at 10% 100%, rgba(160, 172, 184, 0.42), transparent 62%),
     linear-gradient(160deg, #2c3048 0%, #1c1f31 58%, #12141f 100%);
 }
 
@@ -298,7 +298,7 @@
   right: -18%;
   width: 210px;
   height: 210px;
-  background: radial-gradient(circle, rgba(174, 184, 255, 0.55), transparent 68%);
+  background: radial-gradient(circle, rgba(205, 214, 222, 0.55), transparent 68%);
   animation: drift 12s ease-in-out infinite;
 }
 
@@ -307,7 +307,7 @@
   left: -22%;
   width: 240px;
   height: 240px;
-  background: radial-gradient(circle, rgba(141, 153, 174, 0.6), transparent 70%);
+  background: radial-gradient(circle, rgba(152, 163, 173, 0.6), transparent 70%);
   animation: drift 15s ease-in-out infinite reverse;
 }
 
@@ -362,7 +362,7 @@
   height: 3px;
   margin-top: 14px;
   border-radius: 99px;
-  background: linear-gradient(90deg, #aeb8ff, transparent);
+  background: linear-gradient(90deg, #d5dce2, transparent);
 }
 
 .reel-footer {
@@ -414,7 +414,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, #aeb8ff, #eef1f6);
+  background: linear-gradient(90deg, #d5dce2, #eef1f6);
   transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -497,7 +497,7 @@
 }
 
 .float-icon-slate {
-  background: rgba(141, 153, 174, 0.16);
+  background: rgba(152, 163, 173, 0.16);
   color: var(--muted-strong);
 }
 
@@ -632,7 +632,7 @@
   font-family: var(--font-mono);
   font-size: 0.62rem;
   letter-spacing: 0.18em;
-  color: #8d99ae;
+  color: #98a3ad;
 }
 
 .ticker-item {
@@ -651,7 +651,7 @@
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: #7180ff;
+  background: #c3ccd5;
 }
 
 /* ---------------------------------- promise -------------------------------- */
@@ -782,7 +782,7 @@
   flex: 0 0 auto;
   height: 34%;
   border-radius: 99px;
-  background: linear-gradient(180deg, #aeb8ff, #7180ff);
+  background: linear-gradient(180deg, #d5dce2, #c3ccd5);
   opacity: 0.75;
 }
 
@@ -796,7 +796,7 @@
   top: 0;
   bottom: 0;
   width: 34%;
-  background: linear-gradient(90deg, transparent, rgba(174, 184, 255, 0.3), transparent);
+  background: linear-gradient(90deg, transparent, rgba(205, 214, 222, 0.3), transparent);
   filter: blur(8px);
   animation: scan-x 5.5s ease-in-out infinite;
 }
@@ -1066,7 +1066,7 @@
   overflow: hidden;
   border-radius: 16px;
   background:
-    radial-gradient(90% 60% at 70% 20%, rgba(169, 180, 198, 0.5), transparent 60%),
+    radial-gradient(90% 60% at 70% 20%, rgba(178, 188, 198, 0.5), transparent 60%),
     linear-gradient(160deg, #2a2d44, #14161f);
 }
 
@@ -1075,7 +1075,7 @@
   inset: 20% -20% auto;
   height: 60%;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(174, 184, 255, 0.45), transparent 68%);
+  background: radial-gradient(circle, rgba(205, 214, 222, 0.45), transparent 68%);
   filter: blur(20px);
 }
 

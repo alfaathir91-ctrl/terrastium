@@ -1,13 +1,13 @@
 /* ==========================================================================
    Terrastium — design tokens, reset, shared UI
-   Colorway: light #EEF1F6 → #A9B4C6 · dark #8D99AE → #23253A
+   Colorway: light #EEF1F6 → #A9B4C6 · dark #98a3ad → #111519
    ========================================================================== */
 
 :root {
   --grad-light-a: #eef1f6;
   --grad-light-b: #a9b4c6;
-  --grad-dark-a: #23253a;
-  --grad-dark-b: #8d99ae;
+  --grad-dark-a: #111519;
+  --grad-dark-b: #98a3ad;
 
   --bg: #eef1f6;
   --bg-deep: #dde3ec;
@@ -27,15 +27,15 @@
   --input-bg: rgba(255, 255, 255, 0.66);
   --modal-bg: #f4f7fb;
 
-  --accent: #4353d8;
-  --accent-2: #7180ff;
-  --accent-soft: rgba(67, 83, 216, 0.1);
-  --accent-glow: rgba(67, 83, 216, 0.34);
+  --accent: #8c98a3;
+  --accent-2: #c3ccd5;
+  --accent-soft: rgba(120, 132, 144, 0.1);
+  --accent-glow: rgba(120, 132, 144, 0.34);
   --accent-ink: #ffffff;
-  --btn-from: #4353d8;
-  --btn-to: #6b79f2;
+  --btn-from: #8c98a3;
+  --btn-to: #aab4bd;
   --btn-text: #ffffff;
-  --btn-shadow: 0 14px 34px -14px rgba(67, 83, 216, 0.65);
+  --btn-shadow: 0 14px 34px -14px rgba(120, 132, 144, 0.65);
   --warm: #e09a56;
   --warm-soft: rgba(224, 154, 86, 0.14);
   --danger: #c03850;
@@ -63,8 +63,8 @@
 }
 
 [data-theme="dark"] {
-  --bg: #23253a;
-  --bg-deep: #191b2b;
+  --bg: #111519;
+  --bg-deep: #0b0e11;
   --text: #f4f6fc;
   --text-soft: #c6cddd;
   --muted: #9aa4ba;
@@ -79,17 +79,17 @@
   --glass-strong: rgba(38, 41, 62, 0.82);
   --glass-border: rgba(255, 255, 255, 0.1);
   --input-bg: rgba(255, 255, 255, 0.06);
-  --modal-bg: #262940;
+  --modal-bg: #12161a;
 
-  --accent: #aeb8ff;
-  --accent-2: #8d99ae;
-  --accent-soft: rgba(174, 184, 255, 0.12);
-  --accent-glow: rgba(141, 153, 174, 0.4);
-  --accent-ink: #171a2a;
-  --btn-from: #aab5ff;
-  --btn-to: #d5dae6;
-  --btn-text: #171a2a;
-  --btn-shadow: 0 16px 38px -16px rgba(141, 153, 174, 0.55);
+  --accent: #d5dce2;
+  --accent-2: #98a3ad;
+  --accent-soft: rgba(205, 214, 222, 0.12);
+  --accent-glow: rgba(152, 163, 173, 0.4);
+  --accent-ink: #0c1014;
+  --btn-from: #e0e6ea;
+  --btn-to: #8f9aa4;
+  --btn-text: #0c1014;
+  --btn-shadow: 0 16px 38px -16px rgba(152, 163, 173, 0.55);
   --warm: #f2b877;
   --warm-soft: rgba(242, 184, 119, 0.12);
   --danger: #ff9caf;
@@ -119,7 +119,7 @@ body {
   min-height: 100vh;
   background:
     radial-gradient(1100px 700px at 8% -10%, rgba(255, 255, 255, 0.62), transparent 60%),
-    radial-gradient(900px 620px at 96% 2%, rgba(169, 180, 198, 0.48), transparent 62%),
+    radial-gradient(900px 620px at 96% 2%, rgba(178, 188, 198, 0.48), transparent 62%),
     linear-gradient(172deg, #eef1f6 0%, #d6dde7 55%, #a9b4c6 100%);
   color: var(--text);
   font-family: var(--font-body);
@@ -133,9 +133,9 @@ body {
 
 [data-theme="dark"] body {
   background:
-    radial-gradient(1000px 720px at 10% -10%, rgba(141, 153, 174, 0.32), transparent 62%),
-    radial-gradient(900px 640px at 94% 2%, rgba(141, 153, 174, 0.2), transparent 58%),
-    linear-gradient(172deg, #2b2e46 0%, #23253a 55%, #1a1c2b 100%);
+    radial-gradient(1000px 720px at 10% -10%, rgba(152, 163, 173, 0.32), transparent 62%),
+    radial-gradient(900px 640px at 94% 2%, rgba(152, 163, 173, 0.2), transparent 58%),
+    linear-gradient(172deg, #14181c 0%, #111519 55%, #080a0c 100%);
 }
 
 @media (min-width: 769px) {
