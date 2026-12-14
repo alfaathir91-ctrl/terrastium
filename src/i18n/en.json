@@ -63,7 +63,9 @@
       "floatHookBody": "setup + payoff kept together",
       "demoReady": "9:16 ready",
       "demoReadyBody": "framed for every feed",
-      "demoPrivate": "Processed in your browser"
+      "demoPrivate": "Processed in your browser",
+      "linkPlaceholder": "Paste a YouTube link to start…",
+      "linkCta": "Clip it"
     },
     "ticker": {
       "label": "BUILT FOR",
@@ -153,6 +155,36 @@
       "body": "Open the studio and turn your next recording into clips worth watching.",
       "button": "Open the studio",
       "note": "No login · no card · no upload storage"
+    },
+    "clips": {
+      "eyebrow": "Example output",
+      "title": "Clips that look edited, not generated.",
+      "body": "Every cut keeps the speaker in frame, the caption readable, and the hook intact.",
+      "caption1": "Most people quit on the first hard day.",
+      "caption2": "The 1% rule compounds faster than motivation.",
+      "caption3": "Here is what nobody says about consistency.",
+      "score": "virality",
+      "follow": "speaker follow",
+      "ready": "ready to post"
+    },
+    "tracking": {
+      "eyebrow": "Active speaker",
+      "title": "The camera follows whoever is talking.",
+      "body": "Multi-face detection scores mouth movement every frame, keeps a one-second memory, and glides the crop instead of snapping.",
+      "point1": "Every face scored, frame by frame",
+      "point2": "Smooth crop with hysteresis",
+      "point3": "Falls back to MediaPipe when needed",
+      "hud": "ACTIVE SPEAKER · 02",
+      "line1": "So the first thing I changed was…",
+      "line2": "…the way I measured progress.",
+      "line3": "And that made the rest easier."
+    },
+    "specs": {
+      "title": "Technical specs",
+      "model": "AI stack",
+      "aspect": "Output",
+      "langs": "Languages",
+      "export": "Export"
     }
   },
   "transcribe": {

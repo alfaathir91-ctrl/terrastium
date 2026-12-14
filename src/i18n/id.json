@@ -63,7 +63,9 @@
       "floatHookBody": "setup + payoff tetap utuh",
       "demoReady": "9:16 siap",
       "demoReadyBody": "sudah pas untuk semua feed",
-      "demoPrivate": "Diproses di browser Anda"
+      "demoPrivate": "Diproses di browser Anda",
+      "linkPlaceholder": "Tempel link YouTube untuk mulai…",
+      "linkCta": "Buat klip"
     },
     "ticker": {
       "label": "COCOK UNTUK",
@@ -153,6 +155,36 @@
       "body": "Buka studio dan ubah rekaman berikutnya menjadi klip yang layak ditonton.",
       "button": "Buka studio",
       "note": "Tanpa login · tanpa kartu · tanpa penyimpanan upload"
+    },
+    "clips": {
+      "eyebrow": "Contoh hasil",
+      "title": "Klip yang terlihat diedit, bukan digenerate.",
+      "body": "Setiap potongan menjaga pembicara tetap di frame, caption terbaca, dan hook tetap utuh.",
+      "caption1": "Kebanyakan orang berhenti di hari pertama yang berat.",
+      "caption2": "Aturan 1% lebih cepat berkembang daripada motivasi.",
+      "caption3": "Ini yang tidak pernah diceritakan soal konsistensi.",
+      "score": "virality",
+      "follow": "ikuti pembicara",
+      "ready": "siap posting"
+    },
+    "tracking": {
+      "eyebrow": "Pembicara aktif",
+      "title": "Kamera mengikuti siapa yang sedang bicara.",
+      "body": "Deteksi multi-wajah menilai gerak mulut tiap frame, menyimpan memori satu detik, dan menggeser crop dengan halus, bukan meloncat.",
+      "point1": "Setiap wajah dinilai, frame demi frame",
+      "point2": "Crop halus dengan hysteresis",
+      "point3": "Fallback ke MediaPipe bila perlu",
+      "hud": "PEMBICARA AKTIF · 02",
+      "line1": "Jadi hal pertama yang saya ubah adalah…",
+      "line2": "…cara saya mengukur kemajuan.",
+      "line3": "Dan itu membuat sisanya lebih mudah."
+    },
+    "specs": {
+      "title": "Spesifikasi teknis",
+      "model": "AI stack",
+      "aspect": "Output",
+      "langs": "Bahasa",
+      "export": "Ekspor"
     }
   },
   "transcribe": {

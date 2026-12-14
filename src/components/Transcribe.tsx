@@ -8,6 +8,7 @@ import GenerationSettings, { type GenSettings } from "./GenerationSettings";
 import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
+import { takeQueuedVideoImport } from "../lib/importQueue";
 import {
   canExtractAudio,
   createSceneSampler,
@@ -212,17 +213,10 @@ export default function Transcribe() {
     loadQuota();
   }, [loadQuota]);
 
-  // A link submitted from the landing header is waiting for the studio.
+  // A link submitted from the landing page is waiting for the studio.
   React.useEffect(() => {
-    try {
-      const pending = sessionStorage.getItem("terrastium-import-url");
-      if (pending) {
-        sessionStorage.removeItem("terrastium-import-url");
-        setUrlInput(pending);
-      }
-    } catch {
-      // Storage can be unavailable; the field stays empty.
-    }
+    const pending = takeQueuedVideoImport();
+    if (pending) setUrlInput(pending);
   }, []);
 
   React.useEffect(() => {

@@ -4,6 +4,7 @@ import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
 import { TiltedGridHero, type TiltedGridImage } from "./ui/tilted-grid-hero";
+import { queueVideoImport } from "../lib/importQueue";
 
 const SHOWCASE_IMAGES: TiltedGridImage[] = [
   {
@@ -440,11 +441,187 @@ function ShowcaseSection() {
   );
 }
 
+function HeroLinkForm() {
+  const { t } = useLanguage();
+  const [value, setValue] = React.useState("");
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!value.trim()) return;
+    queueVideoImport(value);
+    window.location.href = "/dashboard";
+  }
+
+  return (
+    <form className="hero-import" onSubmit={submit}>
+      <span className="hero-import-icon" aria-hidden="true">
+        <Icon name="youtube" size={18} />
+      </span>
+      <input
+        type="url"
+        value={value}
+        onChange={(event) => setValue(event.target.value)}
+        placeholder={t("landing.hero.linkPlaceholder")}
+        aria-label={t("nav.videoLink")}
+      />
+      <button className="btn btn-primary" type="submit" disabled={!value.trim()}>
+        {t("landing.hero.linkCta")}
+        <Icon name="arrow" size={16} />
+      </button>
+    </form>
+  );
+}
+
+const CLIP_SHOTS = [
+  { score: 94, time: "00:32", captionKey: "landing.clips.caption1", style: "karaoke", face: "a" },
+  { score: 88, time: "00:18", captionKey: "landing.clips.caption2", style: "boxed", face: "b" },
+  { score: 81, time: "00:41", captionKey: "landing.clips.caption3", style: "clean", face: "c" },
+];
+
+function ClipWallSection() {
+  const { t } = useLanguage();
+
+  return (
+    <section className="section clip-wall-section" aria-labelledby="clips-title">
+      <div className="shell">
+        <Reveal className="section-head clip-wall-head">
+          <span className="eyebrow">
+            <span className="eyebrow-dot" />
+            {t("landing.clips.eyebrow")}
+          </span>
+          <h2 id="clips-title">{t("landing.clips.title")}</h2>
+          <p className="section-sub">{t("landing.clips.body")}</p>
+        </Reveal>
+
+        <div className="clip-wall">
+          {CLIP_SHOTS.map((clip, i) => (
+            <Reveal
+              as="article"
+              className="clip-tile"
+              delay={i * 80}
+              key={clip.captionKey}
+            >
+              <div className={`clip-frame clip-frame-${clip.style}`}>
+                <span className="clip-topbar mono">
+                  <i />
+                  REC
+                  <b>9:16</b>
+                </span>
+                <span
+                  className={`clip-person clip-person-${clip.face}`}
+                  aria-hidden="true"
+                >
+                  <i className="clip-head" />
+                  <i className="clip-shoulders" />
+                </span>
+                <span className="clip-crop" aria-hidden="true" />
+                <span className="clip-caption">{t(clip.captionKey)}</span>
+                <span className="clip-score">
+                  <b>{clip.score}</b>
+                  <small>{t("landing.clips.score")}</small>
+                </span>
+                <span className="clip-time mono">{clip.time}</span>
+              </div>
+              <div className="clip-meta">
+                <span className="mono">{t("landing.clips.follow")}</span>
+                <span className="clip-meta-dot" aria-hidden="true" />
+                <span>{t("landing.clips.ready")}</span>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function TrackingSection() {
+  const { t } = useLanguage();
+
+  return (
+    <section
+      className="section tracking-section"
+      aria-labelledby="tracking-title"
+    >
+      <div className="shell tracking-grid">
+        <Reveal className="tracking-copy">
+          <span className="eyebrow">{t("landing.tracking.eyebrow")}</span>
+          <h2 id="tracking-title">{t("landing.tracking.title")}</h2>
+          <p className="section-sub">{t("landing.tracking.body")}</p>
+          <ul className="tracking-list">
+            {[1, 2, 3].map((n) => (
+              <li key={n}>
+                <span className="tracking-num mono">0{n}</span>
+                {t(`landing.tracking.point${n}`)}
+              </li>
+            ))}
+          </ul>
+        </Reveal>
+
+        <Reveal className="tracking-visual-wrap" delay={120}>
+          <div className="tracking-visual">
+            <div className="tracking-frame" aria-hidden="true">
+              <span className="tracking-grid-bg" />
+              <span className="tracking-face tracking-face-1">
+                <i />
+              </span>
+              <span className="tracking-face tracking-face-2">
+                <i />
+              </span>
+              <span className="tracking-face tracking-face-3">
+                <i />
+              </span>
+              <span className="tracking-crop" />
+              <span className="tracking-hud mono">
+                {t("landing.tracking.hud")}
+              </span>
+              <span className="tracking-time mono">00:04:12</span>
+            </div>
+            <div className="tracking-transcript">
+              {[1, 2, 3].map((n) => (
+                <p key={n} className={n === 2 ? "active" : ""}>
+                  <span className="mono">00:0{n * 2}</span>
+                  {t(`landing.tracking.line${n}`)}
+                </p>
+              ))}
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+function SpecsBand() {
+  const { t } = useLanguage();
+  const rows = [
+    { label: t("landing.specs.model"), value: "Whisper large-v3 · Llama 3.3" },
+    { label: t("landing.specs.aspect"), value: "9:16 · 1080×1920" },
+    { label: t("landing.specs.langs"), value: "EN · ID" },
+    { label: t("landing.specs.export"), value: "MP4 · WebM" },
+  ];
+
+  return (
+    <section className="section specs-section" aria-label={t("landing.specs.title")}>
+      <div className="shell">
+        <div className="specs-band">
+          {rows.map((row) => (
+            <div className="spec-cell" key={row.label}>
+              <span className="spec-label mono">{row.label}</span>
+              <span className="spec-value">{row.value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Landing() {
   const { t } = useLanguage();
 
   return (
-    <div className="landing">
+    <main className="landing">
       <section className="hero" id="top">
         <div className="hero-bg" aria-hidden="true">
           <span className="orb orb-a" />
@@ -465,6 +642,7 @@ export default function Landing() {
               <span className="hero-accent">{t("landing.hero.titleB")}</span>
             </h1>
             <p className="hero-sub">{t("landing.hero.subtitle")}</p>
+            <HeroLinkForm />
             <div className="hero-actions">
               <a className="btn btn-primary btn-lg" href="/dashboard">
                 {t("landing.hero.cta")}
@@ -488,6 +666,11 @@ export default function Landing() {
                 <Icon name="check" size={14} />
                 {t("landing.hero.trust3")}
               </span>
+            </div>
+            <div className="hero-meta mono" aria-hidden="true">
+              <span>TERRASTIUM / SURVEY 01</span>
+              <span>9:16 · 1080×1920</span>
+              <span>EN / ID</span>
             </div>
           </Reveal>
 
@@ -620,6 +803,10 @@ export default function Landing() {
 
       <ProcessSection />
 
+      <TrackingSection />
+
+      <ClipWallSection />
+
       <ShowcaseSection />
 
       <section className="section proof-section">
@@ -644,6 +831,8 @@ export default function Landing() {
           </Reveal>
         </div>
       </section>
+
+      <SpecsBand />
 
       <section className="section faq-section" id="faq">
         <div className="shell faq-grid">
@@ -687,6 +876,6 @@ export default function Landing() {
           </Reveal>
         </div>
       </section>
-    </div>
+    </main>
   );
 }

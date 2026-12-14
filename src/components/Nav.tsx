@@ -4,6 +4,7 @@ import Icon from "./Icon";
 import { useLanguage } from "../hooks/useLanguage";
 import { useTheme } from "../hooks/useTheme";
 import { useAuth } from "../hooks/useAuth";
+import { queueVideoImport } from "../lib/importQueue";
 
 type Props = {
   variant?: "landing" | "app";
@@ -29,11 +30,7 @@ export default function Nav({ variant = "landing" }: Props) {
     event.preventDefault();
     const value = videoLink.trim();
     if (!value) return;
-    try {
-      sessionStorage.setItem("terrastium-import-url", value);
-    } catch {
-      // Storage can be unavailable; the studio still accepts a pasted link.
-    }
+    queueVideoImport(value);
     window.location.href = "/dashboard";
   }
 
