@@ -195,6 +195,18 @@ export default function Login() {
           </div>
         ) : (
           <>
+            {configured && (
+              <>
+                <a className="google-btn" href="/api/auth/google">
+                  <GoogleG />
+                  <span>{t("auth.continueGoogle")}</span>
+                </a>
+                <div className="auth-divider">
+                  <span>{t("auth.or")}</span>
+                </div>
+              </>
+            )}
+
             <div className="auth-tabs" role="tablist">
               <button
                 type="button"
@@ -273,18 +285,6 @@ export default function Login() {
                     : t("auth.signIn")}
               </button>
             </form>
-
-            {configured && (
-              <>
-                <div className="auth-divider">
-                  <span>{t("auth.or")}</span>
-                </div>
-                <a className="google-btn" href="/api/auth/google">
-                  <GoogleG />
-                  <span>{t("auth.continueGoogle")}</span>
-                </a>
-              </>
-            )}
 
             {!localAuth && (
               <p className="muted tiny">{t("auth.notConfigured")}</p>

@@ -289,6 +289,50 @@ h1, h2, h3 {
     0 14px 30px -16px rgba(0, 0, 0, 0.7);
 }
 
+/* ----------------------------------- brand -------------------------------- */
+
+.brand-mark {
+  border-radius: 9px;
+  box-shadow:
+    0 0 0 1px rgba(190, 202, 214, 0.16),
+    0 10px 26px -16px rgba(0, 0, 0, 0.9);
+}
+
+.brand-mark img {
+  filter: grayscale(1) brightness(1.45) contrast(1.05);
+}
+
+:root[data-theme="light"] .brand-mark img {
+  filter: grayscale(1) brightness(0.82) contrast(1.05);
+}
+
+.brand-word {
+  background: linear-gradient(
+    180deg,
+    #f5f8fa 0%,
+    #d3dbe2 38%,
+    #8e99a3 58%,
+    #e4e9ed 78%,
+    #a9b3bc 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme="light"] .brand-word {
+  background: linear-gradient(
+    180deg,
+    #1c2228 0%,
+    #4b555f 42%,
+    #8b959f 58%,
+    #2a3138 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+}
+
 /* ----------------------------------- nav ---------------------------------- */
 
 .nav {

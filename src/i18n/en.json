@@ -26,12 +26,11 @@
     "explore": "Explore"
   },
   "footer": {
-    "text": "Zero-budget clip studio",
+    "text": "AI clip studio",
     "tagline": "Turn long recordings into short clips that travel.",
     "product": "Product",
     "studio": "Studio",
-    "rights": "No accounts, no tracking.",
-    "built": "Built with Cloudflare Workers, D1, and Workers AI."
+    "rights": "All rights reserved."
   },
   "dashboard": {
     "kicker": "TERRASTIUM STUDIO",

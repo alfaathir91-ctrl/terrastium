@@ -15,7 +15,9 @@ export default function Footer({ compact = false }: Props) {
       <footer className="footer footer-compact">
         <div className="shell footer-compact-inner">
           <Brand compact />
-          <span className="muted tiny">{t("footer.built")}</span>
+          <span className="muted tiny">
+            © {year} Terrastium. {t("footer.rights")}
+          </span>
         </div>
       </footer>
     );
@@ -53,7 +55,7 @@ export default function Footer({ compact = false }: Props) {
           <span>
             © {year} Terrastium. {t("footer.rights")}
           </span>
-          <span>{t("footer.built")}</span>
+          <span className="mono footer-bottom-meta">9:16 · EN / ID</span>
         </div>
       </div>
     </footer>

@@ -26,12 +26,11 @@
     "explore": "Jelajahi"
   },
   "footer": {
-    "text": "Studio klip zero-budget",
+    "text": "Studio klip AI",
     "tagline": "Ubah rekaman panjang menjadi klip pendek yang siap menyebar.",
     "product": "Produk",
     "studio": "Studio",
-    "rights": "Tanpa akun, tanpa pelacakan.",
-    "built": "Dijalankan dengan Cloudflare Workers, D1, dan Workers AI."
+    "rights": "Hak cipta dilindungi."
   },
   "dashboard": {
     "kicker": "TERRASTIUM STUDIO",
