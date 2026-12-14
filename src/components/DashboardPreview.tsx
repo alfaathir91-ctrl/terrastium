@@ -1,5 +1,4 @@
 import { useLanguage } from "../hooks/useLanguage";
-import Icon from "./Icon";
 import Transcribe from "./Transcribe";
 
 export default function DashboardPreview() {
@@ -22,21 +21,6 @@ export default function DashboardPreview() {
             </span>
             <h1>{t("dashboard.title")}</h1>
             <p>{t("dashboard.subtitle")}</p>
-          </div>
-
-          <div className="studio-chips">
-            <span className="meta-chip">
-              <Icon name="waveform" size={15} />
-              {t("dashboard.chip1")}
-            </span>
-            <span className="meta-chip">
-              <Icon name="shield" size={15} />
-              {t("dashboard.chip2")}
-            </span>
-            <span className="meta-chip">
-              <Icon name="film" size={15} />
-              {t("dashboard.chip3")}
-            </span>
           </div>
         </header>
 

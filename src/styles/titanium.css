@@ -134,7 +134,6 @@ body,
 .raw-card,
 .fan-card,
 .process-panel,
-.proof-strip,
 .faq-item,
 .final-cta,
 .promise-visual,
@@ -155,7 +154,6 @@ body,
 :root[data-theme="light"] .raw-card,
 :root[data-theme="light"] .fan-card,
 :root[data-theme="light"] .process-panel,
-:root[data-theme="light"] .proof-strip,
 :root[data-theme="light"] .faq-item,
 :root[data-theme="light"] .final-cta,
 :root[data-theme="light"] .promise-visual,
@@ -568,13 +566,8 @@ h1, h2, h3 {
   color: var(--muted);
 }
 
-.hero-actions,
-.hero-trust {
+.hero-actions {
   justify-content: center;
-}
-
-.hero-trust {
-  color: var(--muted);
 }
 
 .hero-stage-wrap {
@@ -674,7 +667,6 @@ h1, h2, h3 {
 .promise-section,
 .features-section,
 .process-section,
-.proof-section,
 .faq-section {
   background: transparent;
 }
@@ -846,32 +838,6 @@ h1, h2, h3 {
 .showcase-stage {
   border-left: 0;
   border-right: 0;
-}
-
-.showcase-live {
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: rgba(10, 13, 16, 0.7);
-  backdrop-filter: none;
-}
-
-.showcase-live i {
-  border-radius: 1px;
-}
-
-/* ---------------------------------- proof --------------------------------- */
-
-.proof-strip {
-  border-radius: 14px;
-}
-
-.proof-item + .proof-item {
-  border-color: var(--border);
-}
-
-.proof-value {
-  font-family: var(--font-mono);
-  letter-spacing: -0.02em;
 }
 
 /* ----------------------------------- faq ---------------------------------- */
@@ -1093,33 +1059,6 @@ select:focus,
 
 .hero-import .btn {
   flex: 0 0 auto;
-}
-
-.hero-meta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 18px;
-  margin-top: 6px;
-  color: var(--muted);
-  font-size: 0.6rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-}
-
-.hero-meta span + span {
-  position: relative;
-  padding-left: 19px;
-}
-
-.hero-meta span + span::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 7px;
-  height: 1px;
-  background: var(--border-strong);
 }
 
 /* ------------------------------- clip wall -------------------------------- */
@@ -1558,49 +1497,6 @@ select:focus,
   font-size: 0.66rem;
 }
 
-/* -------------------------------- specs band ------------------------------ */
-
-.specs-band {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  overflow: hidden;
-  border: 1px solid var(--metal-edge);
-  border-radius: 14px;
-  background:
-    linear-gradient(180deg, var(--metal-hi), rgba(255, 255, 255, 0.01) 42%, var(--metal-lo)),
-    #101418;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.07),
-    0 30px 60px -46px rgba(0, 0, 0, 0.95);
-}
-
-.spec-cell {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 20px 22px;
-  min-width: 0;
-}
-
-.spec-cell + .spec-cell {
-  border-left: 1px solid var(--border);
-}
-
-.spec-label {
-  font-size: 0.6rem;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
-.spec-value {
-  font-size: 0.92rem;
-  color: var(--text-soft);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 @media (max-width: 900px) {
   .tracking-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1608,19 +1504,6 @@ select:focus,
 
   .clip-wall {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .specs-band {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .spec-cell:nth-child(3) {
-    border-left: 0;
-    border-top: 1px solid var(--border);
-  }
-
-  .spec-cell:nth-child(4) {
-    border-top: 1px solid var(--border);
   }
 }
 
@@ -1639,10 +1522,6 @@ select:focus,
     justify-content: center;
   }
 
-  .hero-meta {
-    justify-content: flex-start;
-  }
-
   .clip-wall {
     display: flex;
     gap: 14px;
@@ -1656,17 +1535,6 @@ select:focus,
   .clip-tile {
     flex: 0 0 70%;
     scroll-snap-align: start;
-  }
-
-  .specs-band {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .spec-cell + .spec-cell,
-  .spec-cell:nth-child(3),
-  .spec-cell:nth-child(4) {
-    border-left: 0;
-    border-top: 1px solid var(--border);
   }
 }
 
@@ -1707,8 +1575,7 @@ select:focus,
   .hero-copy {
     align-items: flex-start;
   }
-  .hero-actions,
-  .hero-trust {
+  .hero-actions {
     justify-content: flex-start;
   }
 }

@@ -252,7 +252,6 @@ function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
       <span className="free-zero">
         Rp<b>0</b>
       </span>
-      <span className="free-note">free tier · no card</span>
       <div className="free-orbit">
         <i />
         <i />
@@ -419,10 +418,6 @@ function ShowcaseSection() {
           fade={11}
           className="showcase-band"
         />
-        <span className="showcase-live">
-          <i />
-          {t("landing.showcase.live")}
-        </span>
       </div>
 
       <div className="shell showcase-foot">
@@ -592,31 +587,6 @@ function TrackingSection() {
   );
 }
 
-function SpecsBand() {
-  const { t } = useLanguage();
-  const rows = [
-    { label: t("landing.specs.model"), value: "Whisper large-v3 · Llama 3.3" },
-    { label: t("landing.specs.aspect"), value: "9:16 · 1080×1920" },
-    { label: t("landing.specs.langs"), value: "EN · ID" },
-    { label: t("landing.specs.export"), value: "MP4 · WebM" },
-  ];
-
-  return (
-    <section className="section specs-section" aria-label={t("landing.specs.title")}>
-      <div className="shell">
-        <div className="specs-band">
-          {rows.map((row) => (
-            <div className="spec-cell" key={row.label}>
-              <span className="spec-label mono">{row.label}</span>
-              <span className="spec-value">{row.value}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 export default function Landing() {
   const { t } = useLanguage();
 
@@ -649,25 +619,6 @@ export default function Landing() {
                 {t("landing.hero.ctaSecondary")}
               </a>
             </div>
-            <div className="hero-trust">
-              <span>
-                <Icon name="check" size={14} />
-                {t("landing.hero.trust1")}
-              </span>
-              <span>
-                <Icon name="check" size={14} />
-                {t("landing.hero.trust2")}
-              </span>
-              <span>
-                <Icon name="check" size={14} />
-                {t("landing.hero.trust3")}
-              </span>
-            </div>
-            <div className="hero-meta mono" aria-hidden="true">
-              <span>TERRASTIUM / SURVEY 01</span>
-              <span>9:16 · 1080×1920</span>
-              <span>EN / ID</span>
-            </div>
           </Reveal>
 
           <Reveal className="hero-stage-wrap" delay={140}>
@@ -675,10 +626,6 @@ export default function Landing() {
           </Reveal>
         </div>
 
-        <a className="scroll-cue" href="#product" aria-label={t("landing.hero.scroll")}>
-          <span className="scroll-cue-line" />
-          {t("landing.hero.scroll")}
-        </a>
       </section>
 
       <div className="ticker" aria-label={t("landing.ticker.label")}>
@@ -805,31 +752,6 @@ export default function Landing() {
 
       <ShowcaseSection />
 
-      <section className="section proof-section">
-        <div className="shell">
-          <Reveal className="proof-strip">
-            <div className="proof-item">
-              <span className="proof-value">Rp0</span>
-              <span className="proof-label">{t("landing.proof.cost")}</span>
-            </div>
-            <div className="proof-item">
-              <span className="proof-value">9:16</span>
-              <span className="proof-label">{t("landing.proof.vertical")}</span>
-            </div>
-            <div className="proof-item">
-              <span className="proof-value">1 tab</span>
-              <span className="proof-label">{t("landing.proof.browser")}</span>
-            </div>
-            <div className="proof-item">
-              <span className="proof-value">0</span>
-              <span className="proof-label">{t("landing.proof.accounts")}</span>
-            </div>
-          </Reveal>
-        </div>
-      </section>
-
-      <SpecsBand />
-
       <section className="section faq-section" id="faq">
         <div className="shell faq-grid">
           <Reveal className="faq-copy">
@@ -868,7 +790,6 @@ export default function Landing() {
               {t("landing.cta.button")}
               <Icon name="arrow" size={18} />
             </a>
-            <span className="final-note">{t("landing.cta.note")}</span>
           </Reveal>
         </div>
       </section>

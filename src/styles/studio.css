@@ -83,33 +83,6 @@
   font-size: 0.98rem;
 }
 
-.studio-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  justify-content: flex-end;
-}
-
-.meta-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.42rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface);
-  color: var(--muted-strong);
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  letter-spacing: 0.02em;
-  backdrop-filter: blur(14px);
-  white-space: nowrap;
-}
-
-.meta-chip svg {
-  color: var(--accent);
-}
-
 /* ---------------------------------- panel ---------------------------------- */
 
 .studio-panel {
@@ -1426,10 +1399,6 @@
   .studio-hero {
     flex-direction: column;
     align-items: flex-start;
-  }
-
-  .studio-chips {
-    justify-content: flex-start;
   }
 
   .upload-grid {

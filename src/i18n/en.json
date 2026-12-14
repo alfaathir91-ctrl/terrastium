@@ -26,7 +26,6 @@
     "explore": "Explore"
   },
   "footer": {
-    "text": "AI clip studio",
     "tagline": "Turn long recordings into short clips that travel.",
     "product": "Product",
     "studio": "Studio",
@@ -35,22 +34,15 @@
   "dashboard": {
     "kicker": "TERRASTIUM STUDIO",
     "title": "Clip studio.",
-    "subtitle": "One recording in. A week of short-form out.",
-    "chip1": "Zero server cost",
-    "chip2": "Private by design",
-    "chip3": "9:16 ready"
+    "subtitle": "One recording in. A week of short-form out."
   },
   "landing": {
     "hero": {
       "titleA": "One long video.",
       "titleB": "A feed full of clips.",
-      "subtitle": "Terrastium finds the moments people actually watch, cuts them to 9:16, and gets them ready to post. No timeline. No editing skills. No server bill.",
+      "subtitle": "Terrastium finds the moments people actually watch, cuts them to 9:16, and gets them ready to post.",
       "cta": "Create your first clip",
       "ctaSecondary": "See how it works",
-      "trust1": "No login",
-      "trust2": "No card",
-      "trust3": "Runs on Cloudflare's free tier",
-      "scroll": "Scroll to see the studio",
       "demoLabel": "LIVE CLIP PREVIEW",
       "demoCut": "Context-aware cut",
       "demoCaption1": "Wake up 15 minutes earlier.",
@@ -101,14 +93,14 @@
       "exportTitle": "One-tap export",
       "exportBody": "Render 9:16 video locally. No upload queue, no watermark.",
       "freeTitle": "Rp0 to run",
-      "freeBody": "Cloudflare Workers, D1, and Workers AI free tier. That's the whole bill.",
+      "freeBody": "No subscription, no per-clip charge. The studio is free to use.",
       "settingsTitle": "Smart defaults",
       "settingsBody": "Choose clip length, aspect ratio, and caption style before AI generates."
     },
     "process": {
       "eyebrow": "HOW IT WORKS",
       "title": "From raw recording to ready-to-post.",
-      "body": "Three steps. One tab. No timeline anxiety.",
+      "body": "Three steps, one tab.",
       "stepLabel": "STEP",
       "step1": "Drop in your video",
       "step1Body": "Upload a file or paste a direct media URL. Video stays local; only audio goes to the AI.",
@@ -125,21 +117,14 @@
       "title": "Every frame is a chance to stop the scroll.",
       "body": "A wall of creator moments. Terrastium finds the ones worth watching, frames them for vertical, and hands you a post-ready cut.",
       "cta": "Make a clip from your footage",
-      "live": "Clip-ready · 9:16",
       "credit": "Photos via"
-    },
-    "proof": {
-      "cost": "server bill",
-      "vertical": "built-in export",
-      "browser": "rendering workspace",
-      "accounts": "accounts needed"
     },
     "faq": {
       "eyebrow": "FAQ",
       "title": "Good questions, straight answers.",
       "body": "The short version: it is free, private by default, and built to get out of your way.",
       "q1": "Is Terrastium really free?",
-      "a1": "Yes. It runs on Cloudflare Workers, D1, and Workers AI free tiers. There is no paid plan hiding behind the studio.",
+      "a1": "Yes. The studio is free to use. There is no paid plan hiding behind it.",
       "q2": "Do you store my video?",
       "a2": "No. Video is processed in your browser. Only the extracted audio is sent to Workers AI for transcription, and Terrastium does not store the media.",
       "q3": "What can I upload?",
@@ -151,8 +136,7 @@
       "eyebrow": "YOUR NEXT CLIP IS IN THERE",
       "title": "Upload once. Post all week.",
       "body": "Open the studio and turn your next recording into clips worth watching.",
-      "button": "Open the studio",
-      "note": "No login · no card · no upload storage"
+      "button": "Open the studio"
     },
     "clips": {
       "eyebrow": "Example output",
@@ -176,13 +160,6 @@
       "line1": "So the first thing I changed was…",
       "line2": "…the way I measured progress.",
       "line3": "And that made the rest easier."
-    },
-    "specs": {
-      "title": "Technical specs",
-      "model": "AI stack",
-      "aspect": "Output",
-      "langs": "Languages",
-      "export": "Export"
     }
   },
   "transcribe": {

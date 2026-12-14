@@ -26,7 +26,6 @@
     "explore": "Jelajahi"
   },
   "footer": {
-    "text": "Studio klip AI",
     "tagline": "Ubah rekaman panjang menjadi klip pendek yang siap menyebar.",
     "product": "Produk",
     "studio": "Studio",
@@ -35,22 +34,15 @@
   "dashboard": {
     "kicker": "TERRASTIUM STUDIO",
     "title": "Clip studio.",
-    "subtitle": "Satu rekaman masuk. Sebulan konten pendek keluar.",
-    "chip1": "Tanpa biaya server",
-    "chip2": "Privat sejak awal",
-    "chip3": "Siap 9:16"
+    "subtitle": "Satu rekaman masuk. Sebulan konten pendek keluar."
   },
   "landing": {
     "hero": {
       "titleA": "Satu video panjang.",
       "titleB": "Sebulan konten pendek.",
-      "subtitle": "Terrastium menemukan momen yang benar-benar ditonton, memotongnya ke 9:16, dan menyiapkannya untuk posting. Tanpa timeline. Tanpa skill editing. Tanpa tagihan server.",
+      "subtitle": "Terrastium menemukan momen yang benar-benar ditonton, memotongnya ke 9:16, dan menyiapkannya untuk posting.",
       "cta": "Buat klip pertama",
       "ctaSecondary": "Lihat cara kerjanya",
-      "trust1": "Tanpa login",
-      "trust2": "Tanpa kartu",
-      "trust3": "Berjalan di free tier Cloudflare",
-      "scroll": "Gulir untuk melihat studio",
       "demoLabel": "PRATINJAU KLIP LANGSUNG",
       "demoCut": "Potongan sadar konteks",
       "demoCaption1": "Bangun 15 menit lebih awal.",
@@ -101,14 +93,14 @@
       "exportTitle": "Ekspor sekali klik",
       "exportBody": "Render video 9:16 secara lokal. Tanpa antrean upload, tanpa watermark.",
       "freeTitle": "Rp0 untuk jalan",
-      "freeBody": "Cloudflare Workers, D1, dan Workers AI free tier. Itu seluruh tagihannya.",
+      "freeBody": "Tanpa langganan, tanpa biaya per klip. Studio ini gratis dipakai.",
       "settingsTitle": "Default cerdas",
       "settingsBody": "Pilih durasi klip, rasio aspek, dan gaya caption sebelum AI membuat klip."
     },
     "process": {
       "eyebrow": "CARA KERJA",
       "title": "Dari rekaman mentah jadi siap posting.",
-      "body": "Tiga langkah. Satu tab. Tanpa drama timeline.",
+      "body": "Tiga langkah, satu tab.",
       "stepLabel": "LANGKAH",
       "step1": "Masukkan video Anda",
       "step1Body": "Upload file atau tempel URL media langsung. Video tetap lokal; hanya audio yang dikirim ke AI.",
@@ -125,21 +117,14 @@
       "title": "Setiap frame adalah peluang menghentikan scroll.",
       "body": "Dinding momen kreator. Terrastium menemukan potongan yang layak ditonton, membingkainya untuk vertikal, dan menyiapkannya untuk posting.",
       "cta": "Buat klip dari rekaman Anda",
-      "live": "Siap klip · 9:16",
       "credit": "Foto via"
-    },
-    "proof": {
-      "cost": "tagihan server",
-      "vertical": "ekspor bawaan",
-      "browser": "studio render",
-      "accounts": "akun dibutuhkan"
     },
     "faq": {
       "eyebrow": "FAQ",
       "title": "Pertanyaan bagus, jawaban jujur.",
       "body": "Versi singkatnya: gratis, privat secara default, dan dibuat agar tidak menghalangi Anda.",
       "q1": "Terrastium benar-benar gratis?",
-      "a1": "Ya. Jalan di free tier Cloudflare Workers, D1, dan Workers AI. Tidak ada paket berbayar yang disembunyikan.",
+      "a1": "Ya. Studio ini gratis dipakai. Tidak ada paket berbayar yang disembunyikan.",
       "q2": "Apakah video saya disimpan?",
       "a2": "Tidak. Video diproses di browser Anda. Hanya audio hasil ekstraksi yang dikirim ke Workers AI untuk transkripsi, dan Terrastium tidak menyimpan medianya.",
       "q3": "Apa saja yang bisa diunggah?",
@@ -151,8 +136,7 @@
       "eyebrow": "KLIP BERIKUTNYA SUDAH ADA DI SANA",
       "title": "Upload sekali. Posting sepanjang minggu.",
       "body": "Buka studio dan ubah rekaman berikutnya menjadi klip yang layak ditonton.",
-      "button": "Buka studio",
-      "note": "Tanpa login · tanpa kartu · tanpa penyimpanan upload"
+      "button": "Buka studio"
     },
     "clips": {
       "eyebrow": "Contoh hasil",
@@ -176,13 +160,6 @@
       "line1": "Jadi hal pertama yang saya ubah adalah…",
       "line2": "…cara saya mengukur kemajuan.",
       "line3": "Dan itu membuat sisanya lebih mudah."
-    },
-    "specs": {
-      "title": "Spesifikasi teknis",
-      "model": "AI stack",
-      "aspect": "Output",
-      "langs": "Bahasa",
-      "export": "Ekspor"
     }
   },
   "transcribe": {
