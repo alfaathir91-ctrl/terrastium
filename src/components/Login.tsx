@@ -200,8 +200,9 @@ export default function Login() {
               </button>
             </div>
             {configured && (
-              <a className="auth-switch-google" href="/api/auth/google">
-                {t("auth.switchGoogle")}
+              <a className="google-btn auth-google-switch" href="/api/auth/google">
+                <GoogleG />
+                <span>{t("auth.continueGoogle")}</span>
               </a>
             )}
           </div>

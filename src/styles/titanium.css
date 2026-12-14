@@ -1023,16 +1023,9 @@ select:focus,
   color: var(--muted-strong);
 }
 
-.auth-switch-google {
-  margin-top: 6px;
-  font-size: 0.82rem;
-  color: var(--muted);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.auth-switch-google:hover {
-  color: var(--text);
+.auth-google-switch {
+  margin-top: 10px;
+  width: 100%;
 }
 
 .google-btn {
