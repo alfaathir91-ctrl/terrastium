@@ -120,15 +120,13 @@
     "faq": {
       "eyebrow": "FAQ",
       "title": "Pertanyaan bagus, jawaban jujur.",
-      "body": "Versi singkatnya: gratis, privat secara default, dan dibuat agar tidak menghalangi Anda.",
-      "q1": "Terrastium benar-benar gratis?",
-      "a1": "Ya. Studio ini gratis dipakai. Tidak ada paket berbayar yang disembunyikan.",
-      "q2": "Apakah video saya disimpan?",
-      "a2": "Tidak. Video diproses di browser Anda. Hanya audio hasil ekstraksi yang dikirim untuk transkripsi, dan Terrastium tidak menyimpan medianya.",
-      "q3": "Apa saja yang bisa diunggah?",
-      "a3": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 500 MB; transkripsi memakai 5 menit audio pertama.",
-      "q4": "Perlu pengalaman editing?",
-      "a4": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline."
+      "body": "Jawaban singkat untuk pertanyaan yang muncul sebelum klip pertama.",
+      "q1": "Apakah video saya disimpan?",
+      "a1": "Tidak. Video diproses di browser Anda. Hanya audio hasil ekstraksi yang dikirim untuk transkripsi, dan Terrastium tidak menyimpan medianya.",
+      "q2": "Apa saja yang bisa diunggah?",
+      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 500 MB; transkripsi memakai 5 menit audio pertama.",
+      "q3": "Perlu pengalaman editing?",
+      "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline."
     },
     "cta": {
       "eyebrow": "KLIP BERIKUTNYA SUDAH ADA DI SANA",

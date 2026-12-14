@@ -120,15 +120,13 @@
     "faq": {
       "eyebrow": "FAQ",
       "title": "Good questions, straight answers.",
-      "body": "The short version: it is free, private by default, and built to get out of your way.",
-      "q1": "Is Terrastium really free?",
-      "a1": "Yes. The studio is free to use. There is no paid plan hiding behind it.",
-      "q2": "Do you store my video?",
-      "a2": "No. Video is processed in your browser. Only the extracted audio is sent for transcription, and Terrastium does not store the media.",
-      "q3": "What can I upload?",
-      "a3": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM. Files up to 500 MB; transcription uses the first 5 minutes of audio.",
-      "q4": "Do I need editing experience?",
-      "a4": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required."
+      "body": "Short answers to the questions people ask before their first clip.",
+      "q1": "Do you store my video?",
+      "a1": "No. Video is processed in your browser. Only the extracted audio is sent for transcription, and Terrastium does not store the media.",
+      "q2": "What can I upload?",
+      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM. Files up to 500 MB; transcription uses the first 5 minutes of audio.",
+      "q3": "Do I need editing experience?",
+      "a3": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required."
     },
     "cta": {
       "eyebrow": "YOUR NEXT CLIP IS IN THERE",
