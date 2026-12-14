@@ -155,8 +155,7 @@ type FeatureKind =
   | "vertical"
   | "captions"
   | "settings"
-  | "export"
-  | "free";
+  | "export";
 
 const FEATURES: ReadonlyArray<{ kind: FeatureKind; icon: IconName; wide?: boolean }> = [
   { kind: "moments", icon: "sparkles", wide: true },
@@ -164,7 +163,6 @@ const FEATURES: ReadonlyArray<{ kind: FeatureKind; icon: IconName; wide?: boolea
   { kind: "captions", icon: "captions" },
   { kind: "settings", icon: "settings" },
   { kind: "export", icon: "download" },
-  { kind: "free", icon: "waveform", wide: true },
 ];
 
 function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
@@ -247,18 +245,7 @@ function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
       </div>
     );
   }
-  return (
-    <div className="bento-visual visual-free" aria-hidden="true">
-      <span className="free-zero">
-        Rp<b>0</b>
-      </span>
-      <div className="free-orbit">
-        <i />
-        <i />
-        <i />
-      </div>
-    </div>
-  );
+  return null;
 }
 
 function ProcessSection() {

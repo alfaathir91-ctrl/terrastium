@@ -1162,55 +1162,6 @@
   font-size: 0.6rem;
 }
 
-/* free visual */
-
-.visual-free {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: center;
-  min-height: 96px;
-  padding: 0.2rem 0;
-}
-
-.free-zero {
-  font-family: var(--font-display);
-  font-size: clamp(2.4rem, 4vw, 3.2rem);
-  font-weight: 600;
-  letter-spacing: -0.05em;
-  line-height: 1;
-  color: var(--text);
-}
-
-.free-zero b {
-  color: var(--accent);
-}
-
-.free-orbit {
-  position: absolute;
-  right: 6%;
-  top: 50%;
-  width: 130px;
-  height: 130px;
-  border: 1px dashed var(--border-strong);
-  border-radius: 50%;
-  transform: translateY(-50%);
-  animation: spin-slow 26s linear infinite;
-}
-
-.free-orbit i {
-  position: absolute;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.free-orbit i:nth-child(1) { top: -3px; left: 50%; }
-.free-orbit i:nth-child(2) { right: 4px; bottom: 22px; background: var(--warm); }
-.free-orbit i:nth-child(3) { left: 2px; bottom: 40px; background: var(--accent-2); }
-
 @media (max-width: 1080px) {
   .hero-shell {
     grid-template-columns: minmax(0, 1fr) minmax(0, 0.92fr);

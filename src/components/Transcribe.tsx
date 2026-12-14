@@ -739,10 +739,6 @@ export default function Transcribe() {
           <span className="flow-state" data-state={flowState} role="status">
             {t(`transcribe.state.${flowState}`)}
           </span>
-          <span className="badge">
-            <span className="status-dot" />
-            {t("transcribe.badge")}
-          </span>
           <button
             type="button"
             className="btn ghost"

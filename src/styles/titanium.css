@@ -750,10 +750,6 @@ h1, h2, h3 {
   grid-row: span 2;
 }
 
-.bento-free {
-  grid-column: span 6;
-}
-
 .bento-card:hover {
   border-color: var(--border-strong);
   transform: translateY(-2px);
@@ -1557,17 +1553,11 @@ select:focus,
     grid-column: span 1;
     grid-row: auto;
   }
-  .bento-free {
-    grid-column: span 2;
-  }
 }
 
 @media (max-width: 640px) {
   .bento-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .bento-free {
-    grid-column: span 1;
   }
   .hero-shell {
     text-align: left;
