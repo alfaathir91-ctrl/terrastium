@@ -556,24 +556,6 @@ h1, h2, h3 {
   max-width: 860px;
 }
 
-.hero-copy .eyebrow {
-  border-radius: 9px;
-  border-color: var(--border-strong);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(0, 0, 0, 0.16)),
-    rgba(18, 22, 26, 0.5);
-  backdrop-filter: none;
-  padding: 0.55rem 1rem;
-  color: var(--text-soft);
-}
-
-.hero-copy .eyebrow::after {
-  content: "›";
-  font-size: 1rem;
-  line-height: 1;
-  color: var(--muted);
-}
-
 .hero-copy h1 {
   font-size: clamp(3rem, 7.2vw, 5.8rem);
   letter-spacing: -0.055em;
