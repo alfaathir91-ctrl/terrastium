@@ -3,14 +3,23 @@ import assert from "node:assert/strict";
 import {
   buildGoogleAuthorizeUrl,
   clearCookie,
+  constantTimeEqual,
   createOAuthState,
+  hashClientKey,
+  isValidClientKey,
+  isValidEmail,
+  isValidUsername,
+  normalizeEmail,
+  normalizeUsername,
   parseCookie,
   serializeCookie,
   signSession,
+  usernameFromEmail,
   verifyGoogleIdToken,
   verifySession,
   SESSION_MAX_AGE_SECONDS,
 } from "../.test-build/auth.mjs";
+import { deriveClientKey } from "../.test-build/clientAuth.mjs";
 
 const user = {
   sub: "1234567890",
@@ -167,4 +176,77 @@ test("verifyGoogleIdToken rejects bad nonce, audience, expiry, tampering", async
     }),
     null
   );
+});
+
+test("email normalization and validation", () => {
+  assert.equal(normalizeEmail("  User@Example.COM "), "user@example.com");
+  assert.equal(normalizeEmail(null), "");
+  assert.ok(isValidEmail("a@b.co"));
+  assert.ok(isValidEmail("first.last+tag@sub.domain.example"));
+  assert.equal(isValidEmail(""), false);
+  assert.equal(isValidEmail("no-at-sign"), false);
+  assert.equal(isValidEmail("a@b"), false);
+  assert.equal(isValidEmail("a b@c.co"), false);
+});
+
+test("username normalization, validation, and derivation", () => {
+  assert.equal(normalizeUsername("  John_Doe "), "john_doe");
+  assert.ok(isValidUsername("john_doe"));
+  assert.ok(isValidUsername("abc"));
+  assert.ok(isValidUsername("a".repeat(24)));
+  assert.equal(isValidUsername("ab"), false);
+  assert.equal(isValidUsername("a".repeat(25)), false);
+  assert.equal(isValidUsername("John"), false);
+  assert.equal(isValidUsername("john-doe"), false);
+  assert.equal(isValidUsername("john doe"), false);
+
+  for (const email of [
+    "john.doe@example.com",
+    "a@b.co",
+    "x_y+z@example.com",
+    "@example.com",
+    "Ünïcode@example.com",
+  ]) {
+    const name = usernameFromEmail(email);
+    assert.ok(isValidUsername(name), `${email} -> ${name}`);
+  }
+  assert.equal(usernameFromEmail("John.Doe@example.com"), "john_doe");
+});
+
+test("client key validation", () => {
+  const key = Buffer.alloc(32, 7).toString("base64");
+  assert.equal(key.length, 44);
+  assert.ok(isValidClientKey(key));
+  assert.equal(isValidClientKey(key.slice(0, -1)), false);
+  assert.equal(isValidClientKey("short"), false);
+  assert.equal(isValidClientKey(null), false);
+  assert.equal(isValidClientKey(123), false);
+});
+
+test("hashClientKey is deterministic, peppered, and 64 hex chars", async () => {
+  const key = Buffer.alloc(32, 1).toString("base64");
+  const a = await hashClientKey(key, "pepper-one");
+  const b = await hashClientKey(key, "pepper-one");
+  const c = await hashClientKey(key, "pepper-two");
+  assert.match(a, /^[0-9a-f]{64}$/);
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+});
+
+test("constantTimeEqual compares content and length", () => {
+  assert.equal(constantTimeEqual("abc", "abc"), true);
+  assert.equal(constantTimeEqual("abc", "abd"), false);
+  assert.equal(constantTimeEqual("abc", "ab"), false);
+  assert.equal(constantTimeEqual("", ""), true);
+});
+
+test("deriveClientKey is deterministic, email-bound, and valid", async () => {
+  const a = await deriveClientKey("User@Example.com", "password123", 1000);
+  const b = await deriveClientKey("user@example.com", "password123", 1000);
+  const otherEmail = await deriveClientKey("other@example.com", "password123", 1000);
+  const otherPassword = await deriveClientKey("user@example.com", "password124", 1000);
+  assert.ok(isValidClientKey(a));
+  assert.equal(a, b);
+  assert.notEqual(a, otherEmail);
+  assert.notEqual(a, otherPassword);
 });

@@ -5,11 +5,13 @@ export type AuthUser = {
   email: string;
   name: string;
   picture: string;
+  username?: string;
 };
 
 export function useAuth() {
   const [user, setUser] = React.useState<AuthUser | null>(null);
   const [configured, setConfigured] = React.useState(true);
+  const [localAuth, setLocalAuth] = React.useState(true);
   const [loading, setLoading] = React.useState(true);
 
   React.useEffect(() => {
@@ -20,6 +22,7 @@ export function useAuth() {
         if (cancelled) return;
         setUser(data?.user || null);
         setConfigured(data?.configured !== false);
+        setLocalAuth(data?.localAuth !== false);
       })
       .catch(() => {
         // Auth state is optional; the app works signed out.
@@ -41,5 +44,28 @@ export function useAuth() {
     setUser(null);
   }, []);
 
-  return { user, configured, loading, logout };
+  const updateUsername = React.useCallback(async (username: string) => {
+    const res = await fetch("/api/auth/username", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username }),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(data?.error || "username_failed");
+    }
+    setUser((current) =>
+      current ? { ...current, username: data.username } : current
+    );
+    return String(data.username);
+  }, []);
+
+  return {
+    user,
+    configured,
+    localAuth,
+    loading,
+    logout,
+    updateUsername,
+  };
 }

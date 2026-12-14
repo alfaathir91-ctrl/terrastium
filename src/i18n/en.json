@@ -370,6 +370,26 @@
     "errorInvalidState": "Sign-in session expired. Please try again.",
     "errorAccessDenied": "Access was denied on the Google sign-in screen.",
     "errorTokenExchange": "Could not complete sign-in with Google. Please try again.",
-    "errorInvalidToken": "Google returned an invalid credentials response."
+    "errorInvalidToken": "Google returned an invalid credentials response.",
+    "signUp": "Create account",
+    "accountTitle": "Your account",
+    "accountSubtitle": "Manage your profile and username.",
+    "email": "Email",
+    "password": "Password",
+    "username": "Username",
+    "usernameHint": "3–24 characters: a–z, 0–9, underscore.",
+    "passwordHint": "At least 8 characters.",
+    "createAccount": "Create account",
+    "working": "Working…",
+    "or": "or",
+    "saveUsername": "Save username",
+    "usernameSaved": "Username saved: @{username}",
+    "errorInvalidCredentials": "Email or password is incorrect.",
+    "errorInvalidEmail": "Enter a valid email address.",
+    "errorInvalidUsername": "Username must be 3–24 characters (a–z, 0–9, _).",
+    "errorShortPassword": "Password must be at least 8 characters.",
+    "errorEmailTaken": "An account with this email already exists.",
+    "errorUsernameTaken": "That username is already taken.",
+    "errorDbUnavailable": "Account service is unavailable right now."
   }
 }

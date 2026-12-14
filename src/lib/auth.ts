@@ -176,6 +176,72 @@ export function clearCookie(name: string, path = "/"): string {
   return serializeCookie(name, "", { maxAgeSeconds: 0, path });
 }
 
+// --- Email/password accounts ---
+// Passwords never reach the Worker: the browser runs PBKDF2 and sends a
+// derived key, which the Worker hashes once more with a server-side pepper
+// before storing it. A database leak alone therefore cannot verify guesses.
+
+export const USERNAME_MIN = 3;
+export const USERNAME_MAX = 24;
+
+export function normalizeEmail(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+export function isValidEmail(email: string): boolean {
+  return (
+    email.length >= 3 &&
+    email.length <= 254 &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+  );
+}
+
+export function normalizeUsername(value: unknown): string {
+  return typeof value === "string" ? value.trim().toLowerCase() : "";
+}
+
+export function isValidUsername(username: string): boolean {
+  return new RegExp(
+    `^[a-z0-9_]{${USERNAME_MIN},${USERNAME_MAX}}$`
+  ).test(username);
+}
+
+/** Turn an email into a valid starting username (uniqueness handled by caller). */
+export function usernameFromEmail(email: string): string {
+  const local = normalizeEmail(email).split("@")[0] || "";
+  let base = local
+    .replace(/[^a-z0-9_]+/g, "_")
+    .replace(/^_+/, "")
+    .slice(0, USERNAME_MAX);
+  if (base.length < USERNAME_MIN) base = `${base}user`.slice(0, USERNAME_MAX);
+  return base || "user";
+}
+
+/** A PBKDF2-derived key from the browser: 32 bytes, standard base64. */
+export function isValidClientKey(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9+/]{43}=$/.test(value);
+}
+
+export async function hashClientKey(
+  clientKey: string,
+  pepper: string
+): Promise<string> {
+  const data = new TextEncoder().encode(
+    `terrastium-pw-v1:${pepper}:${clientKey}`
+  );
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return Array.from(digest, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
 type JsonWebKeyLike = {
   kid?: string;
   kty?: string;

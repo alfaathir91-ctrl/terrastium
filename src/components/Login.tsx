@@ -1,6 +1,7 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import { useAuth } from "../hooks/useAuth";
+import { deriveClientKey } from "../lib/clientAuth";
 import Icon from "./Icon";
 
 function GoogleG() {
@@ -32,23 +33,113 @@ const ERROR_KEYS: Record<string, string> = {
   access_denied: "auth.errorAccessDenied",
   token_exchange_failed: "auth.errorTokenExchange",
   invalid_id_token: "auth.errorInvalidToken",
+  invalid_credentials: "auth.errorInvalidCredentials",
+  invalid_email: "auth.errorInvalidEmail",
+  invalid_username: "auth.errorInvalidUsername",
+  invalid_password: "auth.errorShortPassword",
+  email_taken: "auth.errorEmailTaken",
+  account_exists: "auth.errorEmailTaken",
+  username_taken: "auth.errorUsernameTaken",
+  db_unavailable: "auth.errorDbUnavailable",
+  unauthorized: "auth.errorInvalidState",
 };
 
 export default function Login() {
   const { t } = useLanguage();
-  const { user, configured, loading, logout } = useAuth();
-  const [errorCode] = React.useState(
+  const {
+    user,
+    configured,
+    localAuth,
+    loading,
+    logout,
+    updateUsername,
+  } = useAuth();
+  const [mode, setMode] = React.useState<"signin" | "signup">(() =>
+    new URLSearchParams(window.location.search).get("mode") === "signup"
+      ? "signup"
+      : "signin"
+  );
+  const [errorCode, setErrorCode] = React.useState(
     () => new URLSearchParams(window.location.search).get("error") || ""
   );
+  const [busy, setBusy] = React.useState(false);
+  const [email, setEmail] = React.useState("");
+  const [username, setUsername] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [usernameDraft, setUsernameDraft] = React.useState("");
+  const [usernameMsg, setUsernameMsg] = React.useState("");
+  const [savingName, setSavingName] = React.useState(false);
+
+  React.useEffect(() => {
+    if (user?.username) setUsernameDraft(user.username);
+  }, [user?.username]);
+
   const errorKey = ERROR_KEYS[errorCode] || "auth.errorGeneric";
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setErrorCode("");
+    if (!localAuth) {
+      setErrorCode("not_configured");
+      return;
+    }
+    if (password.length < 8) {
+      setErrorCode("invalid_password");
+      return;
+    }
+    setBusy(true);
+    try {
+      const key = await deriveClientKey(email, password);
+      const res = await fetch(
+        mode === "signup" ? "/api/auth/register" : "/api/auth/login",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(
+            mode === "signup" ? { email, username, key } : { email, key }
+          ),
+        }
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        setErrorCode(data?.error || "generic");
+        return;
+      }
+      window.location.href = "/dashboard";
+    } catch {
+      setErrorCode("generic");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveUsername(event: React.FormEvent) {
+    event.preventDefault();
+    setUsernameMsg("");
+    setSavingName(true);
+    try {
+      const saved = await updateUsername(usernameDraft);
+      setUsernameMsg(t("auth.usernameSaved", { username: saved }));
+    } catch (err: any) {
+      setUsernameMsg(
+        t(ERROR_KEYS[String(err?.message)] || "auth.errorGeneric")
+      );
+    } finally {
+      setSavingName(false);
+    }
+  }
 
   return (
     <main className="login-wrap">
       <div className="login-card glass">
-        <h1>{t("auth.title")}</h1>
-        <p className="muted">{t("auth.subtitle")}</p>
+        <h1>{user ? t("auth.accountTitle") : t("auth.title")}</h1>
+        <p className="muted">
+          {user ? t("auth.accountSubtitle") : t("auth.subtitle")}
+        </p>
 
-        {errorCode && <p className="status error auth-error">{t(errorKey)}</p>}
+        {errorCode && !user && (
+          <p className="status error auth-error">{t(errorKey)}</p>
+        )}
 
         {loading ? (
           <p className="muted tiny">{t("auth.checking")}</p>
@@ -65,6 +156,29 @@ export default function Login() {
             <p className="auth-email">
               {t("auth.signedInAs", { email: user.email || user.name })}
             </p>
+            <form className="auth-form auth-username-form" onSubmit={saveUsername}>
+              <label className="auth-field">
+                <span>{t("auth.username")}</span>
+                <input
+                  value={usernameDraft}
+                  onChange={(event) =>
+                    setUsernameDraft(event.target.value.toLowerCase())
+                  }
+                  maxLength={24}
+                  autoComplete="username"
+                  spellCheck={false}
+                />
+                <small className="muted tiny">{t("auth.usernameHint")}</small>
+              </label>
+              <button
+                type="submit"
+                className="btn ghost"
+                disabled={savingName || !usernameDraft}
+              >
+                {savingName ? t("auth.working") : t("auth.saveUsername")}
+              </button>
+              {usernameMsg && <p className="muted tiny">{usernameMsg}</p>}
+            </form>
             <div className="tool-actions modal-actions">
               <a className="btn primary" href="/dashboard">
                 {t("auth.goDashboard")}
@@ -79,16 +193,105 @@ export default function Login() {
               </button>
             </div>
           </div>
-        ) : configured ? (
-          <a className="google-btn" href="/api/auth/google">
-            <GoogleG />
-            <span>{t("auth.continueGoogle")}</span>
-          </a>
         ) : (
-          <p className="muted tiny">{t("auth.notConfigured")}</p>
-        )}
+          <>
+            <div className="auth-tabs" role="tablist">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "signin"}
+                className={mode === "signin" ? "active" : ""}
+                onClick={() => {
+                  setMode("signin");
+                  setErrorCode("");
+                }}
+              >
+                {t("auth.signIn")}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={mode === "signup"}
+                className={mode === "signup" ? "active" : ""}
+                onClick={() => {
+                  setMode("signup");
+                  setErrorCode("");
+                }}
+              >
+                {t("auth.signUp")}
+              </button>
+            </div>
 
-        <p className="muted tiny auth-note">{t("auth.note")}</p>
+            <form className="auth-form" onSubmit={submit}>
+              {mode === "signup" && (
+                <label className="auth-field">
+                  <span>{t("auth.username")}</span>
+                  <input
+                    value={username}
+                    onChange={(event) =>
+                      setUsername(event.target.value.toLowerCase())
+                    }
+                    maxLength={24}
+                    autoComplete="username"
+                    spellCheck={false}
+                    required
+                  />
+                  <small className="muted tiny">{t("auth.usernameHint")}</small>
+                </label>
+              )}
+              <label className="auth-field">
+                <span>{t("auth.email")}</span>
+                <input
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  autoComplete="email"
+                  required
+                />
+              </label>
+              <label className="auth-field">
+                <span>{t("auth.password")}</span>
+                <input
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete={
+                    mode === "signup" ? "new-password" : "current-password"
+                  }
+                  minLength={8}
+                  required
+                />
+                {mode === "signup" && (
+                  <small className="muted tiny">{t("auth.passwordHint")}</small>
+                )}
+              </label>
+              <button type="submit" className="btn primary auth-submit" disabled={busy}>
+                {busy
+                  ? t("auth.working")
+                  : mode === "signup"
+                    ? t("auth.createAccount")
+                    : t("auth.signIn")}
+              </button>
+            </form>
+
+            {configured && (
+              <>
+                <div className="auth-divider">
+                  <span>{t("auth.or")}</span>
+                </div>
+                <a className="google-btn" href="/api/auth/google">
+                  <GoogleG />
+                  <span>{t("auth.continueGoogle")}</span>
+                </a>
+              </>
+            )}
+
+            {!localAuth && (
+              <p className="muted tiny">{t("auth.notConfigured")}</p>
+            )}
+            <p className="muted tiny auth-note">{t("auth.note")}</p>
+          </>
+        )}
       </div>
     </main>
   );

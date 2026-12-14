@@ -370,6 +370,26 @@
     "errorInvalidState": "Sesi masuk kedaluwarsa. Silakan coba lagi.",
     "errorAccessDenied": "Akses ditolak di layar masuk Google.",
     "errorTokenExchange": "Proses masuk dengan Google gagal diselesaikan. Silakan coba lagi.",
-    "errorInvalidToken": "Respons kredensial dari Google tidak valid."
+    "errorInvalidToken": "Respons kredensial dari Google tidak valid.",
+    "signUp": "Daftar",
+    "accountTitle": "Akun kamu",
+    "accountSubtitle": "Kelola profil dan username kamu.",
+    "email": "Email",
+    "password": "Kata sandi",
+    "username": "Username",
+    "usernameHint": "3–24 karakter: a–z, 0–9, garis bawah.",
+    "passwordHint": "Minimal 8 karakter.",
+    "createAccount": "Buat akun",
+    "working": "Memproses…",
+    "or": "atau",
+    "saveUsername": "Simpan username",
+    "usernameSaved": "Username tersimpan: @{username}",
+    "errorInvalidCredentials": "Email atau kata sandi salah.",
+    "errorInvalidEmail": "Masukkan alamat email yang valid.",
+    "errorInvalidUsername": "Username harus 3–24 karakter (a–z, 0–9, _).",
+    "errorShortPassword": "Kata sandi minimal 8 karakter.",
+    "errorEmailTaken": "Akun dengan email ini sudah ada.",
+    "errorUsernameTaken": "Username itu sudah dipakai.",
+    "errorDbUnavailable": "Layanan akun sedang tidak tersedia."
   }
 }

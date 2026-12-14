@@ -6,10 +6,18 @@ import {
 import {
   buildGoogleAuthorizeUrl,
   clearCookie,
+  constantTimeEqual,
   createOAuthState,
+  hashClientKey,
+  isValidClientKey,
+  isValidEmail,
+  isValidUsername,
+  normalizeEmail,
+  normalizeUsername,
   parseCookie,
   serializeCookie,
   signSession,
+  usernameFromEmail,
   verifyGoogleIdToken,
   verifySession,
   OAUTH_STATE_COOKIE,
@@ -583,11 +591,15 @@ async function resolveYouTubeFormats(
   return null;
 }
 
-// --- Google sign-in (OAuth2 + signed session cookie) ---
+// --- Accounts: Google OAuth + email/password, signed session cookie ---
 function authConfigured(env: any): boolean {
   return Boolean(
     env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET && env.SESSION_SECRET
   );
+}
+
+function localAuthConfigured(env: any): boolean {
+  return Boolean(env.SESSION_SECRET && env.DB);
 }
 
 async function sessionUser(
@@ -599,19 +611,115 @@ async function sessionUser(
   return verifySession(token, String(env.SESSION_SECRET));
 }
 
+async function sessionCookie(
+  user: SessionUser,
+  env: any,
+  url: URL
+): Promise<string> {
+  const session = await signSession(user, String(env.SESSION_SECRET));
+  return serializeCookie(SESSION_COOKIE, session, {
+    maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
+    path: "/",
+    secure: url.protocol === "https:",
+  });
+}
+
+async function readJsonBody(request: Request): Promise<any | null> {
+  try {
+    const text = await request.text();
+    if (!text || text.length > 4096) return null;
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 let usersTableReady = false;
 async function ensureUsersTable(env: any): Promise<boolean> {
   if (!env?.DB) return false;
   if (usersTableReady) return true;
   try {
     await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', picture TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL)"
+      "CREATE TABLE IF NOT EXISTS users (sub TEXT PRIMARY KEY, email TEXT NOT NULL DEFAULT '', name TEXT NOT NULL DEFAULT '', picture TEXT NOT NULL DEFAULT '', username TEXT, password_hash TEXT, created_at INTEGER NOT NULL, last_login_at INTEGER NOT NULL)"
     ).run();
+    // Older deployments created the table without these columns.
+    const info = await env.DB.prepare("PRAGMA table_info(users)").all();
+    const columns = new Set(
+      (info?.results || []).map((row: any) => String(row.name))
+    );
+    if (!columns.has("username")) {
+      await env.DB.prepare("ALTER TABLE users ADD COLUMN username TEXT").run();
+    }
+    if (!columns.has("password_hash")) {
+      await env.DB.prepare(
+        "ALTER TABLE users ADD COLUMN password_hash TEXT"
+      ).run();
+    }
+    try {
+      await env.DB.prepare(
+        "CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username IS NOT NULL AND username != ''"
+      ).run();
+    } catch {
+      // duplicates already exist; the per-request checks still apply
+    }
+    try {
+      await env.DB.prepare(
+        "CREATE UNIQUE INDEX IF NOT EXISTS users_email_unique ON users(email) WHERE email != ''"
+      ).run();
+    } catch {
+      // same
+    }
     usersTableReady = true;
     return true;
   } catch {
     return false;
   }
+}
+
+type UserRow = {
+  sub: string;
+  email: string;
+  name: string;
+  picture: string;
+  username: string | null;
+  password_hash: string | null;
+};
+
+async function userBy(
+  env: any,
+  column: "sub" | "email" | "username",
+  value: string
+): Promise<UserRow | null> {
+  if (!(await ensureUsersTable(env))) return null;
+  try {
+    const row = await env.DB.prepare(
+      `SELECT sub, email, name, picture, username, password_hash FROM users WHERE ${column} = ?`
+    )
+      .bind(value)
+      .first();
+    return (row as UserRow) || null;
+  } catch {
+    return null;
+  }
+}
+
+async function usernameAvailable(env: any, username: string): Promise<boolean> {
+  return (await userBy(env, "username", username)) === null;
+}
+
+async function uniqueUsername(env: any, base: string): Promise<string> {
+  let root = normalizeUsername(base)
+    .replace(/^_+/, "")
+    .slice(0, 20);
+  if (root.length < 3) root = `${root}user`;
+  if (!root) root = "user";
+  let candidate = root;
+  for (let n = 2; n <= 30; n++) {
+    if (await usernameAvailable(env, candidate)) return candidate;
+    const suffix = String(n);
+    candidate = `${root.slice(0, 24 - suffix.length)}${suffix}`;
+  }
+  return `${root.slice(0, 16)}${Date.now().toString(36).slice(-6)}`.slice(0, 24);
 }
 
 async function upsertUser(env: any, user: SessionUser): Promise<void> {
@@ -625,6 +733,22 @@ async function upsertUser(env: any, user: SessionUser): Promise<void> {
       .run();
   } catch {
     // session still works without the profile record
+  }
+  const row = await userBy(env, "sub", user.sub);
+  if (row && !row.username) {
+    const username = await uniqueUsername(
+      env,
+      usernameFromEmail(user.email || user.name)
+    );
+    try {
+      await env.DB.prepare(
+        "UPDATE users SET username = ? WHERE sub = ? AND (username IS NULL OR username = '')"
+      )
+        .bind(username, user.sub)
+        .run();
+    } catch {
+      // another request may have claimed it; the profile still works
+    }
   }
 }
 
@@ -1832,17 +1956,154 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       });
     }
 
-    // --- Google sign-in ---
+    // --- Accounts ---
     if (url.pathname === "/api/auth/me") {
       if (request.method !== "GET") {
         return json({ error: "Method not allowed." }, 405);
       }
       const user = await sessionUser(request, env);
+      let profile: any = user;
+      if (user) {
+        const row = await userBy(env, "sub", user.sub);
+        if (row) profile = { ...user, username: row.username || "" };
+      }
       return json({
         authenticated: Boolean(user),
         configured: authConfigured(env),
-        user,
+        localAuth: localAuthConfigured(env),
+        user: profile,
       });
+    }
+
+    if (url.pathname === "/api/auth/register") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      if (!localAuthConfigured(env)) {
+        return json({ error: "not_configured" }, 503);
+      }
+      const body = await readJsonBody(request);
+      if (!body) return json({ error: "invalid_body" }, 400);
+      const email = normalizeEmail(body.email);
+      const username = normalizeUsername(body.username);
+      const clientKey = body.key;
+      if (!isValidEmail(email)) {
+        return json({ error: "invalid_email" }, 400);
+      }
+      if (!isValidUsername(username)) {
+        return json({ error: "invalid_username" }, 400);
+      }
+      if (!isValidClientKey(clientKey)) {
+        return json({ error: "invalid_password" }, 400);
+      }
+      if (!(await ensureUsersTable(env))) {
+        return json({ error: "db_unavailable" }, 503);
+      }
+      if (await userBy(env, "email", email)) {
+        return json({ error: "email_taken" }, 409);
+      }
+      if (!(await usernameAvailable(env, username))) {
+        return json({ error: "username_taken" }, 409);
+      }
+      const now = Math.floor(Date.now() / 1000);
+      const sub = `local:${crypto.randomUUID()}`;
+      const passwordHash = await hashClientKey(
+        clientKey,
+        String(env.SESSION_SECRET)
+      );
+      try {
+        await env.DB.prepare(
+          "INSERT INTO users (sub, email, name, picture, username, password_hash, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        )
+          .bind(sub, email, username, "", username, passwordHash, now, now)
+          .run();
+      } catch {
+        return json({ error: "account_exists" }, 409);
+      }
+      const user: SessionUser = {
+        sub,
+        email,
+        name: username,
+        picture: "",
+      };
+      const res = json({ ok: true, user: { ...user, username } });
+      res.headers.append("Set-Cookie", await sessionCookie(user, env, url));
+      return res;
+    }
+
+    if (url.pathname === "/api/auth/login") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      if (!localAuthConfigured(env)) {
+        return json({ error: "not_configured" }, 503);
+      }
+      const body = await readJsonBody(request);
+      if (!body) return json({ error: "invalid_body" }, 400);
+      const email = normalizeEmail(body.email);
+      const clientKey = body.key;
+      if (!isValidEmail(email) || !isValidClientKey(clientKey)) {
+        return json({ error: "invalid_credentials" }, 401);
+      }
+      const row = await userBy(env, "email", email);
+      const expected = String(row?.password_hash || "");
+      const actual = await hashClientKey(
+        clientKey,
+        String(env.SESSION_SECRET)
+      );
+      // Compare even when the account is missing to keep the timing similar.
+      if (!row || !expected || !constantTimeEqual(actual, expected)) {
+        return json({ error: "invalid_credentials" }, 401);
+      }
+      try {
+        await env.DB.prepare(
+          "UPDATE users SET last_login_at = ? WHERE sub = ?"
+        )
+          .bind(Math.floor(Date.now() / 1000), row.sub)
+          .run();
+      } catch {
+        // login still works
+      }
+      const user: SessionUser = {
+        sub: row.sub,
+        email: row.email,
+        name: row.name || row.username || email,
+        picture: row.picture || "",
+      };
+      const res = json({
+        ok: true,
+        user: { ...user, username: row.username || "" },
+      });
+      res.headers.append("Set-Cookie", await sessionCookie(user, env, url));
+      return res;
+    }
+
+    if (url.pathname === "/api/auth/username") {
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const user = await sessionUser(request, env);
+      if (!user) return json({ error: "unauthorized" }, 401);
+      const body = await readJsonBody(request);
+      const username = normalizeUsername(body?.username);
+      if (!isValidUsername(username)) {
+        return json({ error: "invalid_username" }, 400);
+      }
+      if (!(await ensureUsersTable(env))) {
+        return json({ error: "db_unavailable" }, 503);
+      }
+      const existing = await userBy(env, "username", username);
+      if (existing && existing.sub !== user.sub) {
+        return json({ error: "username_taken" }, 409);
+      }
+      try {
+        await env.DB.prepare("UPDATE users SET username = ? WHERE sub = ?")
+          .bind(username, user.sub)
+          .run();
+      } catch {
+        return json({ error: "username_taken" }, 409);
+      }
+      return json({ ok: true, username });
     }
 
     if (url.pathname === "/api/auth/google") {
@@ -1962,8 +2223,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M28",
+        version: "M29",
         auth: authConfigured(env),
+        accounts: localAuthConfigured(env),
         ai: Boolean(env.AI) || nvidia,
         nvidia,
         db: Boolean(env.DB),

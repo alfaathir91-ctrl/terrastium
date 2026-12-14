@@ -101,7 +101,9 @@ export default function Nav({ variant = "landing" }: Props) {
                       referrerPolicy="no-referrer"
                     />
                   )}
-                  <span className="nav-user-name">{user.name || user.email}</span>
+                  <span className="nav-user-name">
+                    {user.username ? `@${user.username}` : user.name || user.email}
+                  </span>
                   <button
                     type="button"
                     className="btn ghost"
