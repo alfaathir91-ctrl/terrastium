@@ -23,6 +23,19 @@ export default function Nav({ variant = "landing" }: Props) {
   const [scrolled, setScrolled] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [open, setOpen] = React.useState(false);
+  const [videoLink, setVideoLink] = React.useState("");
+
+  function submitVideoLink(event: React.FormEvent) {
+    event.preventDefault();
+    const value = videoLink.trim();
+    if (!value) return;
+    try {
+      sessionStorage.setItem("terrastium-import-url", value);
+    } catch {
+      // Storage can be unavailable; the studio still accepts a pasted link.
+    }
+    window.location.href = "/dashboard";
+  }
 
   React.useEffect(() => {
     let frame = 0;
@@ -90,6 +103,25 @@ export default function Nav({ variant = "landing" }: Props) {
           )}
 
           <div className="nav-actions">
+            {variant === "landing" && (
+              <form className="nav-import" onSubmit={submitVideoLink}>
+                <Icon name="youtube" size={15} />
+                <input
+                  type="url"
+                  value={videoLink}
+                  onChange={(event) => setVideoLink(event.target.value)}
+                  placeholder={t("nav.videoLinkPlaceholder")}
+                  aria-label={t("nav.videoLink")}
+                />
+                <button
+                  type="submit"
+                  aria-label={t("nav.import")}
+                  disabled={!videoLink.trim()}
+                >
+                  <Icon name="arrow" size={14} />
+                </button>
+              </form>
+            )}
             {!authLoading &&
               (user ? (
                 <div className="nav-user">
@@ -147,8 +179,11 @@ export default function Nav({ variant = "landing" }: Props) {
               <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
             </button>
 
-            <a className="btn btn-primary nav-cta" href={variant === "landing" ? "/dashboard" : "/"}>
-              {variant === "landing" ? t("nav.openStudio") : t("nav.backHome")}
+            <a
+              className="btn btn-primary nav-cta"
+              href={variant === "landing" ? "/login?mode=signup" : "/"}
+            >
+              {variant === "landing" ? t("nav.freeSignup") : t("nav.backHome")}
               <Icon name="arrow" size={16} />
             </a>
 
@@ -166,6 +201,25 @@ export default function Nav({ variant = "landing" }: Props) {
 
         {open && (
           <div className="mobile-menu">
+            {variant === "landing" && (
+              <form className="nav-import nav-import-mobile" onSubmit={submitVideoLink}>
+                <Icon name="youtube" size={15} />
+                <input
+                  type="url"
+                  value={videoLink}
+                  onChange={(event) => setVideoLink(event.target.value)}
+                  placeholder={t("nav.videoLinkPlaceholder")}
+                  aria-label={t("nav.videoLink")}
+                />
+                <button
+                  type="submit"
+                  aria-label={t("nav.import")}
+                  disabled={!videoLink.trim()}
+                >
+                  <Icon name="arrow" size={14} />
+                </button>
+              </form>
+            )}
             {LINKS.map((link) => (
               <a
                 href={`${prefix}${link.href}`}
@@ -178,10 +232,10 @@ export default function Nav({ variant = "landing" }: Props) {
             ))}
             <a
               className="btn btn-primary mobile-menu-cta"
-              href={variant === "landing" ? "/dashboard" : "/"}
+              href={variant === "landing" ? "/login?mode=signup" : "/"}
               onClick={() => setOpen(false)}
             >
-              {variant === "landing" ? t("nav.openStudio") : t("nav.backHome")}
+              {variant === "landing" ? t("nav.freeSignup") : t("nav.backHome")}
               <Icon name="arrow" size={16} />
             </a>
             {!authLoading &&

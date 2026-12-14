@@ -336,6 +336,119 @@ h1, h2, h3 {
   background: linear-gradient(90deg, #6f7b86, #d5dce2, transparent);
 }
 
+/* Header video link, after OpusClip's "Video link" field. */
+.nav-import {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 4px 4px 11px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.2)),
+    rgba(10, 13, 16, 0.55);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme="light"] .nav-import {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(20, 26, 32, 0.06)),
+    rgba(236, 239, 242, 0.7);
+}
+
+.nav-import > .icon,
+.nav-import > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.nav-import input {
+  width: clamp(140px, 16vw, 220px);
+  min-width: 0;
+  padding: 4px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 13px;
+  outline: none;
+  box-shadow: none;
+}
+
+.nav-import input:focus {
+  box-shadow: none;
+}
+
+.nav-import input::placeholder {
+  color: var(--muted);
+}
+
+.nav-import button {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 6px;
+  background: linear-gradient(180deg, #e8edf1, #9aa5af);
+  color: #0c1014;
+  cursor: pointer;
+  transition: filter 0.18s ease;
+}
+
+.nav-import button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.nav-import button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.nav-actions .nav-import {
+  display: none;
+}
+
+.nav-import-mobile {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.nav-import-mobile input {
+  width: 100%;
+}
+
+@media (min-width: 1100px) {
+  .nav-actions .nav-import {
+    display: flex;
+  }
+}
+
+/* Between 901 and 1099px the header is too tight for the video field, so
+   the compact menu carries it instead. */
+@media (max-width: 1099px) {
+  .nav-links {
+    display: none;
+  }
+
+  .nav-toggle {
+    display: inline-grid;
+  }
+
+  .mobile-menu {
+    display: flex;
+  }
+
+  .nav-cta {
+    display: none;
+  }
+}
+
 /* ----------------------------------- hero --------------------------------- */
 
 .hero-bg .orb {

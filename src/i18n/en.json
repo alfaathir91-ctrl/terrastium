@@ -11,7 +11,11 @@
     "openStudio": "Open studio",
     "backHome": "Back to home",
     "openMenu": "Open menu",
-    "closeMenu": "Close menu"
+    "closeMenu": "Close menu",
+    "videoLink": "Video link",
+    "videoLinkPlaceholder": "Paste a YouTube link…",
+    "import": "Import video",
+    "freeSignup": "FREE SIGN UP!"
   },
   "hero": {
     "title": "Terrastium",

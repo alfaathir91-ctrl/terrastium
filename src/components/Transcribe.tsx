@@ -212,6 +212,19 @@ export default function Transcribe() {
     loadQuota();
   }, [loadQuota]);
 
+  // A link submitted from the landing header is waiting for the studio.
+  React.useEffect(() => {
+    try {
+      const pending = sessionStorage.getItem("terrastium-import-url");
+      if (pending) {
+        sessionStorage.removeItem("terrastium-import-url");
+        setUrlInput(pending);
+      }
+    } catch {
+      // Storage can be unavailable; the field stays empty.
+    }
+  }, []);
+
   React.useEffect(() => {
     if (!source?.url) return;
     return () => URL.revokeObjectURL(source.url);

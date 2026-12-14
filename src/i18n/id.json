@@ -11,7 +11,11 @@
     "openStudio": "Buka studio",
     "backHome": "Kembali ke beranda",
     "openMenu": "Buka menu",
-    "closeMenu": "Tutup menu"
+    "closeMenu": "Tutup menu",
+    "videoLink": "Link video",
+    "videoLinkPlaceholder": "Tempel link YouTube…",
+    "import": "Impor video",
+    "freeSignup": "FREE SIGN UP!"
   },
   "hero": {
     "title": "Terrastium",
