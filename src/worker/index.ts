@@ -1962,7 +1962,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return json({
         status: "ok",
         timestamp: Date.now(),
-        version: "M26",
+        version: "M28",
         auth: authConfigured(env),
         ai: Boolean(env.AI) || nvidia,
         nvidia,
