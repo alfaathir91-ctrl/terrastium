@@ -1,8 +1,39 @@
+import React from "react";
 import Nav from "./components/Nav";
 import Landing from "./components/Landing";
 import Footer from "./components/Footer";
 import DashboardPreview from "./components/DashboardPreview";
 import Login from "./components/Login";
+import { useAuth } from "./hooks/useAuth";
+import { useLanguage } from "./hooks/useLanguage";
+
+function AuthGate() {
+  const { loading, user } = useAuth();
+  const { t } = useLanguage();
+
+  React.useEffect(() => {
+    if (loading || user) return;
+    const next = window.location.pathname + window.location.search;
+    window.location.replace(`/login?next=${encodeURIComponent(next)}`);
+  }, [loading, user]);
+
+  return (
+    <main className="auth-gate">
+      <div className="auth-gate-card">
+        <span className="auth-gate-mark" aria-hidden="true" />
+        <span className="auth-gate-label mono">
+          {loading ? t("auth.gateChecking") : t("auth.gateRedirect")}
+        </span>
+      </div>
+    </main>
+  );
+}
+
+function RequireAuth({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading || !user) return <AuthGate />;
+  return <>{children}</>;
+}
 
 export default function App() {
   const path = window.location.pathname.replace(/\/+$/, "") || "/";
@@ -20,10 +51,10 @@ export default function App() {
           <Footer compact />
         </>
       ) : isDashboard ? (
-        <>
+        <RequireAuth>
           <DashboardPreview />
           <Footer compact />
-        </>
+        </RequireAuth>
       ) : (
         <>
           <Landing />

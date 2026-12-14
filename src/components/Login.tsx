@@ -27,6 +27,13 @@ function GoogleG() {
   );
 }
 
+function nextPath(): string {
+  const next = new URLSearchParams(window.location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//")
+    ? next
+    : "/dashboard";
+}
+
 const ERROR_KEYS: Record<string, string> = {
   not_configured: "auth.errorNotConfigured",
   invalid_state: "auth.errorInvalidState",
@@ -105,7 +112,7 @@ export default function Login() {
         setErrorCode(data?.error || "generic");
         return;
       }
-      window.location.href = "/dashboard";
+      window.location.href = nextPath();
     } catch {
       setErrorCode("generic");
     } finally {
@@ -192,6 +199,11 @@ export default function Login() {
                 {t("auth.signOut")}
               </button>
             </div>
+            {configured && (
+              <a className="auth-switch-google" href="/api/auth/google">
+                {t("auth.switchGoogle")}
+              </a>
+            )}
           </div>
         ) : (
           <>

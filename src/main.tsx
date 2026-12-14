@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
+import { AuthProvider } from "./hooks/useAuth";
 import "./styles/base.css";
 import "./styles/landing.css";
 import "./styles/sections.css";
@@ -12,6 +13,8 @@ import "./styles/titanium.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <App />
+    <AuthProvider>
+      <App />
+    </AuthProvider>
   </React.StrictMode>
 );

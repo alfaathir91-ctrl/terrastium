@@ -393,7 +393,7 @@
     "signIn": "Sign in",
     "signOut": "Sign out",
     "title": "Sign in to Terrastium",
-    "subtitle": "Optional — clips work without an account. Signing in just adds your Google profile.",
+    "subtitle": "Sign in to open the studio. Your clips stay yours.",
     "continueGoogle": "Continue with Google",
     "signedInAs": "Signed in as {email}",
     "goDashboard": "Open Studio",
@@ -425,6 +425,9 @@
     "errorShortPassword": "Password must be at least 8 characters.",
     "errorEmailTaken": "An account with this email already exists.",
     "errorUsernameTaken": "That username is already taken.",
-    "errorDbUnavailable": "Account service is unavailable right now."
+    "errorDbUnavailable": "Account service is unavailable right now.",
+    "gateChecking": "Checking your session…",
+    "gateRedirect": "Taking you to sign in…",
+    "switchGoogle": "Use another Google account"
   }
 }

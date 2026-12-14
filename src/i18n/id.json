@@ -393,7 +393,7 @@
     "signIn": "Masuk",
     "signOut": "Keluar",
     "title": "Masuk ke Terrastium",
-    "subtitle": "Opsional — klip tetap bisa dibuat tanpa akun. Masuk hanya menambahkan profil Google kamu.",
+    "subtitle": "Masuk untuk membuka studio. Klip kamu tetap milikmu.",
     "continueGoogle": "Lanjutkan dengan Google",
     "signedInAs": "Masuk sebagai {email}",
     "goDashboard": "Buka Studio",
@@ -425,6 +425,9 @@
     "errorShortPassword": "Kata sandi minimal 8 karakter.",
     "errorEmailTaken": "Akun dengan email ini sudah ada.",
     "errorUsernameTaken": "Username itu sudah dipakai.",
-    "errorDbUnavailable": "Layanan akun sedang tidak tersedia."
+    "errorDbUnavailable": "Layanan akun sedang tidak tersedia.",
+    "gateChecking": "Memeriksa sesi kamu…",
+    "gateRedirect": "Mengarahkan ke halaman masuk…",
+    "switchGoogle": "Gunakan akun Google lain"
   }
 }
