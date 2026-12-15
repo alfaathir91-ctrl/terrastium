@@ -459,7 +459,7 @@ export default function Transcribe() {
         setFlowState("processing");
       } catch {
         setSource({ name: "media-url", size: 0, kind: "video", url: parsed.target.url });
-        setError(t("transcribe.errorUrlLoaded"));
+        setError(t("transcribe.directLinkFailed"));
         setFlowState("error");
       }
       return;
@@ -603,12 +603,80 @@ export default function Transcribe() {
     }, 250);
     void sceneVideo.play().catch(() => {});
     try {
+      // Speech preflight: transcribe only the first minute before committing
+      // to a full realtime capture, so music/no-speech sources stop early
+      // instead of burning the whole daily quota. When the sample already
+      // covers the whole capture (short video or tight quota), reuse it.
+      const sampleCapSeconds = Math.min(60, captureCapSeconds);
+      const sample = await extractAudioFromMedia({
+        url: streamAudioUrl,
+        maxSeconds: sampleCapSeconds,
+        kind: "audio",
+        onProgress: (pct) =>
+          setExtractPct(
+            sampleCapSeconds >= captureCapSeconds
+              ? pct
+              : Math.round(pct * 0.25)
+          ),
+        signal: controller.signal,
+      });
+      const preRes = await fetch(
+        `/api/transcribe?duration=${encodeURIComponent(sample.duration.toFixed(2))}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": sample.blob.type || sample.mime },
+          body: sample.blob,
+        }
+      );
+      const preData = await preRes.json().catch(() => null);
+      loadQuota();
+      if (!preRes.ok) {
+        setError(
+          preRes.status === 429
+            ? t("transcribe.errorQuota")
+            : t("transcribe.errorGeneric")
+        );
+        setFlowState("error");
+        return;
+      }
+      if (!preData?.segments?.length) {
+        setError(t("transcribe.noSpeech"));
+        setFlowState("error");
+        return;
+      }
+      const metaDuration = source.durationSeconds || 0;
+      const sampleCoversAll =
+        sampleCapSeconds >= captureCapSeconds ||
+        (metaDuration > 0 && sample.duration >= metaDuration - 2);
+      if (sampleCoversAll) {
+        const sampleExt = sample.mime.includes("mp4")
+          ? "m4a"
+          : sample.mime.includes("ogg")
+            ? "ogg"
+            : "webm";
+        const sampleBase = (source.name || `youtube-${videoId}`).replace(
+          /\.[^.]+$/,
+          ""
+        );
+        setUpload(
+          new File([sample.blob], `${sampleBase}.${sampleExt}`, {
+            type: sample.mime,
+          })
+        );
+        if (sample.energyProfile?.length) setEnergyProfile(sample.energyProfile);
+        if (sample.duration > 0) setDuration(sample.duration);
+        setResult(preData as TranscribeResult);
+        setResultId((id) => id + 1);
+        setFlowState("ready");
+        return;
+      }
+      setExtractPct(25);
       const { blob, mime, duration: extractedDuration, energyProfile: ytEnergy } =
         await extractAudioFromMedia({
           url: streamAudioUrl,
           maxSeconds: captureCapSeconds,
           kind: "audio",
-          onProgress: (pct) => setExtractPct(pct),
+          onProgress: (pct) => setExtractPct(25 + Math.round(pct * 0.75)),
           signal: controller.signal,
         });
       const ext = mime.includes("mp4")

@@ -242,6 +242,7 @@
     "ytUseLink": "Pakai link YouTube langsung",
     "ytResolving": "Mengambil stream…",
     "ytEstimate": "Video diputar dan direkam sekitar {seconds} detik secara real time, dan memakai kuota harian sejumlah yang sama.",
+    "directLinkFailed": "Link media itu gagal dimuat. Periksa URL-nya, atau unggah file aslinya.",
     "ytLinkReady": "Link YouTube siap",
     "ytLinkFailed": "Stream YouTube ini gagal dimuat sekarang. Lampirkan file aslinya saja."
   },
