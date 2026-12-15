@@ -11,6 +11,7 @@ import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
 import type { GenSettings } from "./GenerationSettings";
+import { CAPTION_STYLES } from "../lib/exportVideo";
 import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
@@ -27,6 +28,39 @@ import type {
 
 const MAX_SOURCE_BYTES = 500 * 1024 * 1024;
 const MAX_SOURCE_MB = Math.round(MAX_SOURCE_BYTES / 1024 / 1024);
+
+const GEN_SETTINGS_KEY = "terrastium-gen-settings";
+const DEFAULT_GEN_SETTINGS: GenSettings = {
+  clipCount: 5,
+  aspect: "9:16",
+  style: "clean",
+  focus: "",
+};
+
+function loadGenSettings(): GenSettings {
+  try {
+    const raw = localStorage.getItem(GEN_SETTINGS_KEY);
+    if (!raw) return DEFAULT_GEN_SETTINGS;
+    const parsed = JSON.parse(raw) as Partial<GenSettings>;
+    return {
+      clipCount: [5, 10, 15, 20, 25].includes(Number(parsed.clipCount))
+        ? Number(parsed.clipCount)
+        : DEFAULT_GEN_SETTINGS.clipCount,
+      aspect: (["9:16", "1:1", "16:9"] as GenSettings["aspect"][]).includes(
+        parsed.aspect as GenSettings["aspect"]
+      )
+        ? (parsed.aspect as GenSettings["aspect"])
+        : DEFAULT_GEN_SETTINGS.aspect,
+      style: CAPTION_STYLES.includes(parsed.style as GenSettings["style"])
+        ? (parsed.style as GenSettings["style"])
+        : DEFAULT_GEN_SETTINGS.style,
+      focus:
+        typeof parsed.focus === "string" ? parsed.focus.slice(0, 120) : "",
+    };
+  } catch {
+    return DEFAULT_GEN_SETTINGS;
+  }
+}
 
 type Segment = { start: number; end: number; text: string };
 
@@ -189,12 +223,8 @@ export default function Transcribe() {
   const [exportMultiTarget, setExportMultiTarget] = React.useState<
     HighlightClip[] | null
   >(null);
-  const [genSettings, setGenSettings] = React.useState<GenSettings>({
-    clipCount: 5,
-    aspect: "9:16",
-    style: "clean",
-    focus: "",
-  });
+  const [genSettings, setGenSettings] =
+    React.useState<GenSettings>(loadGenSettings);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
   const [forceRegenerate, setForceRegenerate] = React.useState(false);
   const [urlInput, setUrlInput] = React.useState("");
@@ -212,6 +242,14 @@ export default function Transcribe() {
   }
 
   hasResultRef.current = !!result;
+
+  React.useEffect(() => {
+    try {
+      localStorage.setItem(GEN_SETTINGS_KEY, JSON.stringify(genSettings));
+    } catch {
+      // Storage unavailable; settings still apply for this session.
+    }
+  }, [genSettings]);
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 300;
   const maxRequestBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
@@ -395,6 +433,7 @@ export default function Transcribe() {
     setPoseProfile([]);
     setObjectProfile([]);
     setError("");
+    setUrlInput("");
     setRightsConfirmed(false);
     setFlowState("idle");
   }
@@ -1414,6 +1453,7 @@ export default function Transcribe() {
                     ) {
                       setForceRegenerate(false);
                       setRegenerateCount((count) => count + 1);
+                      if (result) goTo("highlights");
                     }
                   }}
                   onPickSource={openNewImport}

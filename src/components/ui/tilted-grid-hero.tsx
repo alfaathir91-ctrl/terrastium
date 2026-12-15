@@ -301,6 +301,8 @@ export function TiltedGridHero({
                     <img
                       src={img.src}
                       alt={k === 0 ? (img.alt ?? "") : ""}
+                      loading="lazy"
+                      decoding="async"
                       draggable={false}
                       className="tilted-grid-image"
                       style={{

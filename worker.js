@@ -2302,19 +2302,7 @@ async function handle(request, env, _ctx) {
     }
     if (url.pathname === "/api/health") {
       if (!await requireSession(request, env)) return unauthorized();
-      const nvidia = Boolean(nvidiaApiKey(env));
-      return json({
-        status: "ok",
-        timestamp: Date.now(),
-        version: "M29",
-        auth: authConfigured(env),
-        accounts: localAuthConfigured(env),
-        ai: Boolean(env.AI) || nvidia,
-        nvidia,
-        db: Boolean(env.DB),
-        yt_streams: pipedInstances(env).length + invidiousInstances(env).length > 0,
-        highlights: nvidia ? nvidiaModel(env) : HIGHLIGHT_MODEL
-      });
+      return json({ status: "ok", timestamp: Date.now() });
     }
     if (url.pathname === "/api/db") {
       if (!await requireSession(request, env)) return unauthorized();

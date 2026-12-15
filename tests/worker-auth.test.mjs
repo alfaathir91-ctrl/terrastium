@@ -116,3 +116,23 @@ test("API responses and preflight do not allow cross-origin access", async () =>
   );
   assert.equal(preflight.headers.get("access-control-allow-origin"), null);
 });
+
+test("logout clears the session cookie", async () => {
+  const res = await call("/api/auth/logout", {
+    cookie: await sessionCookie(),
+    method: "POST",
+  });
+  assert.equal(res.status, 200);
+  const setCookie = res.headers.get("set-cookie") || "";
+  assert.ok(setCookie.includes(`${SESSION_COOKIE}=`));
+  assert.ok(setCookie.includes("Max-Age=0"));
+});
+
+test("health endpoint exposes no deployment details", async () => {
+  const res = await call("/api/health", { cookie: await sessionCookie() });
+  assert.equal(res.status, 200);
+  assert.deepEqual(Object.keys(JSON.parse(res.text)).sort(), [
+    "status",
+    "timestamp",
+  ]);
+});
