@@ -42,6 +42,7 @@ type Props = {
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
   onClipsChange?: (clips: HighlightClip[]) => void;
+  onGoImport?: () => void;
 };
 
 type CachedHighlights = {
@@ -134,6 +135,7 @@ export default function Highlights({
   onExport,
   onExportMulti,
   onClipsChange,
+  onGoImport,
 }: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>([]);
@@ -518,7 +520,18 @@ export default function Highlights({
       )}
 
       {loaded && clips.length === 0 && !error && (
-        <p className="muted">{t("highlights.empty")}</p>
+        <div className="studio-panel studio-empty">
+          <span className="studio-empty-icon">
+            <Icon name="sparkles" size={22} />
+          </span>
+          <strong>{t("highlights.empty")}</strong>
+          {onGoImport && (
+            <button type="button" className="btn btn-glass" onClick={onGoImport}>
+              <Icon name="upload" size={15} />
+              {t("studio.overview.openImport")}
+            </button>
+          )}
+        </div>
       )}
 
       {clips.length > 0 && (

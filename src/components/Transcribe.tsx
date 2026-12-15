@@ -1325,6 +1325,7 @@ export default function Transcribe() {
                 {result ? (
                   <TranscriptPanel
                     text={result.text}
+                    vtt={result.vtt}
                     segments={result.segments}
                     duration={result.duration}
                     language={result.language}
@@ -1414,6 +1415,7 @@ export default function Transcribe() {
                           : undefined
                       }
                       onClipsChange={handleClipsChange}
+                      onGoImport={openNewImport}
                     />
                   )}
                 </div>

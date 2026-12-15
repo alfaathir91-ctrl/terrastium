@@ -1,11 +1,13 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
+import { segmentsToSrt } from "../lib/transcriptExport";
 
 type Segment = { start: number; end: number; text: string };
 
 type Props = {
   text: string;
+  vtt?: string;
   segments: Segment[];
   duration: number;
   language: string | null;
@@ -37,6 +39,7 @@ function downloadText(name: string, text: string) {
 
 export default function TranscriptPanel({
   text,
+  vtt,
   segments,
   duration,
   language,
@@ -47,6 +50,13 @@ export default function TranscriptPanel({
   onContinue,
 }: Props) {
   const { t } = useLanguage();
+  const [query, setQuery] = React.useState("");
+  const needle = query.trim().toLowerCase();
+  const visibleSegments = needle
+    ? segments.filter((segment) =>
+        segment.text.toLowerCase().includes(needle)
+      )
+    : segments;
   const [copied, setCopied] = React.useState(false);
   const copiedTimer = React.useRef<number | null>(null);
 
@@ -104,12 +114,57 @@ export default function TranscriptPanel({
               <Icon name="download" size={15} />
               {t("studio.transcript.download")}
             </button>
+            <button
+              type="button"
+              className="btn btn-glass"
+              onClick={() =>
+                downloadText("terrastium-transcript.srt", segmentsToSrt(segments))
+              }
+              disabled={!segments.length}
+            >
+              <Icon name="download" size={15} />
+              {t("studio.transcript.downloadSrt")}
+            </button>
+            <button
+              type="button"
+              className="btn btn-glass"
+              onClick={() => downloadText("terrastium-transcript.vtt", vtt || "")}
+              disabled={!segments.length || !vtt}
+            >
+              <Icon name="download" size={15} />
+              {t("studio.transcript.downloadVtt")}
+            </button>
           </div>
         </header>
 
+        {segments.length > 0 && (
+          <div className="transcript-search">
+            <input
+              className="trim-input"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={t("studio.transcript.searchPlaceholder")}
+              aria-label={t("studio.transcript.searchPlaceholder")}
+            />
+            {needle && (
+              <span className="muted tiny" role="status">
+                {t("studio.transcript.searchResults", {
+                  count: visibleSegments.length,
+                })}
+              </span>
+            )}
+          </div>
+        )}
+
         {segments.length ? (
           <div className="transcript-body">
-            {segments.map((segment, index) => (
+            {!visibleSegments.length && (
+              <p className="muted tiny transcript-no-results">
+                {t("studio.transcript.searchEmpty")}
+              </p>
+            )}
+            {visibleSegments.map((segment, index) => (
               <button
                 type="button"
                 className="transcript-segment"

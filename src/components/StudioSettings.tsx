@@ -188,6 +188,9 @@ export default function StudioSettings({
                 count: quota.highlight_remaining,
               })}
             </p>
+            <p className="muted tiny settings-hint">
+              {t("studio.settings.resetsAt")}
+            </p>
           </>
         ) : (
           <p className="muted tiny">{t("studio.settings.limitEmpty")}</p>
