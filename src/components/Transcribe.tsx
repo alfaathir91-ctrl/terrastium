@@ -74,6 +74,7 @@ type FlowState =
   | "preview"
   | "sourceRequired"
   | "processing"
+  | "ready"
   | "error";
 
 function formatTime(totalSeconds: number) {
@@ -688,6 +689,7 @@ export default function Transcribe() {
 
       setResult(data as TranscribeResult);
       setResultId((id) => id + 1);
+      setFlowState("ready");
       setExportTarget(null);
       loadQuota();
     } catch {

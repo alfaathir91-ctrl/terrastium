@@ -206,6 +206,7 @@
       "preview": "Pratinjau siap",
       "sourceRequired": "File sumber diperlukan",
       "processing": "Memproses",
+      "ready": "Klip siap",
       "error": "Error"
     },
     "importError": {
@@ -234,11 +235,11 @@
     "settings": "Pengaturan",
     "regenerate": "Buat ulang",
     "errorUrlLoaded": "URL ini sudah dimuat.",
-    "generationSummary": "{count} klip ? {aspect} ? caption {style}",
+    "generationSummary": "{count} klip · {aspect} · caption {style}",
     "audioNote": "Audio besar dipotong ke {maxMin} menit pertama sebelum transkripsi.",
     "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek.",
     "ytUseLink": "Pakai link YouTube langsung",
-    "ytResolving": "Mengambil stream?",
+    "ytResolving": "Mengambil stream…",
     "ytLinkReady": "Link YouTube siap",
     "ytLinkFailed": "Stream YouTube ini gagal dimuat sekarang. Lampirkan file aslinya saja."
   },

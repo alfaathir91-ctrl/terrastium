@@ -206,6 +206,7 @@
       "preview": "Preview ready",
       "sourceRequired": "Source file required",
       "processing": "Processing",
+      "ready": "Clips ready",
       "error": "Error"
     },
     "importError": {
@@ -234,11 +235,11 @@
     "settings": "Settings",
     "regenerate": "Regenerate",
     "errorUrlLoaded": "This URL is already loaded.",
-    "generationSummary": "{count} clips ? {aspect} ? {style} captions",
+    "generationSummary": "{count} clips · {aspect} · {style} captions",
     "audioNote": "Large audio is trimmed to the first {maxMin} minutes before transcription.",
     "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file.",
     "ytUseLink": "Use YouTube link directly",
-    "ytResolving": "Resolving stream?",
+    "ytResolving": "Resolving stream…",
     "ytLinkReady": "YouTube link ready",
     "ytLinkFailed": "Could not load this YouTube stream right now. Attach the original file instead."
   },
