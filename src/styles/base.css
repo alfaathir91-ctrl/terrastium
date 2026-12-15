@@ -891,6 +891,11 @@ ol {
     gap: 0.4rem;
   }
 
+  .nav-context,
+  .nav-user-name {
+    display: none;
+  }
+
   .icon-btn {
     width: 36px;
     height: 36px;

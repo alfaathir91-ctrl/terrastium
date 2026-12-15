@@ -194,7 +194,6 @@ export default function Transcribe() {
     style: "clean",
     focus: "",
   });
-  const [settingsOpen, setSettingsOpen] = React.useState(false);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
   const [forceRegenerate, setForceRegenerate] = React.useState(false);
   const [urlInput, setUrlInput] = React.useState("");
@@ -329,6 +328,7 @@ export default function Transcribe() {
     setError("");
     setResult(null);
     setClips([]);
+    setRightsConfirmed(false);
     setExportTarget(null);
     setExportMultiTarget(null);
     setDuration(0);
@@ -742,7 +742,8 @@ export default function Transcribe() {
   };
 
   const openNewImport = () => {
-    if (source) reset();
+    // Keep the current project until a new file is actually chosen, so
+    // cancelling the file dialog does not destroy the user's work.
     inputRef.current?.click();
     goTo("import");
   };
