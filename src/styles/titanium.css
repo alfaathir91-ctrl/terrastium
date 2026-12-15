@@ -561,6 +561,75 @@ h1, h2, h3 {
   pointer-events: none;
 }
 
+/* Interactive dot field + pointer tilt (21st dot-grid hero pattern). */
+.hero-dot-grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0.85;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 28%,
+    #000 78%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 28%,
+    #000 78%,
+    transparent 100%
+  );
+}
+
+.hero-demo {
+  transform: perspective(1100px) rotateX(calc(var(--my, 0) * -3deg))
+    rotateY(calc(var(--mx, 0) * 4deg));
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.float-card {
+  translate: calc(var(--mx, 0) * 10px) calc(var(--my, 0) * 7px);
+}
+
+/* Trailing cursor ring (fine pointers only; native cursor stays). */
+.cursor-ring-dot,
+.cursor-ring-ring {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: 0;
+}
+
+.cursor-ring-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+.cursor-ring-ring {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border-strong);
+  background: var(--accent-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-demo {
+    transform: none;
+    transition: none;
+  }
+
+  .float-card {
+    translate: none;
+  }
+}
+
 @keyframes titanium-grid {
   from {
     transform: rotateX(62deg) translateY(0);

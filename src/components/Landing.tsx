@@ -3,6 +3,8 @@ import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
+import HeroDotGrid from "./HeroDotGrid";
+import CursorRing from "./CursorRing";
 import { TiltedGridHero, type TiltedGridImage } from "./ui/tilted-grid-hero";
 import { queueVideoImport } from "../lib/importQueue";
 
@@ -577,14 +579,35 @@ function TrackingSection() {
 export default function Landing() {
   const { t } = useLanguage();
 
+  function onHeroPointer(event: React.PointerEvent<HTMLElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+    const y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
+    event.currentTarget.style.setProperty("--mx", x.toFixed(3));
+    event.currentTarget.style.setProperty("--my", y.toFixed(3));
+  }
+
+  function onHeroLeave(event: React.PointerEvent<HTMLElement>) {
+    event.currentTarget.style.setProperty("--mx", "0");
+    event.currentTarget.style.setProperty("--my", "0");
+  }
+
   return (
     <main className="landing">
-      <section className="hero" id="top">
+      <CursorRing />
+      <section
+        className="hero"
+        id="top"
+        onPointerMove={onHeroPointer}
+        onPointerLeave={onHeroLeave}
+      >
         <div className="hero-bg" aria-hidden="true">
           <span className="orb orb-a" />
           <span className="orb orb-b" />
           <span className="orb orb-c" />
           <span className="hero-grid" />
+          <HeroDotGrid />
         </div>
 
         <div className="shell hero-shell">

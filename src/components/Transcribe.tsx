@@ -894,6 +894,13 @@ export default function Transcribe() {
   const goTo = (next: StudioView) => {
     navigate(next);
     setRailOpen(false);
+    if (next === "import") {
+      window.setTimeout(() => {
+        document
+          .querySelector<HTMLInputElement>(".url-row input")
+          ?.focus({ preventScroll: true });
+      }, 60);
+    }
   };
 
   const openNewImport = () => {
