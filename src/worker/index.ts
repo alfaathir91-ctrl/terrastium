@@ -611,6 +611,20 @@ async function sessionUser(
   return verifySession(token, String(env.SESSION_SECRET));
 }
 
+// Every studio API is behind this gate. The landing page and the auth
+// endpoints stay public; nothing else consumes quota or reaches an upstream.
+async function requireSession(
+  request: Request,
+  env: any
+): Promise<SessionUser | null> {
+  if (!env.SESSION_SECRET) return null;
+  return sessionUser(request, env);
+}
+
+function unauthorized(): Response {
+  return json({ error: "unauthorized" }, 401);
+}
+
 async function sessionCookie(
   user: SessionUser,
   env: any,
@@ -768,9 +782,7 @@ function json(data: unknown, status = 200) {
     headers: {
       "Content-Type": "application/json",
       "Cache-Control": "no-store",
-      "Access-Control-Allow-Origin": "*",
-      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-      "Access-Control-Allow-Headers": "Content-Type",
+      "X-Content-Type-Options": "nosniff",
     },
   });
 }
@@ -1652,19 +1664,13 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       return env.ASSETS.fetch(request);
     }
 
+    // No cross-origin API access: the studio is same-origin only.
     if (request.method === "OPTIONS") {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": "*",
-          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type",
-          "Access-Control-Max-Age": "86400",
-        },
-      });
+      return new Response(null, { status: 204 });
     }
 
     if (url.pathname === "/api/proxy-media") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
       let parsed: URL;
       try { parsed = new URL(url.searchParams.get("url") || ""); } catch { return json({ error: "Invalid URL" }, 400); }
@@ -1704,6 +1710,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         // Metadata-only YouTube import. No video/audio is downloaded, scraped,
     // proxied or cached. The key stays in a Worker secret.
     if (url.pathname === "/api/youtube/metadata") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "GET") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -1762,6 +1769,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     // Caption text for AI highlight detection. No audiovisual content is
     // downloaded, scraped, proxied or cached.
     if (url.pathname === "/api/youtube/transcript") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "GET") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -1803,6 +1811,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     // Resolve a YouTube link to direct-import streams. Returns only our own
     // /api/yt-media paths (videoId + itag), never signed upstream URLs.
     if (url.pathname === "/api/youtube/streams") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "GET") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -1842,6 +1851,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     // for a validated videoId + allowlisted itag; the signed upstream URL is
     // resolved (and re-validated) server-side on every request.
     if (url.pathname === "/api/yt-media") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "GET" && request.method !== "HEAD") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -1906,6 +1916,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     // URLs here so /api/yt-media can range-proxy them. Only validated
     // googlevideo /videoplayback URLs on allowlisted itags are stored.
     if (url.pathname === "/api/yt-media/register") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -2219,6 +2230,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     }
 
     if (url.pathname === "/api/health") {
+      if (!(await requireSession(request, env))) return unauthorized();
       const nvidia = Boolean(nvidiaApiKey(env));
       return json({
         status: "ok",
@@ -2236,6 +2248,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     }
 
     if (url.pathname === "/api/db") {
+      if (!(await requireSession(request, env))) return unauthorized();
       try {
         const result = await env.DB.prepare("SELECT 1 AS ok").all();
         return json({ ok: result.results[0].ok });
@@ -2245,6 +2258,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     }
 
     if (url.pathname === "/api/quota") {
+      if (!(await requireSession(request, env))) return unauthorized();
       const day = todayUTC();
       const usage = await usageForDay(env, day);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
@@ -2263,6 +2277,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     }
 
     if (url.pathname === "/api/transcribe") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -2354,6 +2369,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     }
 
     if (url.pathname === "/api/highlights") {
+      if (!(await requireSession(request, env))) return unauthorized();
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
       }

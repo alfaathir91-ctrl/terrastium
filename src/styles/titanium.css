@@ -2495,6 +2495,46 @@ select:focus,
   font-size: 0.7rem;
 }
 
+.settings-account-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.settings-account-info {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.settings-account-info > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.settings-account-info strong {
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.settings-account-info .muted.tiny {
+  font-size: 0.7rem;
+}
+
+.settings-signout {
+  flex: 0 0 auto;
+  gap: 0.5rem;
+}
+
 @media (max-width: 1024px) {
   .studio-shell {
     grid-template-columns: 1fr;

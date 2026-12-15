@@ -20,7 +20,7 @@ const LINKS = [
 export default function Nav({ variant = "landing" }: Props) {
   const { t, lang, setLang } = useLanguage();
   const { theme, toggle } = useTheme();
-  const { user, configured, loading: authLoading, logout } = useAuth();
+  const { user, configured, loading: authLoading } = useAuth();
   const [scrolled, setScrolled] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [open, setOpen] = React.useState(false);
@@ -133,13 +133,6 @@ export default function Nav({ variant = "landing" }: Props) {
                   <span className="nav-user-name">
                     {user.username ? `@${user.username}` : user.name || user.email}
                   </span>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => void logout()}
-                  >
-                    {t("auth.signOut")}
-                  </button>
                 </div>
               ) : configured ? (
                 <a className="btn ghost nav-signin" href="/login">
@@ -176,13 +169,12 @@ export default function Nav({ variant = "landing" }: Props) {
               <Icon name={theme === "dark" ? "sun" : "moon"} size={18} />
             </button>
 
-            <a
-              className="btn btn-primary nav-cta"
-              href={variant === "landing" ? "/login?mode=signup" : "/"}
-            >
-              {variant === "landing" ? t("nav.freeSignup") : t("nav.backHome")}
-              <Icon name="arrow" size={16} />
-            </a>
+            {variant === "landing" && (
+              <a className="btn btn-primary nav-cta" href="/login?mode=signup">
+                {t("nav.freeSignup")}
+                <Icon name="arrow" size={16} />
+              </a>
+            )}
 
             <button
               type="button"
@@ -227,35 +219,25 @@ export default function Nav({ variant = "landing" }: Props) {
                 <Icon name="arrow-up-right" size={15} />
               </a>
             ))}
-            <a
-              className="btn btn-primary mobile-menu-cta"
-              href={variant === "landing" ? "/login?mode=signup" : "/"}
-              onClick={() => setOpen(false)}
-            >
-              {variant === "landing" ? t("nav.freeSignup") : t("nav.backHome")}
-              <Icon name="arrow" size={16} />
-            </a>
-            {!authLoading &&
-              (user ? (
-                <button
-                  type="button"
-                  className="btn ghost mobile-menu-cta"
-                  onClick={() => {
-                    setOpen(false);
-                    void logout();
-                  }}
-                >
-                  {t("auth.signOut")}
-                </button>
-              ) : configured ? (
-                <a
-                  className="btn ghost mobile-menu-cta"
-                  href="/login"
-                  onClick={() => setOpen(false)}
-                >
-                  {t("auth.signIn")}
-                </a>
-              ) : null)}
+            {variant === "landing" && (
+              <a
+                className="btn btn-primary mobile-menu-cta"
+                href="/login?mode=signup"
+                onClick={() => setOpen(false)}
+              >
+                {t("nav.freeSignup")}
+                <Icon name="arrow" size={16} />
+              </a>
+            )}
+            {!authLoading && !user && configured && (
+              <a
+                className="btn ghost mobile-menu-cta"
+                href="/login"
+                onClick={() => setOpen(false)}
+              >
+                {t("auth.signIn")}
+              </a>
+            )}
           </div>
         )}
       </header>

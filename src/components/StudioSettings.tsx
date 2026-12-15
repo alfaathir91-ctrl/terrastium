@@ -1,5 +1,6 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
+import { useAuth } from "../hooks/useAuth";
 import Icon from "./Icon";
 import StylePicker from "./StylePicker";
 import type { GenSettings } from "./GenerationSettings";
@@ -27,6 +28,8 @@ export default function StudioSettings({
   onPickSource,
 }: Props) {
   const { t } = useLanguage();
+  const { user, logout } = useAuth();
+  const [signingOut, setSigningOut] = React.useState(false);
   const [clipCount, setClipCount] = React.useState(settings.clipCount);
   const [aspect, setAspect] = React.useState<GenSettings["aspect"]>(settings.aspect);
   const [style, setStyle] = React.useState<GenSettings["style"]>(settings.style);
@@ -47,6 +50,12 @@ export default function StudioSettings({
       style,
       focus: focus.trim(),
     });
+  }
+
+  async function signOut() {
+    setSigningOut(true);
+    await logout();
+    window.location.replace("/login");
   }
 
   const usedPct = quota
@@ -187,6 +196,42 @@ export default function StudioSettings({
           <Icon name="upload" size={15} />
           {t("studio.settings.replaceSource")}
         </button>
+      </section>
+
+      <section className="settings-card settings-account">
+        <header className="settings-head">
+          <span className="overview-label">{t("studio.settings.account")}</span>
+          <p className="muted tiny">{t("studio.settings.accountBody")}</p>
+        </header>
+        <div className="settings-account-body">
+          <div className="settings-account-info">
+            {user?.picture && (
+              <img
+                className="nav-avatar"
+                src={user.picture}
+                alt=""
+                referrerPolicy="no-referrer"
+              />
+            )}
+            <div>
+              <strong>
+                {user?.username
+                  ? `@${user.username}`
+                  : user?.name || user?.email || t("studio.settings.accountEmpty")}
+              </strong>
+              <span className="muted tiny">{user?.email || "—"}</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn btn-glass settings-signout"
+            onClick={signOut}
+            disabled={signingOut}
+          >
+            <Icon name="close" size={15} />
+            {t("auth.signOut")}
+          </button>
+        </div>
       </section>
 
       <footer className="settings-actions">
