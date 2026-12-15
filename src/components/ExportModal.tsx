@@ -59,6 +59,28 @@ export default function ExportModal({
   const abortRef = React.useRef<AbortController | null>(null);
   const supported = React.useMemo(() => canExportVideo(), []);
 
+  // Trim/extend within the transcribed range.
+  const trimMax = Math.max(
+    1,
+    clip.end,
+    ...segments.map((segment) => segment.end)
+  );
+  const [trimStart, setTrimStart] = React.useState(clip.start);
+  const [trimEnd, setTrimEnd] = React.useState(clip.end);
+
+  function onTrimStart(value: number) {
+    setTrimStart(Math.min(Math.max(0, value), trimEnd - 0.5));
+  }
+
+  function onTrimEnd(value: number) {
+    setTrimEnd(Math.max(Math.min(trimMax, value), trimStart + 0.5));
+  }
+
+  function resetTrim() {
+    setTrimStart(clip.start);
+    setTrimEnd(clip.end);
+  }
+
   React.useEffect(() => {
     return () => {
       abortRef.current?.abort();
@@ -104,10 +126,10 @@ export default function ExportModal({
       setBlobUrl("");
     }
 
-    const cues = buildCues(segments, clip.start, clip.end);
+    const cues = buildCues(segments, trimStart, trimEnd);
     const wordCues =
       styleRef.current === "karaoke"
-        ? buildWordCues(segments, clip.start, clip.end)
+        ? buildWordCues(segments, trimStart, trimEnd)
         : undefined;
 
     try {
@@ -115,8 +137,8 @@ export default function ExportModal({
         sourceUrl,
         audioUrl,
         kind,
-        start: clip.start,
-        end: clip.end,
+        start: trimStart,
+        end: trimEnd,
         cues,
         wordCues,
         style: styleRef.current,
@@ -146,7 +168,7 @@ export default function ExportModal({
 
       const link = document.createElement("a");
       link.href = url;
-      link.download = `terrastium-${formatTime(clip.start).replace(":", "-")}.webm`;
+      link.download = `terrastium-${formatTime(trimStart).replace(":", "-")}.webm`;
       link.click();
     } catch (err) {
       const message = String((err as Error)?.message || err);
@@ -180,8 +202,8 @@ export default function ExportModal({
           <div>
             <h3>{t("export.title")}</h3>
             <span className="muted mono">
-              {formatTime(clip.start)} – {formatTime(clip.end)} ·{" "}
-              {Math.max(1, Math.round(clip.end - clip.start))}s
+              {formatTime(trimStart)} – {formatTime(trimEnd)} ·{" "}
+              {Math.max(1, Math.round(trimEnd - trimStart))}s
             </span>
           </div>
           <button
@@ -195,6 +217,67 @@ export default function ExportModal({
         </header>
 
         <p className="muted">{t("export.subtitle")}</p>
+
+        <div className="trim-block">
+          <span className="muted tiny" id="export-trim-label">
+            {t("export.trimTitle")}
+          </span>
+          <div className="trim-track" aria-hidden="true">
+            <span
+              className="trim-selection"
+              style={{
+                left: `${(trimStart / trimMax) * 100}%`,
+                width: `${((trimEnd - trimStart) / trimMax) * 100}%`,
+              }}
+            />
+          </div>
+          <div className="trim-sliders">
+            <label className="trim-slider">
+              <span>{t("export.trimStart")}</span>
+              <input
+                type="range"
+                min={0}
+                max={trimMax}
+                step={0.1}
+                value={trimStart}
+                disabled={running}
+                onChange={(event) => onTrimStart(Number(event.target.value))}
+                aria-label={t("export.trimStart")}
+              />
+              <span className="mono">{formatTime(trimStart)}</span>
+            </label>
+            <label className="trim-slider">
+              <span>{t("export.trimEnd")}</span>
+              <input
+                type="range"
+                min={0}
+                max={trimMax}
+                step={0.1}
+                value={trimEnd}
+                disabled={running}
+                onChange={(event) => onTrimEnd(Number(event.target.value))}
+                aria-label={t("export.trimEnd")}
+              />
+              <span className="mono">{formatTime(trimEnd)}</span>
+            </label>
+          </div>
+          <div className="trim-foot">
+            <span className="muted tiny">
+              {t("export.trimDuration", {
+                seconds: (trimEnd - trimStart).toFixed(1),
+                total: trimMax.toFixed(1),
+              })}
+            </span>
+            <button
+              type="button"
+              className="btn ghost trim-reset"
+              onClick={resetTrim}
+              disabled={running}
+            >
+              {t("export.trimReset")}
+            </button>
+          </div>
+        </div>
 
         <div className="style-row">
           <span className="muted tiny" id="export-style-label">

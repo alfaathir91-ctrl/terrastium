@@ -2297,6 +2297,81 @@ select:focus,
   padding: 0.75rem 0.25rem;
 }
 
+/* Export trimmer */
+
+.trim-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem 1.1rem;
+  margin-bottom: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.trim-track {
+  position: relative;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-tint);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.trim-selection {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  opacity: 0.85;
+}
+
+.trim-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.trim-slider {
+  display: grid;
+  grid-template-columns: 44px 1fr 52px;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
+.trim-slider input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.trim-slider input[type="range"]:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.trim-slider .mono {
+  font-size: 0.72rem;
+  text-align: right;
+  color: var(--text);
+}
+
+.trim-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.trim-reset {
+  min-height: 30px;
+  padding: 0.3rem 0.7rem;
+  font-size: 0.72rem;
+}
+
 .transcript-body {
   display: flex;
   flex-direction: column;

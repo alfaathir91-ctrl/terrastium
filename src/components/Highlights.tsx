@@ -165,6 +165,7 @@ export default function Highlights({
     setFocus(initialFocus);
   }, [initialFocus]);
   const [selectedClips, setSelectedClips] = React.useState<Set<number>>(new Set());
+  const [sortMode, setSortMode] = React.useState<"ai" | "score" | "time">("ai");
   const [moreLoading, setMoreLoading] = React.useState(false);
   const [moreInfo, setMoreInfo] = React.useState("");
   const autoRanRef = React.useRef(false);
@@ -364,6 +365,16 @@ export default function Highlights({
     setSelectedClips(new Set());
   }
 
+  const orderedEntries = clips
+    .map((clip, index) => ({ clip, index }))
+    .sort((a, b) =>
+      sortMode === "score"
+        ? viralityValue(b.clip.virality) - viralityValue(a.clip.virality)
+        : sortMode === "time"
+          ? a.clip.start - b.clip.start
+          : a.index - b.index
+    );
+
   return (
     <div className="highlights">
       <div className="highlights-head">
@@ -478,6 +489,20 @@ export default function Highlights({
             <option value={25}>25</option>
           </select>
         </label>
+        <label className="clip-option">
+          <span>{t("highlights.sort")}</span>
+          <select
+            value={sortMode}
+            onChange={(event) =>
+              setSortMode(event.target.value as "ai" | "score" | "time")
+            }
+            disabled={loading || moreLoading || clips.length === 0}
+          >
+            <option value="ai">{t("highlights.sortAi")}</option>
+            <option value="score">{t("highlights.sortScore")}</option>
+            <option value="time">{t("highlights.sortTime")}</option>
+          </select>
+        </label>
       </div>
 
       {loading && (
@@ -536,7 +561,7 @@ export default function Highlights({
 
       {clips.length > 0 && (
         <ul className="highlight-list">
-          {clips.map((clip, index) => {
+          {orderedEntries.map(({ clip, index }) => {
             const tStart = clip.start;
             const tEnd = clip.end;
             return (
