@@ -183,6 +183,7 @@
     "audioReady": "Ready to create clips.",
     "videoNote": "Audio is extracted up to the first {maxMin} minutes.",
     "noSpeech": "No speech detected in this clip.",
+    "noSpeechHint": "Terrastium only works with spoken content. Try a podcast, interview, or talking-head video — or upload the original file.",
     "errorType": "Unsupported file. Choose an audio or video file.",
     "errorTooBig": "File is too large (max {maxMb} MB).",
     "errorTooLong": "Audio is too long (max {maxMin} minutes).",

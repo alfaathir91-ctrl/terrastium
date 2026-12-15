@@ -86,6 +86,7 @@ export default function TranscriptPanel({
               type="button"
               className="btn btn-glass"
               onClick={copyTranscript}
+              disabled={!segments.length}
             >
               <Icon name={copied ? "check" : "captions"} size={15} />
               {copied
@@ -98,6 +99,7 @@ export default function TranscriptPanel({
               onClick={() =>
                 downloadText("terrastium-transcript.txt", text)
               }
+              disabled={!segments.length}
             >
               <Icon name="download" size={15} />
               {t("studio.transcript.download")}

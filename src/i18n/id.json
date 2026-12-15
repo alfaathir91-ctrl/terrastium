@@ -183,6 +183,7 @@
     "audioReady": "Siap membuat klip.",
     "videoNote": "Audio diambil maksimal {maxMin} menit pertama.",
     "noSpeech": "Tidak ada suara terdeteksi pada klip ini.",
+    "noSpeechHint": "Terrastium hanya bekerja dengan konten berbahasa lisan. Coba podcast, wawancara, atau video bicara — atau unggah file aslinya.",
     "errorType": "Format tidak didukung. Pilih file audio atau video.",
     "errorTooBig": "File terlalu besar (maksimal {maxMb} MB).",
     "errorTooLong": "Audio terlalu panjang (maksimal {maxMin} menit).",

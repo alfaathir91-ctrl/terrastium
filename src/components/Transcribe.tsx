@@ -1209,7 +1209,23 @@ export default function Transcribe() {
                     })}
                   </p>
                   {result.segments.length === 0 ? (
-                    <p className="muted">{t("transcribe.noSpeech")}</p>
+                    <div className="studio-panel studio-empty">
+                      <span className="studio-empty-icon">
+                        <Icon name="captions" size={22} />
+                      </span>
+                      <strong>{t("transcribe.noSpeech")}</strong>
+                      <p className="muted tiny">
+                        {t("transcribe.noSpeechHint")}
+                      </p>
+                      <button
+                        type="button"
+                        className="btn btn-glass"
+                        onClick={openNewImport}
+                      >
+                        <Icon name="upload" size={15} />
+                        {t("studio.overview.openImport")}
+                      </button>
+                    </div>
                   ) : (
                     <Highlights
                       key={`${resultId}-${regenerateCount}`}
