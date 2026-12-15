@@ -1,10 +1,16 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
+import { useStudioView } from "../hooks/useStudioView";
+import type { StudioView } from "../lib/studioTypes";
+import StudioNav from "./StudioNav";
+import StudioOverview from "./StudioOverview";
+import TranscriptPanel from "./TranscriptPanel";
+import StudioSettings from "./StudioSettings";
 import Highlights from "./Highlights";
 import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
-import GenerationSettings, { type GenSettings } from "./GenerationSettings";
+import type { GenSettings } from "./GenerationSettings";
 import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
@@ -150,6 +156,13 @@ async function resolveViaBrowser(
 
 export default function Transcribe() {
   const { t } = useLanguage();
+  const { view, navigate } = useStudioView();
+  const [railOpen, setRailOpen] = React.useState(false);
+  const [clips, setClips] = React.useState<HighlightClip[]>([]);
+  const handleClipsChange = React.useCallback(
+    (next: HighlightClip[]) => setClips(next),
+    []
+  );
   const [source, setSource] = React.useState<Source | null>(null);
   const [upload, setUpload] = React.useState<File | null>(null);
   const [sceneCuts, setSceneCuts] = React.useState<number[]>([]);
@@ -315,6 +328,7 @@ export default function Transcribe() {
     // clips exist yet for a YouTube URL, so the normal pipeline runs next.
     setError("");
     setResult(null);
+    setClips([]);
     setExportTarget(null);
     setExportMultiTarget(null);
     setDuration(0);
@@ -356,6 +370,7 @@ export default function Transcribe() {
 
   function reset() {
     autoRunRef.current = null;
+    setClips([]);
     setSource(null);
     setUpload(null);
     setDuration(0);
@@ -390,6 +405,7 @@ export default function Transcribe() {
     }
 
     setResult(null);
+    setClips([]);
     setExportTarget(null);
     setExportMultiTarget(null);
     setDuration(0);
@@ -720,11 +736,88 @@ export default function Transcribe() {
     }
   }
 
-  return (
-    <section className="tool glass studio-panel">
-      <span className="panel-aurora" aria-hidden="true" />
+  const goTo = (next: StudioView) => {
+    navigate(next);
+    setRailOpen(false);
+  };
 
-      <header className="tool-head">
+  const openNewImport = () => {
+    if (source) reset();
+    inputRef.current?.click();
+    goTo("import");
+  };
+
+  const viewStyle = (target: StudioView) =>
+    view === target ? undefined : { display: "none" as const };
+
+  const segmentCount = result?.segments.length ?? 0;
+
+  return (
+    <>
+      <div className="studio-shell">
+        <button
+          type="button"
+          className="icon-btn studio-rail-toggle"
+          onClick={() => setRailOpen((open) => !open)}
+          aria-label={t("studio.nav.toggle")}
+          aria-expanded={railOpen}
+        >
+          <Icon name={railOpen ? "close" : "menu"} size={19} />
+        </button>
+
+        <StudioNav
+          view={view}
+          onNavigate={goTo}
+          projectName={source?.name || null}
+          flowLabel={t(`transcribe.state.${flowState}`)}
+          flowState={flowState}
+          segmentCount={segmentCount}
+          clipCount={clips.length}
+          quota={quota}
+          onNewImport={openNewImport}
+          className={railOpen ? "open" : ""}
+        />
+
+        <div className="studio-main">
+          <header className="studio-hero">
+            <div className="studio-hero-copy">
+              <span className="eyebrow">
+                <span className="eyebrow-dot" />
+                {t("dashboard.kicker")}
+              </span>
+              <h1>{t("dashboard.title")}</h1>
+              <p>{t("dashboard.subtitle")}</p>
+            </div>
+          </header>
+
+          <div className="studio-content">
+            <div
+              className="studio-view"
+              data-active={view === "overview"}
+              style={viewStyle("overview")}
+            >
+              <div className="studio-panel">
+                <StudioOverview
+                  source={source}
+                  duration={duration}
+                  segmentCount={segmentCount}
+                  clips={clips}
+                  quota={quota}
+                  onPick={openNewImport}
+                  onNavigate={goTo}
+                />
+              </div>
+            </div>
+
+            <div
+              className="studio-view"
+              data-active={view === "import"}
+              style={viewStyle("import")}
+            >
+              <section className="tool glass studio-panel">
+                <span className="panel-aurora" aria-hidden="true" />
+
+                <header className="tool-head">
         <div className="tool-title">
           <span className="tool-icon">
             <Icon name="wand" size={21} />
@@ -742,7 +835,7 @@ export default function Transcribe() {
           <button
             type="button"
             className="btn ghost"
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => goTo("settings")}
           >
             <Icon name="settings" size={14} />
             {t("transcribe.settings")}
@@ -1054,46 +1147,142 @@ export default function Transcribe() {
         </div>
       )}
 
-      {result && (
-        <div className="result">
-          <p className="muted tiny generation-summary">
-            {t("transcribe.generationSummary", {
-              count: genSettings.clipCount,
-              aspect: genSettings.aspect,
-              style: t(`export.${genSettings.style}`),
-            })}
-          </p>
-          {result.segments.length === 0 ? (
-            <p className="muted">{t("transcribe.noSpeech")}</p>
-          ) : (
-            <Highlights
-              key={`${resultId}-${regenerateCount}`}
-              segments={result.segments}
-              duration={result.duration}
-              language={result.language}
-              highlightRemaining={quota?.highlight_remaining ?? null}
-              initialClipCount={genSettings.clipCount}
-              initialFocus={genSettings.focus}
-              scenes={sceneCuts}
-              badVisual={badVisual}
-              energyProfile={energyProfile}
-              poseProfile={poseProfile}
-              objects={objectProfile}
-              autoRun
-              force={forceRegenerate}
-              onPreview={previewClip}
-              onExport={
-                exportSourceUrl ? (clip) => setExportTarget(clip) : undefined
-              }
-              onExportMulti={
-                exportSourceUrl
-                  ? (clips) => setExportMultiTarget(clips)
-                  : undefined
-              }
-            />
-          )}
-        </div>
+      {source && (
+        <p className="muted tiny studio-footnote">{t("transcribe.privacy")}</p>
       )}
+              </section>
+            </div>
+
+            <div
+              className="studio-view"
+              data-active={view === "transcript"}
+              style={viewStyle("transcript")}
+            >
+              <div className="studio-panel">
+                {result ? (
+                  <TranscriptPanel
+                    text={result.text}
+                    segments={result.segments}
+                    duration={result.duration}
+                    language={result.language}
+                    wordCount={result.word_count}
+                    canPreview={Boolean(source?.url)}
+                    onPreview={previewClip}
+                    onGoImport={openNewImport}
+                    onContinue={() => goTo("highlights")}
+                  />
+                ) : (
+                  <div className="studio-empty">
+                    <span className="studio-empty-icon">
+                      <Icon name="captions" size={22} />
+                    </span>
+                    <strong>{t("studio.transcript.label")}</strong>
+                    <p className="muted tiny">{t("studio.overview.step2Body")}</p>
+                    <button
+                      type="button"
+                      className="btn btn-glass"
+                      onClick={openNewImport}
+                    >
+                      <Icon name="upload" size={15} />
+                      {t("studio.overview.openImport")}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div
+              className="studio-view"
+              data-active={view === "highlights"}
+              style={viewStyle("highlights")}
+            >
+              {result ? (
+                <div className="result">
+                  <p className="muted tiny generation-summary">
+                    {t("transcribe.generationSummary", {
+                      count: genSettings.clipCount,
+                      aspect: genSettings.aspect,
+                      style: t(`export.${genSettings.style}`),
+                    })}
+                  </p>
+                  {result.segments.length === 0 ? (
+                    <p className="muted">{t("transcribe.noSpeech")}</p>
+                  ) : (
+                    <Highlights
+                      key={`${resultId}-${regenerateCount}`}
+                      segments={result.segments}
+                      duration={result.duration}
+                      language={result.language}
+                      highlightRemaining={quota?.highlight_remaining ?? null}
+                      initialClipCount={genSettings.clipCount}
+                      initialFocus={genSettings.focus}
+                      scenes={sceneCuts}
+                      badVisual={badVisual}
+                      energyProfile={energyProfile}
+                      poseProfile={poseProfile}
+                      objects={objectProfile}
+                      autoRun
+                      force={forceRegenerate}
+                      onPreview={previewClip}
+                      onExport={
+                        exportSourceUrl
+                          ? (clip) => setExportTarget(clip)
+                          : undefined
+                      }
+                      onExportMulti={
+                        exportSourceUrl
+                          ? (next) => setExportMultiTarget(next)
+                          : undefined
+                      }
+                      onClipsChange={handleClipsChange}
+                    />
+                  )}
+                </div>
+              ) : (
+                <div className="studio-panel studio-empty">
+                  <span className="studio-empty-icon">
+                    <Icon name="sparkles" size={22} />
+                  </span>
+                  <strong>{t("highlights.title")}</strong>
+                  <p className="muted tiny">{t("studio.overview.step3Body")}</p>
+                  <button
+                    type="button"
+                    className="btn btn-glass"
+                    onClick={openNewImport}
+                  >
+                    <Icon name="upload" size={15} />
+                    {t("studio.overview.openImport")}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div
+              className="studio-view"
+              data-active={view === "settings"}
+              style={viewStyle("settings")}
+            >
+              <div className="studio-panel">
+                <StudioSettings
+                  settings={genSettings}
+                  quota={quota}
+                  onApply={(next) => {
+                    setGenSettings(next);
+                    if (
+                      next.clipCount !== genSettings.clipCount ||
+                      next.focus !== genSettings.focus
+                    ) {
+                      setForceRegenerate(false);
+                      setRegenerateCount((count) => count + 1);
+                    }
+                  }}
+                  onPickSource={openNewImport}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {exportTarget && source && exportSourceUrl && (
         <ExportModal
@@ -1119,29 +1308,6 @@ export default function Transcribe() {
           onClose={() => setExportMultiTarget(null)}
         />
       )}
-
-      {settingsOpen && (
-        <GenerationSettings
-          settings={genSettings}
-          onApply={(next) => {
-            setGenSettings(next);
-            // Only the clip count and focus change the AI request. Caption
-            // style and aspect ratio apply instantly at export time.
-            if (
-              next.clipCount !== genSettings.clipCount ||
-              next.focus !== genSettings.focus
-            ) {
-              setForceRegenerate(false);
-              setRegenerateCount((count) => count + 1);
-            }
-          }}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
-
-      {source && (
-        <p className="muted tiny studio-footnote">{t("transcribe.privacy")}</p>
-      )}
-    </section>
+    </>
   );
 }

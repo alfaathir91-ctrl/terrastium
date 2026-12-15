@@ -1,0 +1,137 @@
+import { useLanguage } from "../hooks/useLanguage";
+import Icon, { type IconName } from "./Icon";
+import type { StudioView } from "../lib/studioTypes";
+
+type Quota = {
+  seconds_remaining: number;
+  seconds_limit: number;
+} | null;
+
+type Props = {
+  view: StudioView;
+  onNavigate: (view: StudioView) => void;
+  projectName: string | null;
+  flowLabel: string;
+  flowState: string;
+  segmentCount: number;
+  clipCount: number;
+  quota: Quota;
+  onNewImport: () => void;
+  className?: string;
+};
+
+const ITEMS: Array<{
+  id: StudioView;
+  icon: IconName;
+  label: string;
+}> = [
+  { id: "overview", icon: "layers", label: "studio.nav.overview" },
+  { id: "import", icon: "upload", label: "studio.nav.import" },
+  { id: "transcript", icon: "captions", label: "studio.nav.transcript" },
+  { id: "highlights", icon: "sparkles", label: "studio.nav.highlights" },
+  { id: "settings", icon: "settings", label: "studio.nav.settings" },
+];
+
+export default function StudioNav({
+  view,
+  onNavigate,
+  projectName,
+  flowLabel,
+  flowState,
+  segmentCount,
+  clipCount,
+  quota,
+  onNewImport,
+  className,
+}: Props) {
+  const { t } = useLanguage();
+  const usedPct = quota
+    ? Math.min(
+        100,
+        Math.round(
+          ((quota.seconds_limit - quota.seconds_remaining) /
+            Math.max(1, quota.seconds_limit)) *
+            100
+        )
+      )
+    : 0;
+
+  return (
+    <aside className={`studio-rail ${className || ""}`}>
+      <div className="studio-rail-brand">
+        <span className="studio-rail-mark" aria-hidden="true">
+          <img src="/terrastium-mark.png" alt="" width={30} height={30} />
+        </span>
+        <span className="studio-rail-word">
+          Terrastium
+          <small>{t("studio.nav.studio")}</small>
+        </span>
+      </div>
+
+      <div className="studio-project">
+        <span className="studio-project-label">{t("studio.nav.project")}</span>
+        <strong title={projectName || undefined}>
+          {projectName || t("studio.nav.untitled")}
+        </strong>
+        <span className="flow-state" data-state={flowState}>
+          {flowLabel}
+        </span>
+      </div>
+
+      <nav className="studio-nav" aria-label={t("studio.nav.label")}>
+        {ITEMS.map((item) => {
+          const active = view === item.id;
+          const badge =
+            item.id === "transcript" && segmentCount > 0
+              ? segmentCount
+              : item.id === "highlights" && clipCount > 0
+                ? clipCount
+                : null;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className="studio-nav-item"
+              data-studio-view={item.id}
+              data-active={active}
+              aria-current={active ? "page" : undefined}
+              onClick={() => onNavigate(item.id)}
+            >
+              <span className="studio-nav-icon" aria-hidden="true">
+                <Icon name={item.icon} size={17} />
+              </span>
+              <span>{t(item.label)}</span>
+              {badge !== null && (
+                <span className="studio-nav-badge mono">{badge}</span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="studio-rail-foot">
+        {quota && (
+          <div className="studio-rail-quota">
+            <div className="studio-rail-quota-row">
+              <span>{t("studio.nav.quota")}</span>
+              <span className="mono">
+                {Math.round(quota.seconds_remaining)}s
+              </span>
+            </div>
+            <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
+              <div style={{ width: `${usedPct}%` }} />
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          className="btn btn-glass studio-rail-import"
+          onClick={onNewImport}
+        >
+          <Icon name="plus" size={15} />
+          {t("studio.nav.newImport")}
+        </button>
+      </div>
+    </aside>
+  );
+}

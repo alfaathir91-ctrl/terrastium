@@ -1,0 +1,212 @@
+import React from "react";
+import { useLanguage } from "../hooks/useLanguage";
+import Icon from "./Icon";
+import StylePicker from "./StylePicker";
+import type { GenSettings } from "./GenerationSettings";
+
+type Quota = {
+  seconds_remaining: number;
+  seconds_limit: number;
+  highlight_remaining: number;
+} | null;
+
+type Props = {
+  settings: GenSettings;
+  quota: Quota;
+  onApply: (settings: GenSettings) => void;
+  onPickSource: () => void;
+};
+
+const ASPECTS: GenSettings["aspect"][] = ["9:16", "1:1", "16:9"];
+const CLIP_COUNTS = [5, 10, 15, 20, 25];
+
+export default function StudioSettings({
+  settings,
+  quota,
+  onApply,
+  onPickSource,
+}: Props) {
+  const { t } = useLanguage();
+  const [clipCount, setClipCount] = React.useState(settings.clipCount);
+  const [aspect, setAspect] = React.useState<GenSettings["aspect"]>(settings.aspect);
+  const [style, setStyle] = React.useState<GenSettings["style"]>(settings.style);
+  const [focus, setFocus] = React.useState(settings.focus);
+
+  const dirty =
+    clipCount !== settings.clipCount ||
+    aspect !== settings.aspect ||
+    style !== settings.style ||
+    focus.trim() !== settings.focus;
+  const regenerates =
+    clipCount !== settings.clipCount || focus.trim() !== settings.focus;
+
+  function save() {
+    onApply({
+      clipCount: Math.max(5, Math.min(25, Number(clipCount) || 5)),
+      aspect,
+      style,
+      focus: focus.trim(),
+    });
+  }
+
+  const usedPct = quota
+    ? Math.min(
+        100,
+        Math.round(
+          ((quota.seconds_limit - quota.seconds_remaining) /
+            Math.max(1, quota.seconds_limit)) *
+            100
+        )
+      )
+    : 0;
+
+  return (
+    <div className="settings-layout">
+      <section className="settings-card settings-generate">
+        <header className="settings-head">
+          <span className="overview-label">{t("studio.settings.generation")}</span>
+          <p className="muted tiny">{t("studio.settings.generationBody")}</p>
+        </header>
+
+        <div className="settings-field">
+          <span className="settings-label" id="studio-count-label">
+            {t("genSettings.clipCount")}
+          </span>
+          <div
+            className="style-chips"
+            role="group"
+            aria-labelledby="studio-count-label"
+          >
+            {CLIP_COUNTS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`style-chip ${clipCount === item ? "active" : ""}`}
+                onClick={() => setClipCount(item)}
+                aria-pressed={clipCount === item}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+          <span className="muted tiny settings-hint">
+            {t("genSettings.clipCountHint")}
+          </span>
+        </div>
+
+        <div className="settings-field">
+          <label className="settings-label" htmlFor="studio-focus">
+            {t("highlights.focus")}
+          </label>
+          <input
+            id="studio-focus"
+            className="trim-input"
+            type="text"
+            value={focus}
+            maxLength={120}
+            onChange={(event) => setFocus(event.target.value)}
+            placeholder={t("highlights.focusPlaceholder")}
+          />
+          <span className="muted tiny settings-hint">
+            {t("genSettings.focusHint")}
+          </span>
+        </div>
+      </section>
+
+      <section className="settings-card settings-export">
+        <header className="settings-head">
+          <span className="overview-label">{t("studio.settings.output")}</span>
+          <p className="muted tiny">{t("studio.settings.outputBody")}</p>
+        </header>
+
+        <div className="settings-field">
+          <span className="settings-label" id="studio-aspect-label">
+            {t("genSettings.aspect")}
+          </span>
+          <div
+            className="style-chips"
+            role="group"
+            aria-labelledby="studio-aspect-label"
+          >
+            {ASPECTS.map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={`style-chip ${aspect === item ? "active" : ""}`}
+                onClick={() => setAspect(item)}
+                aria-pressed={aspect === item}
+              >
+                {item}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="settings-field">
+          <span className="settings-label" id="studio-style-label">
+            {t("genSettings.captionStyle")}
+          </span>
+          <StylePicker
+            value={style}
+            onChange={setStyle}
+            labelId="studio-style-label"
+          />
+        </div>
+      </section>
+
+      <section className="settings-card settings-limit">
+        <header className="settings-head">
+          <span className="overview-label">{t("studio.settings.limit")}</span>
+          <p className="muted tiny">{t("studio.settings.limitBody")}</p>
+        </header>
+        {quota ? (
+          <>
+            <div className="settings-quota-row">
+              <strong className="mono">
+                {Math.round(quota.seconds_remaining)}s
+              </strong>
+              <span className="muted tiny">
+                {t("studio.settings.ofLimit", {
+                  limit: Math.round(quota.seconds_limit),
+                })}
+              </span>
+            </div>
+            <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
+              <div style={{ width: `${usedPct}%` }} />
+            </div>
+            <p className="muted tiny settings-hint">
+              {t("studio.settings.highlightsLeft", {
+                count: quota.highlight_remaining,
+              })}
+            </p>
+          </>
+        ) : (
+          <p className="muted tiny">{t("studio.settings.limitEmpty")}</p>
+        )}
+        <button type="button" className="btn btn-glass" onClick={onPickSource}>
+          <Icon name="upload" size={15} />
+          {t("studio.settings.replaceSource")}
+        </button>
+      </section>
+
+      <footer className="settings-actions">
+        <span className="muted tiny">
+          {dirty
+            ? regenerates
+              ? t("studio.settings.saveRegenHint")
+              : t("studio.settings.saveHint")
+            : t("studio.settings.saved")}
+        </span>
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={save}
+          disabled={!dirty}
+        >
+          <Icon name="check" size={15} />
+          {t("studio.settings.save")}
+        </button>
+      </footer>
+    </div>
+  );
+}

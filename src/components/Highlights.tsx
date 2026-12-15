@@ -41,6 +41,7 @@ type Props = {
   onPreview: (start: number, end: number) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
+  onClipsChange?: (clips: HighlightClip[]) => void;
 };
 
 type CachedHighlights = {
@@ -132,9 +133,14 @@ export default function Highlights({
   onPreview,
   onExport,
   onExportMulti,
+  onClipsChange,
 }: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>([]);
+
+  React.useEffect(() => {
+    onClipsChange?.(clips);
+  }, [clips, onClipsChange]);
   const [loading, setLoading] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
   const [error, setError] = React.useState("");
