@@ -170,8 +170,11 @@ export default function Nav({ variant = "landing" }: Props) {
             </button>
 
             {variant === "landing" && (
-              <a className="btn btn-primary nav-cta" href="/login?mode=signup">
-                {t("nav.freeSignup")}
+              <a
+                className="btn btn-primary nav-cta"
+                href={user ? "/dashboard" : "/login?mode=signup"}
+              >
+                {user ? t("nav.dashboard") : t("nav.freeSignup")}
                 <Icon name="arrow" size={16} />
               </a>
             )}
@@ -222,10 +225,10 @@ export default function Nav({ variant = "landing" }: Props) {
             {variant === "landing" && (
               <a
                 className="btn btn-primary mobile-menu-cta"
-                href="/login?mode=signup"
+                href={user ? "/dashboard" : "/login?mode=signup"}
                 onClick={() => setOpen(false)}
               >
-                {t("nav.freeSignup")}
+                {user ? t("nav.dashboard") : t("nav.freeSignup")}
                 <Icon name="arrow" size={16} />
               </a>
             )}

@@ -241,6 +241,7 @@
     "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file.",
     "ytUseLink": "Use YouTube link directly",
     "ytResolving": "Resolving stream…",
+    "ytEstimate": "This plays and captures about {seconds}s of audio in real time, and uses the same amount of your daily quota.",
     "ytLinkReady": "YouTube link ready",
     "ytLinkFailed": "Could not load this YouTube stream right now. Attach the original file instead."
   },

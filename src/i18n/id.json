@@ -241,6 +241,7 @@
     "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek.",
     "ytUseLink": "Pakai link YouTube langsung",
     "ytResolving": "Mengambil stream…",
+    "ytEstimate": "Video diputar dan direkam sekitar {seconds} detik secara real time, dan memakai kuota harian sejumlah yang sama.",
     "ytLinkReady": "Link YouTube siap",
     "ytLinkFailed": "Stream YouTube ini gagal dimuat sekarang. Lampirkan file aslinya saja."
   },

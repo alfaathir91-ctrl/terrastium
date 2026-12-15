@@ -202,8 +202,14 @@ export default function Transcribe() {
   const [rightsConfirmed, setRightsConfirmed] = React.useState(false);
   const [ytResolving, setYtResolving] = React.useState(false);
   const autoRunRef = React.useRef<File | null>(null);
+  const ytAbortRef = React.useRef<AbortController | null>(null);
   const hasResultRef = React.useRef(false);
   const sourceRef = React.useRef<HTMLInputElement | null>(null);
+
+  function cancelYouTubeExtraction() {
+    ytAbortRef.current?.abort();
+    ytAbortRef.current = null;
+  }
 
   hasResultRef.current = !!result;
 
@@ -326,6 +332,7 @@ export default function Transcribe() {
 
     // The authorized file becomes the processing source. No transcript or
     // clips exist yet for a YouTube URL, so the normal pipeline runs next.
+    cancelYouTubeExtraction();
     setError("");
     setResult(null);
     setClips([]);
@@ -370,6 +377,7 @@ export default function Transcribe() {
   }
 
   function reset() {
+    cancelYouTubeExtraction();
     autoRunRef.current = null;
     setClips([]);
     setSource(null);
@@ -394,6 +402,7 @@ export default function Transcribe() {
   async function loadFromUrl() {
     const raw = urlInput.trim();
     if (!raw) return;
+    cancelYouTubeExtraction();
 
     setFlowState("validating");
     setError("");
@@ -506,6 +515,26 @@ export default function Transcribe() {
       setError(t("transcribe.errorUnsupported"));
       return;
     }
+    // Do not spend minutes capturing audio the daily quota cannot pay for.
+    const remainingSeconds = quota?.seconds_remaining;
+    if (
+      typeof remainingSeconds === "number" &&
+      remainingSeconds < 30
+    ) {
+      setError(t("transcribe.errorQuota"));
+      return;
+    }
+    const captureCapSeconds = Math.max(
+      30,
+      Math.min(
+        maxSecondsRef.current,
+        typeof remainingSeconds === "number"
+          ? Math.floor(remainingSeconds)
+          : maxSecondsRef.current
+      )
+    );
+    const controller = new AbortController();
+    ytAbortRef.current = controller;
     const videoId = source.youtubeId;
     const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
     setYtResolving(true);
@@ -543,6 +572,7 @@ export default function Transcribe() {
       }
     }
     if (!streamVideoUrl || !streamAudioUrl) {
+      if (ytAbortRef.current === controller) ytAbortRef.current = null;
       setError(t("transcribe.ytLinkFailed"));
       setYtResolving(false);
       return;
@@ -576,9 +606,10 @@ export default function Transcribe() {
       const { blob, mime, duration: extractedDuration, energyProfile: ytEnergy } =
         await extractAudioFromMedia({
           url: streamAudioUrl,
-          maxSeconds: maxSecondsRef.current,
+          maxSeconds: captureCapSeconds,
           kind: "audio",
           onProgress: (pct) => setExtractPct(pct),
+          signal: controller.signal,
         });
       const ext = mime.includes("mp4")
         ? "m4a"
@@ -595,6 +626,7 @@ export default function Transcribe() {
         setError(t(extractionErrorKey(message)));
       }
     } finally {
+      if (ytAbortRef.current === controller) ytAbortRef.current = null;
       window.clearInterval(sceneTimer);
       try {
         sceneVideo.pause();
@@ -714,6 +746,20 @@ export default function Transcribe() {
         Math.round((quota.seconds_used / Math.max(1, quota.seconds_limit)) * 100)
       )
     : 0;
+
+  const ytEstimateSeconds =
+    source?.kind === "youtube" && source.durationSeconds
+      ? Math.max(
+          0,
+          Math.min(
+            source.durationSeconds,
+            maxRequestSeconds,
+            quota?.seconds_remaining
+              ? Math.floor(quota.seconds_remaining)
+              : source.durationSeconds
+          )
+        )
+      : 0;
 
   const exportSourceUrl =
     source?.kind === "youtube" ? source.streamVideoUrl : source?.url;
@@ -1014,6 +1060,13 @@ export default function Transcribe() {
                 <p className="muted tiny yt-limit-note">
                   {t("transcribe.ytLimitNote")}
                 </p>
+                {ytEstimateSeconds > 0 && (
+                  <p className="muted tiny yt-limit-note">
+                    {t("transcribe.ytEstimate", {
+                      seconds: Math.round(ytEstimateSeconds),
+                    })}
+                  </p>
+                )}
                 <label className="rights-check">
                   <input
                     type="checkbox"
