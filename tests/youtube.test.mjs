@@ -38,6 +38,20 @@ test("accepts youtube.com/shorts", () => {
   assert.equal(result.target.videoId, ID);
 });
 
+test("accepts live, embed, v, and /watch/ID share links", () => {
+  const links = [
+    `https://www.youtube.com/live/${ID}?si=share`,
+    `https://www.youtube.com/embed/${ID}`,
+    `https://www.youtube.com/v/${ID}`,
+    `https://www.youtube.com/watch/${ID}`,
+  ];
+  for (const link of links) {
+    const result = parseImportUrl(link);
+    assert.equal(result.ok, true, link);
+    assert.equal(result.target.videoId, ID, link);
+  }
+});
+
 test("accepts mobile and music hosts", () => {
   for (const host of ["m.youtube.com", "music.youtube.com"]) {
     const result = parseImportUrl(`https://${host}/watch?v=${ID}`);
@@ -77,7 +91,8 @@ test("rejects missing or malformed video IDs", () => {
 });
 
 test("rejects unsupported YouTube paths with a clear code", () => {
-  for (const path of ["embed", "live", "channel", "playlist"]) {
+  // embed/live/watch-ID are accepted (see above); these are not videos.
+  for (const path of ["clip", "channel", "playlist", "results"]) {
     const result = parseImportUrl(`https://www.youtube.com/${path}/${ID}`);
     assert.deepEqual(result, { ok: false, code: "UNSUPPORTED_YOUTUBE_URL" }, path);
   }

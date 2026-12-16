@@ -247,7 +247,7 @@
       "EMPTY_INPUT": "Enter a YouTube link or a direct media URL.",
       "INVALID_URL": "That URL is not valid.",
       "UNSUPPORTED_PROVIDER": "This provider is not supported. Use a YouTube link, a direct media URL, or upload a file.",
-      "UNSUPPORTED_YOUTUBE_URL": "Only youtube.com/watch, youtu.be and youtube.com/shorts links are supported.",
+      "UNSUPPORTED_YOUTUBE_URL": "Unsupported YouTube link. Use a video, Shorts, or live link (youtube.com/watch, youtu.be, /shorts, /live).",
       "INVALID_VIDEO_ID": "The YouTube video ID is missing or malformed.",
       "UNSUPPORTED_MEDIA_URL": "Only direct media files (.mp4, .webm, .mp3, …) are supported.",
       "API_KEY_MISSING": "YouTube metadata is not configured on the server.",

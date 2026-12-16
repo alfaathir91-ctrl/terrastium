@@ -247,7 +247,7 @@
       "EMPTY_INPUT": "Masukkan link YouTube atau URL media langsung.",
       "INVALID_URL": "URL tersebut tidak valid.",
       "UNSUPPORTED_PROVIDER": "Provider ini tidak didukung. Gunakan link YouTube, URL media langsung, atau unggah file.",
-      "UNSUPPORTED_YOUTUBE_URL": "Hanya link youtube.com/watch, youtu.be, dan youtube.com/shorts yang didukung.",
+      "UNSUPPORTED_YOUTUBE_URL": "Link YouTube tidak didukung. Gunakan link video, Shorts, atau live (youtube.com/watch, youtu.be, /shorts, /live).",
       "INVALID_VIDEO_ID": "ID video YouTube hilang atau tidak valid.",
       "UNSUPPORTED_MEDIA_URL": "Hanya file media langsung (.mp4, .webm, .mp3, …) yang didukung.",
       "API_KEY_MISSING": "Metadata YouTube belum dikonfigurasi di server.",

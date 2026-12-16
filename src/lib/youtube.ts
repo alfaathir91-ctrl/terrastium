@@ -97,13 +97,20 @@ export function parseImportUrl(raw: string): ParseResult {
     let format: YouTubeTarget["format"] = "watch";
 
     if (parts[0] === "watch") {
-      id = url.searchParams.get("v") || "";
+      // Canonical watch URLs carry ?v=ID; some share links use /watch/ID.
+      id = url.searchParams.get("v") || parts[1] || "";
       format = "watch";
     } else if (parts[0] === "shorts") {
       id = parts[1] || "";
       format = "shorts";
-    } else if (parts[0] === "embed" || parts[0] === "live" || parts[0] === "v") {
-      return fail("UNSUPPORTED_YOUTUBE_URL");
+    } else if (parts[0] === "live") {
+      // Premiere/livestream share links: youtube.com/live/ID
+      id = parts[1] || "";
+      format = "watch";
+    } else if (parts[0] === "embed" || parts[0] === "v") {
+      // Embed/share variants: youtube.com/embed/ID, youtube.com/v/ID
+      id = parts[1] || "";
+      format = "watch";
     } else {
       return fail("UNSUPPORTED_YOUTUBE_URL");
     }
