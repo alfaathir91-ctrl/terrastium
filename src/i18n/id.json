@@ -16,7 +16,8 @@
     "videoLink": "Link video",
     "videoLinkPlaceholder": "Tempel link YouTube…",
     "import": "Impor video",
-    "freeSignup": "FREE SIGN UP!"
+    "freeSignup": "FREE SIGN UP!",
+    "skip": "Lewati ke konten"
   },
   "hero": {
     "title": "Terrastium",
@@ -24,7 +25,6 @@
   },
   "cta": {
     "dashboard": "Buka Dashboard",
-    "skip": "Lewati ke konten",
     "explore": "Jelajahi"
   },
   "footer": {
@@ -523,6 +523,11 @@
       "hint": "Klik segmen untuk pratinjau dari titik itu",
       "goImport": "Impor video",
       "continue": "Lanjut ke highlights"
+    },
+    "sourceKind": {
+      "audio": "File audio",
+      "video": "File video",
+      "youtube": "YouTube"
     },
     "settings": {
       "generation": "Pembuatan klip",

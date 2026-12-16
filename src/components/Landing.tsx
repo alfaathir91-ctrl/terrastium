@@ -668,6 +668,20 @@ export default function Landing() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // Hide the sticky bar while the final CTA section is on screen so the
+  // bar never covers the closing call-to-action.
+  const [finalVisible, setFinalVisible] = React.useState(false);
+  React.useEffect(() => {
+    const target = document.querySelector(".final-section");
+    if (!target) return;
+    const observer = new IntersectionObserver(
+      (entries) => setFinalVisible(entries[0]?.isIntersecting ?? false),
+      { threshold: 0.12 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
   function dismissSticky() {
     setStickyDismissed(true);
     try {
@@ -905,7 +919,7 @@ export default function Landing() {
         </div>
       </section>
 
-      {!authLoading && !user && stickyVisible && !stickyDismissed && (
+      {!authLoading && !user && stickyVisible && !stickyDismissed && !finalVisible && (
         <div className="sticky-cta" role="region" aria-label={t("landing.hero.stickyText")}>
           <p>{t("landing.hero.stickyText")}</p>
           <a className="btn btn-primary" href={studioHref}>

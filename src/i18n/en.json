@@ -16,7 +16,8 @@
     "videoLink": "Video link",
     "videoLinkPlaceholder": "Paste a YouTube link…",
     "import": "Import video",
-    "freeSignup": "FREE SIGN UP!"
+    "freeSignup": "FREE SIGN UP!",
+    "skip": "Skip to content"
   },
   "hero": {
     "title": "Terrastium",
@@ -24,7 +25,6 @@
   },
   "cta": {
     "dashboard": "Open Dashboard",
-    "skip": "Skip to content",
     "explore": "Explore"
   },
   "footer": {
@@ -523,6 +523,11 @@
       "hint": "Click a segment to preview from that point",
       "goImport": "Import video",
       "continue": "Continue to highlights"
+    },
+    "sourceKind": {
+      "audio": "Audio file",
+      "video": "Video file",
+      "youtube": "YouTube"
     },
     "settings": {
       "generation": "Clip generation",

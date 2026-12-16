@@ -28,6 +28,32 @@ test("EN and ID dictionaries have identical keys", () => {
   assert.deepEqual([...idFlat.keys()].sort(), [...enFlat.keys()].sort());
 });
 
+test("critical UI keys exist in both dictionaries", () => {
+  const critical = [
+    "nav.skip",
+    "nav.pricing",
+    "landing.hero.micro",
+    "landing.pricing.title",
+    "landing.pricing.proIdr",
+    "studio.transcript.downloadSrt",
+    "studio.transcript.searchPlaceholder",
+    "studio.settings.resetsAt",
+    "studio.settings.planLabel",
+    "studio.nav.toggle",
+    "transcribe.ytEstimate",
+    "transcribe.directLinkFailed",
+    "transcribe.tokens",
+    "auth.errorRateLimited",
+    "studio.sourceKind.audio",
+    "studio.sourceKind.video",
+    "studio.sourceKind.youtube",
+  ];
+  for (const key of critical) {
+    assert.ok(enFlat.has(key), `en missing ${key}`);
+    assert.ok(idFlat.has(key), `id missing ${key}`);
+  }
+});
+
 test("every translation string is non-empty", () => {
   for (const [label, dict] of [
     ["en", enFlat],
