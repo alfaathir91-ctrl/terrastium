@@ -58,8 +58,8 @@
   --bg-deep: #c6ccd2;
   --text: #12161a;
   --text-soft: #3a424a;
-  --muted: #5c6670;
-  --muted-strong: #49525b;
+  --muted: #46505a;
+  --muted-strong: #39424c;
   --surface: rgba(255, 255, 255, 0.48);
   --surface-strong: rgba(255, 255, 255, 0.75);
   --surface-soft: rgba(255, 255, 255, 0.28);
@@ -197,13 +197,17 @@ h1, h2, h3 {
 :root[data-theme="light"] .hero-accent {
   background: linear-gradient(
     180deg,
-    #1b2127 0%,
-    #4a545e 40%,
-    #8e99a3 60%,
-    #2b3239 100%
+    #12181e 0%,
+    #333d46 38%,
+    #5f6b76 62%,
+    #1c232a 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
+}
+
+:root[data-theme="light"] .hero-sub {
+  color: var(--text-soft);
 }
 
 /* --------------------------------- buttons -------------------------------- */
@@ -343,10 +347,10 @@ h1, h2, h3 {
 :root[data-theme="light"] .brand-word {
   background: linear-gradient(
     180deg,
-    #1c2228 0%,
-    #4b555f 42%,
-    #8b959f 58%,
-    #2a3138 100%
+    #141a20 0%,
+    #37414a 42%,
+    #626e79 58%,
+    #20272e 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
@@ -630,9 +634,9 @@ h1, h2, h3 {
 
 :root[data-theme="light"] .hero-bg {
   background:
-    radial-gradient(920px 540px at 78% 6%, rgba(70, 82, 94, 0.13), transparent 62%),
-    radial-gradient(760px 520px at 10% 92%, rgba(90, 104, 118, 0.1), transparent 64%),
-    conic-gradient(from 215deg at 84% -12%, transparent 0deg, rgba(70, 82, 94, 0.07) 42deg, transparent 96deg),
+    radial-gradient(920px 540px at 78% 6%, rgba(70, 82, 94, 0.08), transparent 62%),
+    radial-gradient(760px 520px at 10% 92%, rgba(90, 104, 118, 0.07), transparent 64%),
+    conic-gradient(from 215deg at 84% -12%, transparent 0deg, rgba(70, 82, 94, 0.05) 42deg, transparent 96deg),
     linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 32%);
 }
 
