@@ -5,8 +5,6 @@ import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
 import HeroDotGrid from "./HeroDotGrid";
 import CursorRing from "./CursorRing";
-import FloatingPaths from "./FloatingPaths";
-import GuillocheRosette from "./GuillocheRosette";
 import { TiltedGridHero, type TiltedGridImage } from "./ui/tilted-grid-hero";
 import { queueVideoImport } from "../lib/importQueue";
 
@@ -609,15 +607,6 @@ export default function Landing() {
           <span className="orb orb-b" />
           <span className="orb orb-c" />
           <span className="hero-grid" />
-          <FloatingPaths position={-1} />
-          <div className="hero-rosette">
-            <GuillocheRosette
-              lines={10}
-              sparks
-              speed={14}
-              intensity={2.2}
-            />
-          </div>
           <HeroDotGrid />
         </div>
 
