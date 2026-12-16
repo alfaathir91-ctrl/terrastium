@@ -5,8 +5,8 @@ import type { HighlightClip } from "./Highlights";
 import type { StudioView } from "../lib/studioTypes";
 
 type Quota = {
-  seconds_remaining: number;
-  seconds_limit: number;
+  tokens_remaining: number;
+  tokens_limit: number;
   highlight_remaining: number;
 } | null;
 
@@ -99,10 +99,10 @@ export default function StudioOverview({
     },
     {
       label: t("studio.overview.statQuota"),
-      value: quota ? `${Math.round(quota.seconds_remaining)}s` : "—",
+      value: quota ? `${Math.round(quota.tokens_remaining)}` : "—",
       meta: quota
         ? t("studio.overview.statQuotaMeta", {
-            count: quota.highlight_remaining,
+            count: quota.tokens_remaining,
           })
         : t("studio.overview.statEmpty"),
     },

@@ -3,8 +3,9 @@ import Icon, { type IconName } from "./Icon";
 import type { StudioView } from "../lib/studioTypes";
 
 type Quota = {
-  seconds_remaining: number;
-  seconds_limit: number;
+  tokens_remaining: number;
+  tokens_limit: number;
+  plan?: string;
 } | null;
 
 type Props = {
@@ -49,8 +50,8 @@ export default function StudioNav({
     ? Math.min(
         100,
         Math.round(
-          ((quota.seconds_limit - quota.seconds_remaining) /
-            Math.max(1, quota.seconds_limit)) *
+          ((quota.tokens_limit - quota.tokens_remaining) /
+            Math.max(1, quota.tokens_limit)) *
             100
         )
       )
@@ -115,7 +116,7 @@ export default function StudioNav({
             <div className="studio-rail-quota-row">
               <span>{t("studio.nav.quota")}</span>
               <span className="mono">
-                {Math.round(quota.seconds_remaining)}s
+                {Math.round(quota.tokens_remaining)}
               </span>
             </div>
             <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>

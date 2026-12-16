@@ -6,9 +6,10 @@ import StylePicker from "./StylePicker";
 import type { GenSettings } from "./GenerationSettings";
 
 type Quota = {
-  seconds_remaining: number;
-  seconds_limit: number;
+  tokens_remaining: number;
+  tokens_limit: number;
   highlight_remaining: number;
+  plan?: string;
 } | null;
 
 type Props = {
@@ -62,8 +63,8 @@ export default function StudioSettings({
     ? Math.min(
         100,
         Math.round(
-          ((quota.seconds_limit - quota.seconds_remaining) /
-            Math.max(1, quota.seconds_limit)) *
+          ((quota.tokens_limit - quota.tokens_remaining) /
+            Math.max(1, quota.tokens_limit)) *
             100
         )
       )
@@ -172,11 +173,11 @@ export default function StudioSettings({
           <>
             <div className="settings-quota-row">
               <strong className="mono">
-                {Math.round(quota.seconds_remaining)}s
+                {Math.round(quota.tokens_remaining)}
               </strong>
               <span className="muted tiny">
                 {t("studio.settings.ofLimit", {
-                  limit: Math.round(quota.seconds_limit),
+                  limit: Math.round(quota.tokens_limit),
                 })}
               </span>
             </div>
@@ -185,11 +186,15 @@ export default function StudioSettings({
             </div>
             <p className="muted tiny settings-hint">
               {t("studio.settings.highlightsLeft", {
-                count: quota.highlight_remaining,
+                count: quota.tokens_remaining,
               })}
             </p>
             <p className="muted tiny settings-hint">
               {t("studio.settings.resetsAt")}
+            </p>
+            <p className="muted tiny settings-hint">
+              {t("studio.settings.planLabel")}:{" "}
+              {t(`studio.settings.plan.${quota.plan === "ultra" ? "ultra" : "free"}`)}
             </p>
           </>
         ) : (

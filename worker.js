@@ -489,10 +489,9 @@ function isDuplicateTitle(a, b) {
 }
 
 // src/worker/index.ts
-var DAILY_SECONDS_LIMIT = 600;
 var MAX_AUDIO_SECONDS = 300;
 var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
-var HIGHLIGHT_DAILY_LIMIT = 15;
+var PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 };
 var MAX_TRANSCRIPT_CHARS = 1e7;
 var MAX_TRANSCRIPT_SEGMENTS = 2e5;
 var MAX_SEGMENT_CHARS = 2e4;
@@ -995,6 +994,11 @@ async function ensureUsersTable(env) {
         "ALTER TABLE users ADD COLUMN password_hash TEXT"
       ).run();
     }
+    if (!columns.has("plan")) {
+      await env.DB.prepare(
+        "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'"
+      ).run();
+    }
     try {
       await env.DB.prepare(
         "CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username IS NOT NULL AND username != ''"
@@ -1017,7 +1021,7 @@ async function userBy(env, column, value) {
   if (!await ensureUsersTable(env)) return null;
   try {
     const row = await env.DB.prepare(
-      `SELECT sub, email, name, picture, username, password_hash FROM users WHERE ${column} = ?`
+      `SELECT sub, email, name, picture, username, password_hash, plan FROM users WHERE ${column} = ?`
     ).bind(value).first();
     return row || null;
   } catch {
@@ -1097,30 +1101,53 @@ function toBase64(buffer) {
   }
   return btoa(binary);
 }
-async function usageForDay(env, day) {
+function transcribeTokens(seconds) {
+  return Math.max(1, Math.ceil(Math.max(0, seconds) / 10));
+}
+function highlightTokens(count) {
+  return 5 + Math.max(1, Math.min(25, count || 5));
+}
+var tokenUsageReady = false;
+async function ensureTokenUsageTable(env) {
+  if (!env?.DB) return false;
+  if (tokenUsageReady) return true;
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS token_usage (day TEXT NOT NULL, user_sub TEXT NOT NULL, tokens_used INTEGER NOT NULL DEFAULT 0, requests INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (day, user_sub))"
+    ).run();
+    tokenUsageReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function planForUser(env, sub) {
+  try {
+    const row = await userBy(env, "sub", sub);
+    return row?.plan === "ultra" ? "ultra" : "free";
+  } catch {
+    return "free";
+  }
+}
+async function tokenUsageForDay(env, day, sub) {
+  if (!await ensureTokenUsageTable(env)) return null;
   let row;
   try {
     row = await env.DB.prepare(
-      "SELECT seconds_used, requests, highlight_requests FROM ai_usage WHERE day = ?"
-    ).bind(day).first();
+      "SELECT tokens_used, requests FROM token_usage WHERE day = ? AND user_sub = ?"
+    ).bind(day, sub).first();
   } catch {
     return null;
   }
   return {
-    seconds: row ? Number(row.seconds_used) : 0,
-    requests: row ? Number(row.requests) : 0,
-    highlights: row ? Number(row.highlight_requests) : 0
+    tokens: row ? Number(row.tokens_used) : 0,
+    requests: row ? Number(row.requests) : 0
   };
 }
-async function addUsage(env, day, seconds) {
+async function addTokenUsage(env, day, sub, tokens) {
   await env.DB.prepare(
-    "INSERT INTO ai_usage (day, seconds_used, requests) VALUES (?, ?, 1) ON CONFLICT(day) DO UPDATE SET seconds_used = seconds_used + excluded.seconds_used, requests = requests + 1"
-  ).bind(day, seconds).run();
-}
-async function addHighlightUsage(env, day) {
-  await env.DB.prepare(
-    "INSERT INTO ai_usage (day, highlight_requests) VALUES (?, 1) ON CONFLICT(day) DO UPDATE SET highlight_requests = highlight_requests + 1"
-  ).bind(day).run();
+    "INSERT INTO token_usage (day, user_sub, tokens_used, requests) VALUES (?, ?, ?, 1) ON CONFLICT(day, user_sub) DO UPDATE SET tokens_used = tokens_used + excluded.tokens_used, requests = requests + 1"
+  ).bind(day, sub, tokens).run();
 }
 function extractJson(raw) {
   const objectStart = raw.indexOf("{");
@@ -2104,7 +2131,11 @@ async function handle(request, env, _ctx) {
       let profile = user;
       if (user) {
         const row = await userBy(env, "sub", user.sub);
-        if (row) profile = { ...user, username: row.username || "" };
+        profile = {
+          ...user,
+          username: row?.username || "",
+          plan: row?.plan === "ultra" ? "ultra" : "free"
+        };
       }
       return json({
         authenticated: Boolean(user),
@@ -2361,25 +2392,34 @@ async function handle(request, env, _ctx) {
       }
     }
     if (url.pathname === "/api/quota") {
-      if (!await requireSession(request, env)) return unauthorized();
+      const session = await requireSession(request, env);
+      if (!session) return unauthorized();
       const day = todayUTC();
-      const usage = await usageForDay(env, day);
+      const plan = await planForUser(env, session.sub);
+      const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
+      const tokensLimit = PLAN_TOKEN_LIMITS[plan];
+      const tokensRemaining = Math.max(0, tokensLimit - usage.tokens);
       return json({
         day,
-        seconds_used: usage.seconds,
-        seconds_limit: DAILY_SECONDS_LIMIT,
-        seconds_remaining: Math.max(0, DAILY_SECONDS_LIMIT - usage.seconds),
+        plan,
+        tokens_limit: tokensLimit,
+        tokens_used: usage.tokens,
+        tokens_remaining: tokensRemaining,
         requests: usage.requests,
-        highlight_requests: usage.highlights,
-        highlight_limit: HIGHLIGHT_DAILY_LIMIT,
-        highlight_remaining: Math.max(0, HIGHLIGHT_DAILY_LIMIT - usage.highlights),
+        // Legacy mirrors for older clients (1 token ≈ 10s of audio).
+        seconds_used: usage.tokens * 10,
+        seconds_limit: tokensLimit * 10,
+        seconds_remaining: tokensRemaining * 10,
+        highlight_limit: Math.floor(tokensLimit / 10),
+        highlight_remaining: tokensRemaining,
         max_request_seconds: MAX_AUDIO_SECONDS,
         max_bytes: MAX_AUDIO_BYTES
       });
     }
     if (url.pathname === "/api/transcribe") {
-      if (!await requireSession(request, env)) return unauthorized();
+      const session = await requireSession(request, env);
+      if (!session) return unauthorized();
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -2401,16 +2441,19 @@ async function handle(request, env, _ctx) {
         );
       }
       const day = todayUTC();
-      const usage = await usageForDay(env, day);
+      const plan = await planForUser(env, session.sub);
+      const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) {
         return json({ error: "Database unavailable." }, 503);
       }
-      if (usage.seconds + duration > DAILY_SECONDS_LIMIT) {
+      const tokensLimit = PLAN_TOKEN_LIMITS[plan];
+      if (usage.tokens + transcribeTokens(duration) > tokensLimit) {
         return json(
           {
-            error: "Daily AI quota exceeded. Try again tomorrow (UTC).",
-            seconds_used: usage.seconds,
-            seconds_limit: DAILY_SECONDS_LIMIT
+            error: "Daily token quota exceeded. Try again tomorrow (UTC).",
+            tokens_used: usage.tokens,
+            tokens_limit: tokensLimit,
+            plan
           },
           429
         );
@@ -2441,9 +2484,14 @@ async function handle(request, env, _ctx) {
       const reported = Number(result?.transcription_info?.duration);
       const billedSeconds = Number.isFinite(reported) && reported > 0 ? Math.min(reported, MAX_AUDIO_SECONDS) : duration;
       try {
-        await addUsage(env, day, billedSeconds);
+        await addTokenUsage(
+          env,
+          day,
+          session.sub,
+          transcribeTokens(billedSeconds)
+        );
       } catch (e) {
-        console.error("addUsage failed", e);
+        console.error("addTokenUsage failed", e);
       }
       return json({
         text: result?.text ?? "",
@@ -2456,7 +2504,8 @@ async function handle(request, env, _ctx) {
       });
     }
     if (url.pathname === "/api/highlights") {
-      if (!await requireSession(request, env)) return unauthorized();
+      const session = await requireSession(request, env);
+      if (!session) return unauthorized();
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
       }
@@ -2494,21 +2543,6 @@ async function handle(request, env, _ctx) {
           413
         );
       }
-      const day = todayUTC();
-      const usage = await usageForDay(env, day);
-      if (usage === null) {
-        return json({ error: "Database unavailable." }, 503);
-      }
-      if (usage.highlights >= HIGHLIGHT_DAILY_LIMIT) {
-        return json(
-          {
-            error: "Daily highlight limit reached. Try again tomorrow (UTC).",
-            highlight_requests: usage.highlights,
-            highlight_limit: HIGHLIGHT_DAILY_LIMIT
-          },
-          429
-        );
-      }
       let promptSegments = segments;
       if (transcriptChars > AI_TRANSCRIPT_CHARS) {
         const stride = transcriptChars / AI_TRANSCRIPT_CHARS;
@@ -2529,6 +2563,25 @@ async function handle(request, env, _ctx) {
       ).join("\n");
       const requestedCount = Number(body?.count);
       const count = Number.isInteger(requestedCount) ? Math.max(1, Math.min(25, requestedCount)) : 5;
+      const day = todayUTC();
+      const plan = await planForUser(env, session.sub);
+      const usage = await tokenUsageForDay(env, day, session.sub);
+      if (usage === null) {
+        return json({ error: "Database unavailable." }, 503);
+      }
+      const tokensLimit = PLAN_TOKEN_LIMITS[plan];
+      const cost = highlightTokens(count);
+      if (usage.tokens + cost > tokensLimit) {
+        return json(
+          {
+            error: "Daily token quota exceeded. Try again tomorrow (UTC).",
+            tokens_used: usage.tokens,
+            tokens_limit: tokensLimit,
+            plan
+          },
+          429
+        );
+      }
       const range = clipRangeFor(body?.duration_preset, body?.target_duration);
       const focus = cleanText(body?.focus, 120);
       const language = languageLabel(body?.language);
@@ -2758,9 +2811,9 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
       }
       const source = clips.length === 0 ? "" : aiCount === 0 ? "heuristic" : clips.some((clip) => clip.origin === "heuristic") ? "mixed" : "ai";
       try {
-        await addHighlightUsage(env, day);
+        await addTokenUsage(env, day, session.sub, cost);
       } catch (e) {
-        console.error("addHighlightUsage failed", e);
+        console.error("addTokenUsage failed", e);
       }
       return json({
         clips,
@@ -2769,8 +2822,9 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
         model: modelUsed,
         highlight_remaining: Math.max(
           0,
-          HIGHLIGHT_DAILY_LIMIT - usage.highlights - 1
+          tokensLimit - usage.tokens - cost
         ),
+        tokens_remaining: Math.max(0, tokensLimit - usage.tokens - cost),
         ...url.searchParams.get("debug") === "1" ? {
           raw: rawText.slice(0, 2e3),
           ai_count: aiCount,

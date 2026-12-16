@@ -81,6 +81,10 @@ type TranscribeResult = {
 
 type Quota = {
   day: string;
+  plan?: string;
+  tokens_limit: number;
+  tokens_used: number;
+  tokens_remaining: number;
   seconds_used: number;
   seconds_limit: number;
   seconds_remaining: number;
@@ -1201,7 +1205,8 @@ export default function Transcribe() {
               {t("transcribe.quota")}
             </span>
             <span className="mono">
-              {Math.round(quota.seconds_remaining)}s {t("transcribe.remaining")}
+              {Math.round(quota.tokens_remaining)} {t("transcribe.tokens")}{" "}
+              {t("transcribe.remaining")}
             </span>
           </div>
           <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
@@ -1212,7 +1217,8 @@ export default function Transcribe() {
               {quota.highlight_remaining} {t("highlights.quota")}
             </span>
             <span>
-              {t("transcribe.limit")} {Math.round(quota.seconds_limit)}s
+              {t("transcribe.limit")} {Math.round(quota.tokens_limit)}{" "}
+              {t("transcribe.tokens")}
             </span>
           </div>
         </div>

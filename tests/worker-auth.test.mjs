@@ -196,3 +196,78 @@ test("login attempts are rate limited after 10 tries per email", async () => {
   });
   assert.equal(other.status, 401);
 });
+
+function fakeTokenDb({ plan = "free", tokensUsed = 0 } = {}) {
+  return {
+    prepare(sql) {
+      const stmt = {
+        bind() {
+          return stmt;
+        },
+        async first() {
+          if (sql.includes("FROM token_usage")) {
+            return { tokens_used: tokensUsed, requests: 1 };
+          }
+          if (sql.includes("FROM users")) {
+            return { plan };
+          }
+          return null;
+        },
+        async run() {
+          return { success: true };
+        },
+        async all() {
+          return { results: [] };
+        },
+      };
+      return stmt;
+    },
+  };
+}
+
+test("quota reports per-plan daily token balances", async () => {
+  const cookie = await sessionCookie();
+  const ultra = await call("/api/quota", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ plan: "ultra", tokensUsed: 40 }) },
+  });
+  assert.equal(ultra.status, 200);
+  const ultraBody = JSON.parse(ultra.text);
+  assert.equal(ultraBody.plan, "ultra");
+  assert.equal(ultraBody.tokens_limit, 500);
+  assert.equal(ultraBody.tokens_remaining, 460);
+
+  const free = await call("/api/quota", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ plan: "free", tokensUsed: 0 }) },
+  });
+  const freeBody = JSON.parse(free.text);
+  assert.equal(freeBody.plan, "free");
+  assert.equal(freeBody.tokens_limit, 150);
+  assert.equal(freeBody.tokens_remaining, 150);
+});
+
+test("transcribe is blocked when the estimated token cost exceeds the plan balance", async () => {
+  const env = {
+    ...makeEnv(),
+    DB: fakeTokenDb({ plan: "ultra", tokensUsed: 490 }),
+    AI: {},
+  };
+  const res = await worker.fetch(
+    new Request("https://studio.test/api/transcribe?duration=300", {
+      method: "POST",
+      headers: {
+        cookie: await sessionCookie(),
+        "content-type": "application/octet-stream",
+      },
+      body: new Uint8Array([1, 2, 3]),
+    }),
+    env,
+    {}
+  );
+  assert.equal(res.status, 429);
+  const body = await res.json();
+  assert.equal(body.plan, "ultra");
+  assert.equal(body.tokens_limit, 500);
+  assert.equal(body.tokens_used, 490);
+});

@@ -20,6 +20,25 @@ Production: https://terrastium.alfaathir91.workers.dev
 - All studio APIs require a signed session; credential endpoints are
   rate-limited per IP + email
 
+## Plans and tokens
+
+Every account has a daily token balance that resets at 00:00 UTC:
+
+| Plan | Tokens/day | How to get it |
+| --- | --- | --- |
+| Free | 150 | Default for every new account |
+| Ultra | 500 | Set manually: `UPDATE users SET plan = 'ultra' WHERE email = 'you@example.com';` |
+
+Token costs grow with duration and features:
+
+- Transcription: 1 token per 10 seconds of audio (billed on what Whisper
+  actually processed, minimum 1).
+- Highlights: 5 tokens base + 1 token per requested clip.
+- Local rendering/export in the browser costs no tokens.
+
+Requests that would exceed the balance are rejected with 429 before any
+AI work runs. Balances are tracked per user in the `token_usage` table.
+
 ## Development
 
 ```bash
