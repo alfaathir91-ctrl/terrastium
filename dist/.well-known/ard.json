@@ -1,14 +1,17 @@
 {
-  "$schema": "https://agenticresourcediscovery.org/schema/v1.json",
-  "name": "Terrastium",
-  "description": "AI clip studio that turns long recordings into ready-to-post vertical clips.",
-  "url": "https://terrastium.alfaathir91.workers.dev/",
-  "version": "1.0.0",
-  "resources": [
+  "specVersion": "1.0",
+  "entries": [
     {
-      "name": "Terrastium website",
-      "url": "https://terrastium.alfaathir91.workers.dev/",
-      "type": "website"
+      "identifier": "urn:air:terrastium.alfaathir91.workers.dev:docs:llms",
+      "displayName": "Terrastium documentation index",
+      "type": "text/markdown",
+      "url": "https://terrastium.alfaathir91.workers.dev/llms.txt",
+      "description": "Machine-readable index of Terrastium pages: an AI clip studio that turns long recordings into ready-to-post vertical clips.",
+      "representativeQueries": [
+        "find a tool that turns long videos into short vertical clips",
+        "how do I sign in to the Terrastium studio",
+        "what can I upload to Terrastium"
+      ]
     }
   ]
 }
