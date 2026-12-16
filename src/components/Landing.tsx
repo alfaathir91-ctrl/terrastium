@@ -383,6 +383,8 @@ function ProcessSection() {
 
 function ShowcaseSection() {
   const { t } = useLanguage();
+  const { user } = useAuth();
+  const studioHref = user ? "/dashboard" : "/login?mode=signup";
 
   return (
     <section className="showcase-section" aria-labelledby="showcase-title">
