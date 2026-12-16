@@ -8,6 +8,7 @@ type Segment = { start: number; end: number; text: string };
 type Props = {
   text: string;
   vtt?: string;
+  currentTime?: number;
   segments: Segment[];
   duration: number;
   language: string | null;
@@ -40,6 +41,7 @@ function downloadText(name: string, text: string) {
 export default function TranscriptPanel({
   text,
   vtt,
+  currentTime = 0,
   segments,
   duration,
   language,
@@ -167,7 +169,11 @@ export default function TranscriptPanel({
             {visibleSegments.map((segment, index) => (
               <button
                 type="button"
-                className="transcript-segment"
+                className={`transcript-segment${
+                  currentTime >= segment.start && currentTime < segment.end
+                    ? " is-active"
+                    : ""
+                }`}
                 key={`${segment.start}-${index}`}
                 onClick={() => onPreview(segment.start, segment.end)}
                 disabled={!canPreview}

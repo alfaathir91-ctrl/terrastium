@@ -49,6 +49,7 @@ const ERROR_KEYS: Record<string, string> = {
   username_taken: "auth.errorUsernameTaken",
   db_unavailable: "auth.errorDbUnavailable",
   unauthorized: "auth.errorInvalidState",
+  rate_limited: "auth.errorRateLimited",
 };
 
 export default function Login() {

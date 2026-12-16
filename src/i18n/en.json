@@ -404,6 +404,7 @@
     "saveUsername": "Save username",
     "usernameSaved": "Username saved: @{username}",
     "errorInvalidCredentials": "Email or password is incorrect.",
+    "errorRateLimited": "Too many attempts. Wait a few minutes and try again.",
     "errorInvalidEmail": "Enter a valid email address.",
     "errorInvalidUsername": "Username must be 3–24 characters (a–z, 0–9, _).",
     "errorShortPassword": "Password must be at least 8 characters.",

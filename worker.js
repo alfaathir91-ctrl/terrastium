@@ -941,6 +941,40 @@ async function readJsonBody(request) {
     return null;
   }
 }
+var authAttemptsReady = false;
+async function ensureAuthAttemptsTable(env) {
+  if (!env?.DB) return false;
+  if (authAttemptsReady) return true;
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS auth_attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL)"
+    ).run();
+    authAttemptsReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function authRateLimited(env, request, email) {
+  if (!await ensureAuthAttemptsTable(env)) return false;
+  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const key = `${ip}|${email}`;
+  const now = Math.floor(Date.now() / 1e3);
+  const windowStart = now - 900;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT n, w FROM auth_attempts WHERE k = ?"
+    ).bind(key).first();
+    const current = row && Number(row.w) > windowStart ? Number(row.n) : 0;
+    if (current >= 10) return true;
+    await env.DB.prepare(
+      "INSERT INTO auth_attempts (k, n, w) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN auth_attempts.w > ? THEN auth_attempts.n + 1 ELSE 1 END, w = CASE WHEN auth_attempts.w > ? THEN auth_attempts.w ELSE ? END"
+    ).bind(key, current + 1, now, windowStart, windowStart, now).run();
+    return false;
+  } catch {
+    return false;
+  }
+}
 var usersTableReady = false;
 async function ensureUsersTable(env) {
   if (!env?.DB) return false;
@@ -1031,7 +1065,12 @@ async function upsertUser(env, user) {
 function redirectResponse(to, headers = {}) {
   return new Response(null, {
     status: 302,
-    headers: { Location: to, ...headers }
+    headers: {
+      Location: to,
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      ...headers
+    }
   });
 }
 function json(data, status = 200) {
@@ -2093,6 +2132,9 @@ async function handle(request, env, _ctx) {
       if (!isValidClientKey(clientKey)) {
         return json({ error: "invalid_password" }, 400);
       }
+      if (await authRateLimited(env, request, email)) {
+        return json({ error: "rate_limited" }, 429);
+      }
       if (!await ensureUsersTable(env)) {
         return json({ error: "db_unavailable" }, 503);
       }
@@ -2138,6 +2180,9 @@ async function handle(request, env, _ctx) {
       const clientKey = body.key;
       if (!isValidEmail(email) || !isValidClientKey(clientKey)) {
         return json({ error: "invalid_credentials" }, 401);
+      }
+      if (await authRateLimited(env, request, email)) {
+        return json({ error: "rate_limited" }, 429);
       }
       const row = await userBy(env, "email", email);
       const expected = String(row?.password_hash || "");

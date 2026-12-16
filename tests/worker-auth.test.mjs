@@ -136,3 +136,63 @@ test("health endpoint exposes no deployment details", async () => {
     "timestamp",
   ]);
 });
+
+function fakeDb() {
+  const attempts = new Map();
+  return {
+    attempts,
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...a) {
+          args = a;
+          return stmt;
+        },
+        async first() {
+          if (sql.includes("auth_attempts")) {
+            const row = attempts.get(args[0]);
+            return row ? { n: row.n, w: row.w } : null;
+          }
+          return null;
+        },
+        async run() {
+          if (sql.includes("INSERT INTO auth_attempts")) {
+            attempts.set(args[0], { n: args[1], w: args[2] });
+          }
+          return { success: true };
+        },
+        async all() {
+          return { results: [] };
+        },
+      };
+      return stmt;
+    },
+  };
+}
+
+test("login attempts are rate limited after 10 tries per email", async () => {
+  const env = { ...makeEnv(), DB: fakeDb() };
+  const key = Buffer.from("x".repeat(32)).toString("base64");
+  const statuses = [];
+  let lastBody = null;
+  for (let i = 0; i < 11; i++) {
+    const res = await call("/api/auth/login", {
+      env,
+      method: "POST",
+      body: { email: "victim@example.com", key },
+    });
+    statuses.push(res.status);
+    lastBody = JSON.parse(res.text);
+  }
+  assert.deepEqual(statuses.slice(0, 10), Array(10).fill(401));
+  assert.equal(statuses[10], 429);
+  assert.equal(lastBody.error, "rate_limited");
+
+  // A different email is not affected by the first email's limit.
+  const other = await call("/api/auth/login", {
+    env,
+    method: "POST",
+    body: { email: "other@example.com", key },
+  });
+  assert.equal(other.status, 401);
+});

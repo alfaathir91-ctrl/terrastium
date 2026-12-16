@@ -648,6 +648,58 @@ async function readJsonBody(request: Request): Promise<any | null> {
   }
 }
 
+// Brute-force guard for credential endpoints: at most 10 attempts per
+// (IP, email) pair per 15 minutes. Fails open without a database so local
+// development and the auth-gate tests keep working.
+let authAttemptsReady = false;
+
+async function ensureAuthAttemptsTable(env: any): Promise<boolean> {
+  if (!env?.DB) return false;
+  if (authAttemptsReady) return true;
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS auth_attempts (k TEXT PRIMARY KEY, n INTEGER NOT NULL, w INTEGER NOT NULL)"
+    ).run();
+    authAttemptsReady = true;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function authRateLimited(
+  env: any,
+  request: Request,
+  email: string
+): Promise<boolean> {
+  if (!(await ensureAuthAttemptsTable(env))) return false;
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+  const key = `${ip}|${email}`;
+  const now = Math.floor(Date.now() / 1000);
+  const windowStart = now - 900;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT n, w FROM auth_attempts WHERE k = ?"
+    )
+      .bind(key)
+      .first();
+    const current =
+      row && Number(row.w) > windowStart ? Number(row.n) : 0;
+    if (current >= 10) return true;
+    await env.DB.prepare(
+      "INSERT INTO auth_attempts (k, n, w) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN auth_attempts.w > ? THEN auth_attempts.n + 1 ELSE 1 END, w = CASE WHEN auth_attempts.w > ? THEN auth_attempts.w ELSE ? END"
+    )
+      .bind(key, current + 1, now, windowStart, windowStart, now)
+      .run();
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 let usersTableReady = false;
 async function ensureUsersTable(env: any): Promise<boolean> {
   if (!env?.DB) return false;
@@ -772,7 +824,12 @@ function redirectResponse(
 ): Response {
   return new Response(null, {
     status: 302,
-    headers: { Location: to, ...headers },
+    headers: {
+      Location: to,
+      "Referrer-Policy": "no-referrer",
+      "X-Content-Type-Options": "nosniff",
+      ...headers,
+    },
   });
 }
 
@@ -2007,6 +2064,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       if (!isValidClientKey(clientKey)) {
         return json({ error: "invalid_password" }, 400);
       }
+      if (await authRateLimited(env, request, email)) {
+        return json({ error: "rate_limited" }, 429);
+      }
       if (!(await ensureUsersTable(env))) {
         return json({ error: "db_unavailable" }, 503);
       }
@@ -2055,6 +2115,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const clientKey = body.key;
       if (!isValidEmail(email) || !isValidClientKey(clientKey)) {
         return json({ error: "invalid_credentials" }, 401);
+      }
+      if (await authRateLimited(env, request, email)) {
+        return json({ error: "rate_limited" }, 429);
       }
       const row = await userBy(env, "email", email);
       const expected = String(row?.password_hash || "");

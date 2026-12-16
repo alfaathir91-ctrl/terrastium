@@ -404,6 +404,7 @@
     "saveUsername": "Simpan username",
     "usernameSaved": "Username tersimpan: @{username}",
     "errorInvalidCredentials": "Email atau kata sandi salah.",
+    "errorRateLimited": "Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.",
     "errorInvalidEmail": "Masukkan alamat email yang valid.",
     "errorInvalidUsername": "Username harus 3–24 karakter (a–z, 0–9, _).",
     "errorShortPassword": "Kata sandi minimal 8 karakter.",

@@ -217,6 +217,7 @@ export default function Transcribe() {
   const mediaRef = React.useRef<HTMLMediaElement | null>(null);
   const inputRef = React.useRef<HTMLInputElement | null>(null);
   const previewStopRef = React.useRef<number | null>(null);
+  const [playhead, setPlayhead] = React.useState(0);
   const [exportTarget, setExportTarget] = React.useState<HighlightClip | null>(
     null
   );
@@ -269,6 +270,16 @@ export default function Transcribe() {
   React.useEffect(() => {
     loadQuota();
   }, [loadQuota]);
+
+  // Warn before leaving while transcription/capture work would be lost.
+  React.useEffect(() => {
+    if (!busy && !extracting) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [busy, extracting]);
 
   // A link submitted from the landing page is waiting for the studio.
   React.useEffect(() => {
@@ -434,6 +445,7 @@ export default function Transcribe() {
     setObjectProfile([]);
     setError("");
     setUrlInput("");
+    setPlayhead(0);
     setRightsConfirmed(false);
     setFlowState("idle");
   }
@@ -769,6 +781,7 @@ export default function Transcribe() {
   }
 
   function onTimeUpdate(event: React.SyntheticEvent<HTMLMediaElement>) {
+    setPlayhead(event.currentTarget.currentTime);
     const stop = previewStopRef.current;
     if (stop !== null && event.currentTarget.currentTime >= stop) {
       event.currentTarget.pause();
@@ -781,6 +794,7 @@ export default function Transcribe() {
     if (!player) return;
     previewStopRef.current = end;
     player.currentTime = start;
+    setPlayhead(start);
     void player.play();
   }
 
@@ -927,6 +941,15 @@ export default function Transcribe() {
         >
           <Icon name={railOpen ? "close" : "menu"} size={19} />
         </button>
+
+        {railOpen && (
+          <button
+            type="button"
+            className="studio-rail-backdrop"
+            aria-label={t("studio.nav.toggle")}
+            onClick={() => setRailOpen(false)}
+          />
+        )}
 
         <StudioNav
           view={view}
@@ -1333,6 +1356,7 @@ export default function Transcribe() {
                   <TranscriptPanel
                     text={result.text}
                     vtt={result.vtt}
+                    currentTime={playhead}
                     segments={result.segments}
                     duration={result.duration}
                     language={result.language}

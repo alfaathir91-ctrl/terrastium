@@ -244,7 +244,20 @@ export default function ExportModal({
                 onChange={(event) => onTrimStart(Number(event.target.value))}
                 aria-label={t("export.trimStart")}
               />
-              <span className="mono">{formatTime(trimStart)}</span>
+              <input
+                className="trim-number mono"
+                type="number"
+                min={0}
+                max={trimMax}
+                step={0.1}
+                value={trimStart.toFixed(1)}
+                disabled={running}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) onTrimStart(next);
+                }}
+                aria-label={t("export.trimStart")}
+              />
             </label>
             <label className="trim-slider">
               <span>{t("export.trimEnd")}</span>
@@ -258,7 +271,20 @@ export default function ExportModal({
                 onChange={(event) => onTrimEnd(Number(event.target.value))}
                 aria-label={t("export.trimEnd")}
               />
-              <span className="mono">{formatTime(trimEnd)}</span>
+              <input
+                className="trim-number mono"
+                type="number"
+                min={0}
+                max={trimMax}
+                step={0.1}
+                value={trimEnd.toFixed(1)}
+                disabled={running}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next)) onTrimEnd(next);
+                }}
+                aria-label={t("export.trimEnd")}
+              />
             </label>
           </div>
           <div className="trim-foot">
