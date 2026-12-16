@@ -28,8 +28,8 @@ export default function FloatingPaths({
     } ${343 - i * 6}C${616 - i * 5 * position} ${470 - i * 6} ${
       684 - i * 5 * position
     } ${875 - i * 6} ${684 - i * 5 * position} ${875 - i * 6}`,
-    width: 0.5 + i * 0.03,
-    opacity: Math.min(0.85, 0.1 + i * 0.03),
+    width: 0.22 + i * 0.012,
+    opacity: Math.min(0.4, 0.05 + i * 0.012),
     duration: `${20 + ((i * 37) % 10)}s`,
     delay: `${-((i * 13) % 20)}s`,
   }));
@@ -39,7 +39,7 @@ export default function FloatingPaths({
       <svg
         className="floating-paths-svg"
         viewBox="0 0 696 316"
-        preserveAspectRatio="xMidYMid slice"
+        preserveAspectRatio="xMidYMid meet"
         fill="none"
       >
         {paths.map((path) => (
