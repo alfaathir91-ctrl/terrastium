@@ -1,5 +1,10 @@
 {
   "specVersion": "1.0",
+  "host": {
+    "displayName": "Terrastium",
+    "identifier": "did:web:terrastium.alfaathir91.workers.dev",
+    "documentationUrl": "https://terrastium.alfaathir91.workers.dev/llms.txt"
+  },
   "entries": [
     {
       "identifier": "urn:air:terrastium.alfaathir91.workers.dev:docs:llms",
