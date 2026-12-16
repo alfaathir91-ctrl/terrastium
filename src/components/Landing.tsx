@@ -853,6 +853,8 @@ export default function Landing() {
         </div>
       </section>
 
+      <PricingSection studioHref={studioHref} />
+
       <ProcessSection />
 
       <TrackingSection />
@@ -860,8 +862,6 @@ export default function Landing() {
       <ClipWallSection />
 
       <ShowcaseSection />
-
-      <PricingSection studioHref={studioHref} />
 
       <section className="section faq-section" id="faq">
         <div className="shell faq-grid">
