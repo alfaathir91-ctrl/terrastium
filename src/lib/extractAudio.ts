@@ -43,6 +43,8 @@ export type ExtractOptions = {
   signal?: AbortSignal;
   /** Sample frames for scene detection (default: only for video sources). */
   collectScenes?: boolean;
+  /** Start the captured window at this many seconds (default 0). */
+  startSeconds?: number;
 };
 
 /**
@@ -252,6 +254,7 @@ export async function extractAudioFromMedia({
   onProgress,
   signal,
   collectScenes,
+  startSeconds = 0,
 }: ExtractOptions): Promise<ExtractResult> {
   if (!canExtractAudio()) throw new Error("UNSUPPORTED_CAPTURE");
   const mime = pickMimeType();
@@ -309,13 +312,38 @@ export async function extractAudioFromMedia({
   try {
     await waitForMetadata(media);
 
-    const total = Math.min(
+    const mediaDuration =
       Number.isFinite(media.duration) && media.duration > 0
         ? media.duration
-        : maxSeconds,
-      maxSeconds
+        : maxSeconds;
+    const windowStart = Math.max(
+      0,
+      Math.min(startSeconds || 0, Math.max(0, mediaDuration - 1))
     );
+    const total = Math.min(mediaDuration - windowStart, maxSeconds);
     if (!Number.isFinite(total) || total <= 0) throw new Error("NO_DURATION");
+    const endAt = windowStart + total;
+
+    // Seek before capturing so the recorded window starts where asked.
+    if (windowStart > 0) {
+      media.currentTime = windowStart;
+      await new Promise<void>((resolve, reject) => {
+        const timer = window.setTimeout(() => resolve(), 4000);
+        const done = () => {
+          window.clearTimeout(timer);
+          resolve();
+        };
+        media.addEventListener("seeked", done, { once: true });
+        media.addEventListener(
+          "error",
+          () => {
+            window.clearTimeout(timer);
+            reject(new Error("SEEK_FAILED"));
+          },
+          { once: true }
+        );
+      });
+    }
 
     const capture = media as HTMLMediaElement & {
       mozCaptureStream?: () => MediaStream;
@@ -375,6 +403,9 @@ export async function extractAudioFromMedia({
       await new Promise<void>((resolve, reject) => {
         const tick = window.setInterval(() => {
           const current = media.currentTime;
+          // Everything downstream (energy profile, progress) is relative to
+          // the captured window; the scene sampler wants absolute time.
+          const elapsed = Math.max(0, current - windowStart);
           sampler?.sample(current);
           void sampler?.analyze(performance.now());
           if (analyser) {
@@ -385,18 +416,18 @@ export async function extractAudioFromMedia({
               sum += v * v;
             }
             energySamples.push({
-              t: current,
+              t: elapsed,
               rms: Math.sqrt(sum / energyData.length),
             });
           }
-          onProgress?.(Math.min(99, (current / total) * 100));
+          onProgress?.(Math.min(99, (elapsed / total) * 100));
           if (aborted) {
             window.clearInterval(tick);
             media.pause();
             resolve();
             return;
           }
-          if (media.ended || current >= total - 0.02) {
+          if (media.ended || current >= endAt - 0.02) {
             window.clearInterval(tick);
             media.pause();
             resolve();

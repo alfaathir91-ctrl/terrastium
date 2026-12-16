@@ -2421,8 +2421,44 @@ select:focus,
   color: var(--muted);
 }
 
-.overview-recent {
+.overview-recent,
+.overview-history {
   padding-top: 0.5rem;
+}
+
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.history-item .recent-clip {
+  flex: 1;
+  min-width: 0;
+}
+
+.history-delete {
+  flex: 0 0 auto;
+}
+
+.offset-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+}
+
+.offset-field {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+  color: var(--text-soft);
+}
+
+.offset-field .trim-input {
+  width: 90px;
 }
 
 .overview-open {

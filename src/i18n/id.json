@@ -156,7 +156,7 @@
       "q1": "Apakah video saya disimpan?",
       "a1": "Tidak. Video diproses di browser Anda. Hanya audio hasil ekstraksi yang dikirim untuk transkripsi, dan Terrastium tidak menyimpan medianya.",
       "q2": "Apa saja yang bisa diunggah?",
-      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 500 MB; transkripsi memakai 5 menit audio pertama.",
+      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 8 GB; transkripsi memproses maksimal 5 menit audio per proses, dari titik mulai yang Anda pilih.",
       "q3": "Perlu pengalaman editing?",
       "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline."
     },
@@ -201,7 +201,7 @@
     "next2": "Momen terkuat dipotong",
     "next3": "Potongan AI, caption otomatis, ekspor",
     "limit": "batas harian",
-    "dropHint": "MP3, WAV, M4A, OGG, MP4, MOV, WebM — file maksimal {maxMb} MB; audio diproses maksimal {maxMin} menit.",
+    "dropHint": "MP3, WAV, M4A, OGG, MP4, MOV, WebM — file maksimal {max}; audio diproses maksimal {maxMin} menit.",
     "quota": "Kuota AI harian",
     "remaining": "tersisa",
     "tokens": "token",
@@ -218,7 +218,11 @@
     "noSpeech": "Tidak ada suara terdeteksi pada klip ini.",
     "noSpeechHint": "Terrastium hanya bekerja dengan konten berbahasa lisan. Coba podcast, wawancara, atau video bicara — atau unggah file aslinya.",
     "errorType": "Format tidak didukung. Pilih file audio atau video.",
-    "errorTooBig": "File terlalu besar (maksimal {maxMb} MB).",
+    "errorTooBig": "File terlalu besar (maksimal {max}).",
+    "startAt": "Mulai dari",
+    "startAtApply": "Proses dari sini",
+    "startAtHint": "Mengambil 5 menit dari titik itu.",
+    "errorStartAt": "Masukkan waktu mulai yang valid di dalam durasi video (mis. 1:30).",
     "errorTooLong": "Audio terlalu panjang (maksimal {maxMin} menit).",
     "errorAudio": "File media ini tidak bisa dibaca browser Anda.",
     "errorUnsupported": "Browser ini belum mendukung ekstraksi audio dari video. Coba Chrome atau Edge.",
@@ -524,6 +528,12 @@
       "hint": "Klik segmen untuk pratinjau dari titik itu",
       "goImport": "Impor video",
       "continue": "Lanjut ke highlights"
+    },
+    "history": {
+      "title": "Riwayat",
+      "hint": "Proyek tersimpan dihapus otomatis setelah {days} hari.",
+      "clips": "{count} klip",
+      "remove": "Hapus dari riwayat"
     },
     "sourceKind": {
       "audio": "File audio",

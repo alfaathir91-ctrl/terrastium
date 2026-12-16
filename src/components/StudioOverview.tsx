@@ -3,6 +3,7 @@ import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
 import type { HighlightClip } from "./Highlights";
 import type { StudioView } from "../lib/studioTypes";
+import type { HistoryEntry } from "../lib/projectStore";
 
 type Quota = {
   tokens_remaining: number;
@@ -21,6 +22,10 @@ type Props = {
   segmentCount: number;
   clips: HighlightClip[];
   quota: Quota;
+  history: HistoryEntry[];
+  historyDays: number;
+  onOpenHistory: (entry: HistoryEntry) => void;
+  onDeleteHistory: (id: string) => void;
   onPick: () => void;
   onNavigate: (view: StudioView) => void;
 };
@@ -42,6 +47,10 @@ export default function StudioOverview({
   segmentCount,
   clips,
   quota,
+  history,
+  historyDays,
+  onOpenHistory,
+  onDeleteHistory,
   onPick,
   onNavigate,
 }: Props) {
@@ -274,6 +283,57 @@ export default function StudioOverview({
           </div>
         )}
       </section>
+
+      {history.length > 0 && (
+        <section className="overview-history" data-reveal="4">
+          <header className="overview-section-head">
+            <div>
+              <span className="overview-label">{t("studio.history.title")}</span>
+              <p className="muted tiny">
+                {t("studio.history.hint", { days: historyDays })}
+              </p>
+            </div>
+          </header>
+          <ul className="recent-clips">
+            {history.map((entry) => (
+              <li className="history-item" key={entry.id}>
+                <button
+                  type="button"
+                  className="recent-clip"
+                  onClick={() => onOpenHistory(entry)}
+                >
+                  <span className="recent-rank mono">
+                    {new Date(entry.savedAt).toLocaleDateString(undefined, {
+                      day: "2-digit",
+                      month: "short",
+                    })}
+                  </span>
+                  <span className="recent-copy">
+                    <strong>{entry.name}</strong>
+                    <span>
+                      {t(`studio.sourceKind.${entry.kind}`)} ·{" "}
+                      {t("studio.history.clips", { count: entry.clipCount })} ·{" "}
+                      {formatTime(entry.duration)}
+                    </span>
+                  </span>
+                  <span className="recent-arrow" aria-hidden="true">
+                    <Icon name="arrow" size={15} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn history-delete"
+                  onClick={() => onDeleteHistory(entry.id)}
+                  aria-label={t("studio.history.remove")}
+                  title={t("studio.history.remove")}
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

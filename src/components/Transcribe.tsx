@@ -16,10 +16,15 @@ import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
 import { takeQueuedVideoImport } from "../lib/importQueue";
+import { parseTimecode } from "../lib/timecode";
 import {
   clearStoredProject,
+  deleteHistoryEntry,
+  loadHistory,
   loadStoredProject,
+  saveHistoryEntry,
   saveStoredProject,
+  type HistoryEntry,
 } from "../lib/projectStore";
 import {
   canExtractAudio,
@@ -31,8 +36,19 @@ import type {
   ObjectProfileEntry,
 } from "../lib/clipIntelligence";
 
-const MAX_SOURCE_BYTES = 500 * 1024 * 1024;
-const MAX_SOURCE_MB = Math.round(MAX_SOURCE_BYTES / 1024 / 1024);
+// The source video never leaves the browser (only a 5-minute audio window is
+// sent for transcription), so this cap only bounds what the media element
+// must stream. It is deliberately generous for long VODs.
+const MAX_SOURCE_BYTES = 8 * 1024 * 1024 * 1024;
+const HISTORY_DAYS = 7;
+
+function historyIdFor(kind: string, name: string, duration: number) {
+  return `${kind}:${name}:${Math.round(duration)}`;
+}
+const MAX_SOURCE_LABEL = "8 GB";
+// Media above this size is not persisted to IndexedDB, keeping the saved
+// project and the 7-day history light.
+const PERSIST_MEDIA_MAX = 300 * 1024 * 1024;
 
 const GEN_SETTINGS_KEY = "terrastium-gen-settings";
 const DEFAULT_GEN_SETTINGS: GenSettings = {
@@ -206,6 +222,7 @@ export default function Transcribe() {
   const [seedClips, setSeedClips] = React.useState<HighlightClip[] | null>(
     null
   );
+  const [history, setHistory] = React.useState<HistoryEntry[]>([]);
   const sourceBlobCacheRef = React.useRef<{ key: string; blob: Blob } | null>(
     null
   );
@@ -229,6 +246,9 @@ export default function Transcribe() {
   const [mediaReady, setMediaReady] = React.useState(false);
   const [extracting, setExtracting] = React.useState(false);
   const [extractPct, setExtractPct] = React.useState(0);
+  const [extractRun, setExtractRun] = React.useState(0);
+  const [startAtInput, setStartAtInput] = React.useState("");
+  const captureOffsetRef = React.useRef(0);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
@@ -307,6 +327,8 @@ export default function Transcribe() {
   React.useEffect(() => {
     let cancelled = false;
     (async () => {
+      const entries = await loadHistory();
+      if (!cancelled) setHistory(entries);
       const stored = await loadStoredProject();
       if (cancelled || !stored?.result || !stored.sourceMeta) return;
       const meta = stored.sourceMeta;
@@ -376,7 +398,11 @@ export default function Transcribe() {
       void (async () => {
         try {
           let fileBlob: Blob | undefined;
-          if (source.kind !== "youtube" && source.url.startsWith("blob:")) {
+          if (
+            source.kind !== "youtube" &&
+            source.size <= PERSIST_MEDIA_MAX &&
+            source.url.startsWith("blob:")
+          ) {
             const cached = sourceBlobCacheRef.current;
             if (cached && cached.key === source.url) {
               fileBlob = cached.blob;
@@ -414,6 +440,23 @@ export default function Transcribe() {
             poseProfile,
             objectProfile,
           });
+          const entry: HistoryEntry = {
+            id: historyIdFor(source.kind, source.name, duration),
+            savedAt: Date.now(),
+            name: source.name,
+            kind: source.kind,
+            duration,
+            clipCount: clips.length,
+            result,
+            clips,
+            genSettings,
+          };
+          await saveHistoryEntry(entry);
+          setHistory((prev) =>
+            [entry, ...prev.filter((item) => item.id !== entry.id)]
+              .sort((a, b) => b.savedAt - a.savedAt)
+              .slice(0, 20)
+          );
         } catch {
           // Persistence is a convenience; never break the studio for it.
         }
@@ -464,6 +507,7 @@ export default function Transcribe() {
       url: source.url,
       maxSeconds: maxSecondsRef.current,
       kind: source.kind,
+      startSeconds: captureOffsetRef.current,
       onProgress: (pct) => {
         if (!cancelled) setExtractPct(pct);
       },
@@ -501,11 +545,11 @@ export default function Transcribe() {
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, mediaReady, maxRequestBytes]);
+  }, [source, mediaReady, maxRequestBytes, extractRun]);
 
   function applyFile(picked: File) {
     if (picked.size > MAX_SOURCE_BYTES) {
-      setError(t("transcribe.errorTooBig", { maxMb: MAX_SOURCE_MB }));
+      setError(t("transcribe.errorTooBig", { max: MAX_SOURCE_LABEL }));
       return;
     }
 
@@ -536,6 +580,8 @@ export default function Transcribe() {
     // clips exist yet for a YouTube URL, so the normal pipeline runs next.
     cancelYouTubeExtraction();
     void clearStoredProject();
+    captureOffsetRef.current = 0;
+    setStartAtInput("");
     setError("");
     setResult(null);
     setClips([]);
@@ -582,6 +628,8 @@ export default function Transcribe() {
   function reset() {
     cancelYouTubeExtraction();
     void clearStoredProject();
+    captureOffsetRef.current = 0;
+    setStartAtInput("");
     autoRunRef.current = null;
     setClips([]);
     setSource(null);
@@ -610,6 +658,8 @@ export default function Transcribe() {
     if (!raw) return;
     cancelYouTubeExtraction();
     void clearStoredProject();
+    captureOffsetRef.current = 0;
+    setStartAtInput("");
 
     setFlowState("validating");
     setError("");
@@ -954,6 +1004,62 @@ export default function Transcribe() {
     void player.play();
   }
 
+  function openHistory(entry: HistoryEntry) {
+    const currentId = source
+      ? historyIdFor(source.kind, source.name, duration)
+      : null;
+    // Media only belongs to the latest project; older ones reopen without it.
+    if (entry.id !== currentId) {
+      setSource(null);
+      setUpload(null);
+      setMediaReady(false);
+      setExtracting(false);
+      setDuration(entry.duration || 0);
+      captureOffsetRef.current = 0;
+      setStartAtInput("");
+    }
+    setResult(entry.result as TranscribeResult);
+    setSeedClips((entry.clips as HighlightClip[]) || []);
+    setGenSettings((prev) => ({
+      ...prev,
+      ...(entry.genSettings as Partial<GenSettings>),
+    }));
+    setExportTarget(null);
+    setExportMultiTarget(null);
+    setError("");
+    setFlowState("ready");
+    setResultId((value) => value + 1);
+    goTo("transcript");
+  }
+
+  async function removeHistory(id: string) {
+    await deleteHistoryEntry(id);
+    setHistory((prev) => prev.filter((entry) => entry.id !== id));
+  }
+
+  // Re-capture the 5-minute AI window from a chosen timestamp so long VODs
+  // can be clipped anywhere, not just from the beginning.
+  function reprocessFromOffset() {
+    const parsed = parseTimecode(startAtInput);
+    if (parsed === null) {
+      setError(t("transcribe.errorStartAt"));
+      return;
+    }
+    if (duration > 0 && parsed >= duration - 1) {
+      setError(t("transcribe.errorStartAt"));
+      return;
+    }
+    captureOffsetRef.current = parsed;
+    setUpload(null);
+    setResult(null);
+    setClips([]);
+    setSeedClips(null);
+    setExportTarget(null);
+    setExportMultiTarget(null);
+    setFlowState("processing");
+    setExtractRun((run) => run + 1);
+  }
+
   async function transcribe() {
     if (!upload || busy || extracting) return;
     if (upload.size > maxRequestBytes) {
@@ -996,7 +1102,23 @@ export default function Transcribe() {
         return;
       }
 
-      setResult(data as TranscribeResult);
+      // Segments come back relative to the captured window; shift them onto
+      // the original video timeline so preview/export line up.
+      const offset = captureOffsetRef.current;
+      const payload = data as TranscribeResult;
+      const shifted: TranscribeResult =
+        offset > 0
+          ? {
+              ...payload,
+              duration: offset + (Number(payload.duration) || 0),
+              segments: (payload.segments || []).map((segment) => ({
+                ...segment,
+                start: segment.start + offset,
+                end: segment.end + offset,
+              })),
+            }
+          : payload;
+      setResult(shifted);
       setResultId((id) => id + 1);
       setFlowState("ready");
       setExportTarget(null);
@@ -1145,6 +1267,10 @@ export default function Transcribe() {
                   segmentCount={segmentCount}
                   clips={clips}
                   quota={quota}
+                  history={history}
+                  historyDays={HISTORY_DAYS}
+                  onOpenHistory={openHistory}
+                  onDeleteHistory={removeHistory}
                   onPick={openNewImport}
                   onNavigate={goTo}
                 />
@@ -1239,7 +1365,7 @@ export default function Transcribe() {
               </span>
               <span className="dropzone-title">{t("transcribe.choose")}</span>
               <span className="muted dropzone-hint">
-                {t("transcribe.dropHint", { maxMb: MAX_SOURCE_MB, maxMin })}
+                {t("transcribe.dropHint", { max: MAX_SOURCE_LABEL, maxMin })}
               </span>
               <span className="dropzone-cta">
                 {t("transcribe.browse")}
@@ -1404,7 +1530,7 @@ export default function Transcribe() {
                     {t("transcribe.ytAttach")}
                   </button>
                   <span className="muted tiny">
-                    {t("transcribe.dropHint", { maxMb: MAX_SOURCE_MB, maxMin })}
+                    {t("transcribe.dropHint", { max: MAX_SOURCE_LABEL, maxMin })}
                   </span>
                   <input
                     ref={sourceRef}
@@ -1441,6 +1567,31 @@ export default function Transcribe() {
             )
           ) : (
             <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
+          )}
+
+          {source.kind !== "youtube" && (
+            <div className="offset-row">
+              <label className="offset-field">
+                <span>{t("transcribe.startAt")}</span>
+                <input
+                  className="trim-input"
+                  value={startAtInput}
+                  onChange={(event) => setStartAtInput(event.target.value)}
+                  placeholder="0:00"
+                  inputMode="numeric"
+                  aria-label={t("transcribe.startAt")}
+                />
+              </label>
+              <button
+                type="button"
+                className="btn ghost"
+                onClick={reprocessFromOffset}
+                disabled={extracting || busy}
+              >
+                {t("transcribe.startAtApply")}
+              </button>
+              <span className="muted tiny">{t("transcribe.startAtHint")}</span>
+            </div>
           )}
 
           {extracting && (
