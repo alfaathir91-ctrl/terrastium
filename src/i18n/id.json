@@ -6,6 +6,7 @@
     "product": "Produk",
     "features": "Fitur",
     "how": "Cara kerja",
+    "pricing": "Harga",
     "faq": "FAQ",
     "studio": "Studio",
     "openStudio": "Buka studio",
@@ -120,6 +121,32 @@
       "body": "Dinding momen kreator. Terrastium menemukan potongan yang layak ditonton, membingkainya untuk vertikal, dan menyiapkannya untuk posting.",
       "cta": "Buat klip dari rekaman Anda",
       "credit": "Foto via"
+    },
+    "pricing": {
+      "eyebrow": "HARGA",
+      "title": "Mulai gratis. Upgrade saat siap.",
+      "body": "Semua paket termasuk studio lengkap. Anda hanya membayar untuk token harian yang lebih besar.",
+      "freeName": "Free",
+      "freePrice": "$0",
+      "freePeriod": "selamanya",
+      "freeTagline": "Untuk klip pertama Anda",
+      "freeF1": "150 token setiap hari",
+      "freeF2": "±25 menit transkripsi per hari",
+      "freeF3": "Transkripsi, highlights & ekspor",
+      "freeF4": "Semua gaya caption + unduhan transkrip (.txt/.srt/.vtt)",
+      "proName": "Pro",
+      "proTag": "Ruang berkarya lebih luas",
+      "proPrice": "$5",
+      "proPeriod": "/bulan",
+      "proIdr": "≈ Rp92.000/bulan",
+      "proTagline": "Untuk kreator yang posting setiap hari",
+      "proF1": "Semua fitur Free",
+      "proF2": "500 token setiap hari (3,3× Free)",
+      "proF3": "±83 menit transkripsi per hari",
+      "proF4": "Fitur sama — kuota jauh lebih lega untuk batch harian",
+      "ctaFree": "Mulai gratis",
+      "ctaPro": "Segera hadir",
+      "note": "Harga dalam USD (US$5 ≈ Rp92.000 pada kurs ±Rp18.400/US$). Pembayaran lokal via Doku segera hadir — Pro belum ditagih hari ini."
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -513,7 +540,7 @@
       "planLabel": "Paket",
       "plan": {
         "free": "Free",
-        "ultra": "Ultra"
+        "ultra": "Pro"
       },
       "replaceSource": "Ganti sumber",
       "save": "Simpan pengaturan",

@@ -6,6 +6,7 @@
     "product": "Product",
     "features": "Features",
     "how": "How it works",
+    "pricing": "Pricing",
     "faq": "FAQ",
     "studio": "Studio",
     "openStudio": "Open studio",
@@ -120,6 +121,32 @@
       "body": "A wall of creator moments. Terrastium finds the ones worth watching, frames them for vertical, and hands you a post-ready cut.",
       "cta": "Make a clip from your footage",
       "credit": "Photos via"
+    },
+    "pricing": {
+      "eyebrow": "PRICING",
+      "title": "Start free. Upgrade when you're ready.",
+      "body": "Every plan includes the full studio. You only pay for more daily tokens.",
+      "freeName": "Free",
+      "freePrice": "$0",
+      "freePeriod": "forever",
+      "freeTagline": "For your first clips",
+      "freeF1": "150 tokens every day",
+      "freeF2": "About 25 minutes of transcription per day",
+      "freeF3": "Transcription, highlights & exports",
+      "freeF4": "All caption styles + transcript downloads (.txt/.srt/.vtt)",
+      "proName": "Pro",
+      "proTag": "More room to create",
+      "proPrice": "$5",
+      "proPeriod": "/month",
+      "proIdr": "≈ Rp92,000/month",
+      "proTagline": "For creators who post daily",
+      "proF1": "Everything in Free",
+      "proF2": "500 tokens every day (3.3× Free)",
+      "proF3": "About 83 minutes of transcription per day",
+      "proF4": "Same features — far more headroom for daily batches",
+      "ctaFree": "Start free",
+      "ctaPro": "Coming soon",
+      "note": "Prices in USD (US$5 ≈ Rp92,000 at ±Rp18,400/US$). Local payment via Doku is coming soon — Pro is not charged today."
     },
     "faq": {
       "eyebrow": "FAQ",
@@ -513,7 +540,7 @@
       "planLabel": "Plan",
       "plan": {
         "free": "Free",
-        "ultra": "Ultra"
+        "ultra": "Pro"
       },
       "replaceSource": "Replace source",
       "save": "Save settings",

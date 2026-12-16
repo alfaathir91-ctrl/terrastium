@@ -14,6 +14,7 @@ const LINKS = [
   { href: "#product", key: "nav.product" },
   { href: "#features", key: "nav.features" },
   { href: "#how", key: "nav.how" },
+  { href: "#pricing", key: "nav.pricing" },
   { href: "#faq", key: "nav.faq" },
 ];
 

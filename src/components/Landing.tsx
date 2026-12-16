@@ -381,6 +381,75 @@ function ProcessSection() {
   );
 }
 
+function PricingSection({ studioHref }: { studioHref: string }) {
+  const { t } = useLanguage();
+  const freeFeatures = [1, 2, 3, 4].map((n) => t(`landing.pricing.freeF${n}`));
+  const proFeatures = [1, 2, 3, 4].map((n) => t(`landing.pricing.proF${n}`));
+
+  const list = (items: string[]) => (
+    <ul className="check-list">
+      {items.map((item) => (
+        <li key={item}>
+          <span className="check-icon">
+            <Icon name="check" size={14} />
+          </span>
+          {item}
+        </li>
+      ))}
+    </ul>
+  );
+
+  return (
+    <section className="section pricing-section" id="pricing" aria-labelledby="pricing-title">
+      <div className="shell">
+        <Reveal className="section-head">
+          <span className="eyebrow">
+            <span className="eyebrow-dot" />
+            {t("landing.pricing.eyebrow")}
+          </span>
+          <h2 id="pricing-title">{t("landing.pricing.title")}</h2>
+          <p className="section-sub">{t("landing.pricing.body")}</p>
+        </Reveal>
+
+        <div className="pricing-grid">
+          <Reveal as="article" className="pricing-card">
+            <h3>{t("landing.pricing.freeName")}</h3>
+            <p className="muted tiny">{t("landing.pricing.freeTagline")}</p>
+            <div className="pricing-price">
+              <span>{t("landing.pricing.freePrice")}</span>
+              <small>{t("landing.pricing.freePeriod")}</small>
+            </div>
+            {list(freeFeatures)}
+            <a className="btn btn-glass btn-lg pricing-cta" href={studioHref}>
+              {t("landing.pricing.ctaFree")}
+              <Icon name="arrow" size={16} />
+            </a>
+          </Reveal>
+
+          <Reveal as="article" className="pricing-card pricing-card-pro" delay={120}>
+            <span className="pricing-badge">{t("landing.pricing.proTag")}</span>
+            <h3>{t("landing.pricing.proName")}</h3>
+            <p className="muted tiny">{t("landing.pricing.proTagline")}</p>
+            <div className="pricing-price">
+              <span>{t("landing.pricing.proPrice")}</span>
+              <small>{t("landing.pricing.proPeriod")}</small>
+            </div>
+            <p className="pricing-idr mono">{t("landing.pricing.proIdr")}</p>
+            {list(proFeatures)}
+            <button type="button" className="btn btn-primary btn-lg pricing-cta" disabled>
+              {t("landing.pricing.ctaPro")}
+            </button>
+          </Reveal>
+        </div>
+
+        <Reveal>
+          <p className="muted tiny pricing-note">{t("landing.pricing.note")}</p>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
 function ShowcaseSection() {
   const { t } = useLanguage();
   const { user } = useAuth();
@@ -791,6 +860,8 @@ export default function Landing() {
       <ClipWallSection />
 
       <ShowcaseSection />
+
+      <PricingSection studioHref={studioHref} />
 
       <section className="section faq-section" id="faq">
         <div className="shell faq-grid">

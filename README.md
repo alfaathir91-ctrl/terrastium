@@ -27,7 +27,7 @@ Every account has a daily token balance that resets at 00:00 UTC:
 | Plan | Tokens/day | How to get it |
 | --- | --- | --- |
 | Free | 150 | Default for every new account |
-| Ultra | 500 | Set manually: `UPDATE users SET plan = 'ultra' WHERE email = 'you@example.com';` |
+| Pro | 500 | Displayed as “Pro”; set manually: `UPDATE users SET plan = 'ultra' WHERE email = 'you@example.com';` (US$5/month list price; Doku checkout coming soon) |
 
 Token costs grow with duration and features:
 

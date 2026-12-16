@@ -841,6 +841,114 @@ h1, h2, h3 {
 
 /* ---------------------------------- ticker -------------------------------- */
 
+/* --------------------------------- pricing -------------------------------- */
+
+.pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.pricing-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 1.9rem;
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(180deg, var(--metal-hi), rgba(255, 255, 255, 0.012) 38%, var(--metal-lo)),
+    #12161a;
+  border: 1px solid var(--metal-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 28px 60px -40px rgba(0, 0, 0, 0.9);
+}
+
+.pricing-card h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+.pricing-card .check-list {
+  margin: 0.75rem 0 1.25rem;
+}
+
+.pricing-card-pro {
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
+    0 0 0 1px var(--accent-soft),
+    0 34px 70px -40px rgba(0, 0, 0, 0.95);
+}
+
+.pricing-badge {
+  position: absolute;
+  top: -12px;
+  right: 22px;
+  padding: 0.28rem 0.7rem;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(180deg, #e8edf1, #a9b3bc);
+  color: #0c1014;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pricing-price {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin-top: 0.4rem;
+  font-family: var(--font-display);
+}
+
+.pricing-price span {
+  font-size: 2.6rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.pricing-price small {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.pricing-idr {
+  font-size: 0.78rem;
+  color: var(--muted-strong);
+}
+
+.pricing-cta {
+  margin-top: auto;
+  justify-content: center;
+}
+
+.pricing-note {
+  max-width: 640px;
+  margin: 1.25rem auto 0;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .pricing-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root[data-theme="light"] .pricing-card {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(255, 255, 255, 0.2) 42%, rgba(20, 26, 32, 0.08)),
+    #d6dbe0;
+}
+
 .ticker {
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
