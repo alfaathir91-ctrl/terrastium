@@ -495,7 +495,14 @@ export default function Transcribe() {
     if (hasResultRef.current) return;
     // Video always needs an audio track, and large audio files need to be cut
     // and compressed locally before they fit the AI request limit.
-    if (source.kind === "audio" && source.size <= maxRequestBytes) return;
+    // Small audio is sent as-is, unless the user asked for a start offset.
+    if (
+      source.kind === "audio" &&
+      source.size <= maxRequestBytes &&
+      captureOffsetRef.current === 0
+    ) {
+      return;
+    }
     const controller = new AbortController();
     let cancelled = false;
 
