@@ -56,7 +56,10 @@
       "demoReadyBody": "sudah pas untuk semua feed",
       "demoPrivate": "Diproses di browser Anda",
       "linkPlaceholder": "Tempel link YouTube untuk mulai…",
-      "linkCta": "Buat klip"
+      "linkCta": "Buat klip",
+      "micro": "Tanpa kartu kredit · Klip pertama dalam ±1 menit",
+      "stickyText": "Klip berikutnya sudah ada di rekaman Anda.",
+      "stickyClose": "Tutup"
     },
     "ticker": {
       "label": "COCOK UNTUK",

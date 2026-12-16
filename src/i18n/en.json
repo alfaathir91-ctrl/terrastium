@@ -56,7 +56,10 @@
       "demoReadyBody": "framed for every feed",
       "demoPrivate": "Processed in your browser",
       "linkPlaceholder": "Paste a YouTube link to start…",
-      "linkCta": "Clip it"
+      "linkCta": "Clip it",
+      "micro": "No credit card needed · First clip in about a minute",
+      "stickyText": "Your next clip is already in your recording.",
+      "stickyClose": "Dismiss"
     },
     "ticker": {
       "label": "BUILT FOR",

@@ -1,5 +1,6 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
+import { useAuth } from "../hooks/useAuth";
 import Icon from "./Icon";
 import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
@@ -410,7 +411,7 @@ function ShowcaseSection() {
       </div>
 
       <div className="shell showcase-foot">
-        <a className="btn btn-glass btn-lg" href="/dashboard">
+        <a className="btn btn-glass btn-lg" href={studioHref}>
           {t("landing.showcase.cta")}
           <Icon name="arrow" size={17} />
         </a>
@@ -578,6 +579,32 @@ function TrackingSection() {
 
 export default function Landing() {
   const { t } = useLanguage();
+  const { user, loading: authLoading } = useAuth();
+  const studioHref = user ? "/dashboard" : "/login?mode=signup";
+  const [stickyDismissed, setStickyDismissed] = React.useState(() => {
+    try {
+      return localStorage.getItem("terrastium-sticky-dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const [stickyVisible, setStickyVisible] = React.useState(false);
+
+  React.useEffect(() => {
+    const onScroll = () => setStickyVisible(window.scrollY > 640);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  function dismissSticky() {
+    setStickyDismissed(true);
+    try {
+      localStorage.setItem("terrastium-sticky-dismissed", "1");
+    } catch {
+      // dismissal only lasts this session if storage is unavailable
+    }
+  }
 
   function onHeroPointer(event: React.PointerEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -620,7 +647,7 @@ export default function Landing() {
             <p className="hero-sub">{t("landing.hero.subtitle")}</p>
             <HeroLinkForm />
             <div className="hero-actions">
-              <a className="btn btn-primary btn-lg" href="/dashboard">
+              <a className="btn btn-primary btn-lg" href={studioHref}>
                 {t("landing.hero.cta")}
                 <Icon name="arrow" size={18} />
               </a>
@@ -629,6 +656,7 @@ export default function Landing() {
                 {t("landing.hero.ctaSecondary")}
               </a>
             </div>
+            <p className="muted tiny hero-micro">{t("landing.hero.micro")}</p>
           </Reveal>
 
           <Reveal className="hero-stage-wrap" delay={140}>
@@ -796,13 +824,31 @@ export default function Landing() {
             <span className="eyebrow eyebrow-light">{t("landing.cta.eyebrow")}</span>
             <h2>{t("landing.cta.title")}</h2>
             <p>{t("landing.cta.body")}</p>
-            <a className="btn btn-light btn-lg" href="/dashboard">
+            <a className="btn btn-light btn-lg" href={studioHref}>
               {t("landing.cta.button")}
               <Icon name="arrow" size={18} />
             </a>
           </Reveal>
         </div>
       </section>
+
+      {!authLoading && !user && stickyVisible && !stickyDismissed && (
+        <div className="sticky-cta" role="region" aria-label={t("landing.hero.stickyText")}>
+          <p>{t("landing.hero.stickyText")}</p>
+          <a className="btn btn-primary" href={studioHref}>
+            {t("landing.hero.cta")}
+            <Icon name="arrow" size={15} />
+          </a>
+          <button
+            type="button"
+            className="icon-btn sticky-cta-close"
+            onClick={dismissSticky}
+            aria-label={t("landing.hero.stickyClose")}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </div>
+      )}
     </main>
   );
 }

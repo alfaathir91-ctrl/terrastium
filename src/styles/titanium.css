@@ -364,6 +364,61 @@ h1, h2, h3 {
 
 /* ----------------------------------- nav ---------------------------------- */
 
+.hero-micro {
+  margin-top: 0.65rem;
+}
+
+/* Sticky signup bar (landing, signed-out only). */
+.sticky-cta {
+  position: fixed;
+  left: 50%;
+  translate: -50% 0;
+  bottom: 18px;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  max-width: min(640px, calc(100vw - 32px));
+  padding: 0.65rem 0.7rem 0.65rem 1.1rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background:
+    linear-gradient(180deg, var(--metal-hi), rgba(255, 255, 255, 0.015) 40%, var(--metal-lo)),
+    var(--modal-bg);
+  box-shadow: var(--shadow-lg);
+  animation: sticky-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sticky-cta p {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-soft);
+}
+
+.sticky-cta-close {
+  flex: 0 0 auto;
+}
+
+@keyframes sticky-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 640px) {
+  .sticky-cta {
+    left: 12px;
+    right: 12px;
+    translate: none;
+    max-width: none;
+  }
+}
+
 .skip-link {
   position: fixed;
   top: -60px;
