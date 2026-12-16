@@ -50,7 +50,6 @@ async function call(path, { cookie, env = makeEnv(), method = "GET", body } = {}
 const STUDIO_ENDPOINTS = [
   "/api/quota",
   "/api/health",
-  "/api/db",
   "/api/proxy-media?url=https%3A%2F%2Fexample.com%2Fclip.mp4",
   "/api/youtube/metadata?url=https%3A%2F%2Fyoutu.be%2Fabcdefghijk",
   "/api/youtube/transcript?url=https%3A%2F%2Fyoutu.be%2Fabcdefghijk",

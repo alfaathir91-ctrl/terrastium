@@ -1812,7 +1812,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     }
 
     if (url.pathname === "/api/proxy-media") {
-      if (!(await requireSession(request, env))) return unauthorized();
+      const session = await requireSession(request, env);
+      if (!session) return unauthorized();
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
       let parsed: URL;
       try { parsed = new URL(url.searchParams.get("url") || ""); } catch { return json({ error: "Invalid URL" }, 400); }
@@ -1822,6 +1823,21 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         return json(
           { error: "YouTube media cannot be proxied.", code: "YOUTUBE_MEDIA_FORBIDDEN" },
           400
+        );
+      }
+      // Media imports cost 1 token each; check the balance before fetching.
+      const plan = await planForUser(env, session.sub);
+      const usage = await tokenUsageForDay(env, todayUTC(), session.sub);
+      if (usage === null) return json({ error: "Database unavailable." }, 503);
+      if (usage.tokens + 1 > PLAN_TOKEN_LIMITS[plan]) {
+        return json(
+          {
+            error: "Daily token quota exceeded. Try again tomorrow (UTC).",
+            tokens_used: usage.tokens,
+            tokens_limit: PLAN_TOKEN_LIMITS[plan],
+            plan,
+          },
+          429
         );
       }
       try {
@@ -1834,12 +1850,16 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         if (len > MAX_PROXY_BYTES) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
         const body = await readLimited(upstream, MAX_PROXY_BYTES);
         if (!body) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
+        try {
+          await addTokenUsage(env, todayUTC(), session.sub, 1);
+        } catch {
+          // Metering is best-effort; the import itself already succeeded.
+        }
         return new Response(body as unknown as BodyInit, {
           status: 200,
           headers: {
             "Content-Type": ct,
             "Cache-Control": "no-store",
-            "Access-Control-Allow-Origin": "*",
             "X-Content-Type-Options": "nosniff",
           },
         });
@@ -2029,7 +2049,6 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           );
         }
         const responseHeaders = new Headers();
-        responseHeaders.set("Access-Control-Allow-Origin", "*");
         responseHeaders.set("Cache-Control", "private, no-store");
         responseHeaders.set("X-Content-Type-Options", "nosniff");
         responseHeaders.set(
@@ -2386,16 +2405,6 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       // Keep this minimal: deployment details (models, providers, feature
       // flags) are not public information even behind the session gate.
       return json({ status: "ok", timestamp: Date.now() });
-    }
-
-    if (url.pathname === "/api/db") {
-      if (!(await requireSession(request, env))) return unauthorized();
-      try {
-        const result = await env.DB.prepare("SELECT 1 AS ok").all();
-        return json({ ok: result.results[0].ok });
-      } catch {
-        return json({ error: "Database unavailable." }, 503);
-      }
     }
 
     if (url.pathname === "/api/quota") {
@@ -3032,13 +3041,6 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           tokensLimit - usage.tokens - cost
         ),
         tokens_remaining: Math.max(0, tokensLimit - usage.tokens - cost),
-        ...(url.searchParams.get("debug") === "1"
-          ? {
-              raw: rawText.slice(0, 2000),
-              ai_count: aiCount,
-              extras_count: extrasCount,
-            }
-          : {}),
       });
     }
 

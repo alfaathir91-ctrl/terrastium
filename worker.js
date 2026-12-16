@@ -1855,7 +1855,8 @@ async function handle(request, env, _ctx) {
       return new Response(null, { status: 204 });
     }
     if (url.pathname === "/api/proxy-media") {
-      if (!await requireSession(request, env)) return unauthorized();
+      const session = await requireSession(request, env);
+      if (!session) return unauthorized();
       if (request.method !== "GET") return json({ error: "Method not allowed." }, 405);
       let parsed;
       try {
@@ -1871,6 +1872,20 @@ async function handle(request, env, _ctx) {
           400
         );
       }
+      const plan = await planForUser(env, session.sub);
+      const usage = await tokenUsageForDay(env, todayUTC(), session.sub);
+      if (usage === null) return json({ error: "Database unavailable." }, 503);
+      if (usage.tokens + 1 > PLAN_TOKEN_LIMITS[plan]) {
+        return json(
+          {
+            error: "Daily token quota exceeded. Try again tomorrow (UTC).",
+            tokens_used: usage.tokens,
+            tokens_limit: PLAN_TOKEN_LIMITS[plan],
+            plan
+          },
+          429
+        );
+      }
       try {
         const { res: upstream, error } = await safeFetch(parsed, { headers: { "User-Agent": "Terrastium/1.0" } });
         if (error || !upstream) return json({ error: error || "Failed to fetch media" }, error === "Too many redirects" ? 502 : 400);
@@ -1881,12 +1896,15 @@ async function handle(request, env, _ctx) {
         if (len > MAX_PROXY_BYTES) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
         const body = await readLimited(upstream, MAX_PROXY_BYTES);
         if (!body) return json({ error: "Media too large (max 15 MB for URL import)" }, 413);
+        try {
+          await addTokenUsage(env, todayUTC(), session.sub, 1);
+        } catch {
+        }
         return new Response(body, {
           status: 200,
           headers: {
             "Content-Type": ct,
             "Cache-Control": "no-store",
-            "Access-Control-Allow-Origin": "*",
             "X-Content-Type-Options": "nosniff"
           }
         });
@@ -2059,7 +2077,6 @@ async function handle(request, env, _ctx) {
           );
         }
         const responseHeaders = new Headers();
-        responseHeaders.set("Access-Control-Allow-Origin", "*");
         responseHeaders.set("Cache-Control", "private, no-store");
         responseHeaders.set("X-Content-Type-Options", "nosniff");
         responseHeaders.set(
@@ -2381,15 +2398,6 @@ async function handle(request, env, _ctx) {
     if (url.pathname === "/api/health") {
       if (!await requireSession(request, env)) return unauthorized();
       return json({ status: "ok", timestamp: Date.now() });
-    }
-    if (url.pathname === "/api/db") {
-      if (!await requireSession(request, env)) return unauthorized();
-      try {
-        const result = await env.DB.prepare("SELECT 1 AS ok").all();
-        return json({ ok: result.results[0].ok });
-      } catch {
-        return json({ error: "Database unavailable." }, 503);
-      }
     }
     if (url.pathname === "/api/quota") {
       const session = await requireSession(request, env);
@@ -2824,12 +2832,7 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
           0,
           tokensLimit - usage.tokens - cost
         ),
-        tokens_remaining: Math.max(0, tokensLimit - usage.tokens - cost),
-        ...url.searchParams.get("debug") === "1" ? {
-          raw: rawText.slice(0, 2e3),
-          ai_count: aiCount,
-          extras_count: extrasCount
-        } : {}
+        tokens_remaining: Math.max(0, tokensLimit - usage.tokens - cost)
       });
     }
     return json({ error: "Not Found" }, 404);
