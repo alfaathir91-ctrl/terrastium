@@ -223,6 +223,7 @@
     "startAtApply": "Proses dari sini",
     "startAtHint": "Mengambil 5 menit dari titik itu.",
     "errorStartAt": "Masukkan waktu mulai yang valid di dalam durasi video (mis. 1:30).",
+    "previewNeedsStream": "Konfirmasi hak Anda dan muat stream YouTube dulu untuk pratinjau klip.",
     "errorTooLong": "Audio terlalu panjang (maksimal {maxMin} menit).",
     "errorAudio": "File media ini tidak bisa dibaca browser Anda.",
     "errorUnsupported": "Browser ini belum mendukung ekstraksi audio dari video. Coba Chrome atau Edge.",

@@ -223,6 +223,7 @@
     "startAtApply": "Process from here",
     "startAtHint": "Captures 5 minutes from that point.",
     "errorStartAt": "Enter a valid start time inside the video (e.g. 1:30).",
+    "previewNeedsStream": "Confirm your rights and load the YouTube stream first to preview clips.",
     "errorTooLong": "Audio is too long (max {maxMin} minutes).",
     "errorAudio": "This media file could not be read by your browser.",
     "errorUnsupported": "This browser cannot extract audio from video. Try Chrome or Edge.",

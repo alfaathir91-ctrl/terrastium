@@ -1004,7 +1004,10 @@ export default function Transcribe() {
 
   function previewClip(start: number, end: number) {
     const player = mediaRef.current;
-    if (!player) return;
+    if (!player) {
+      setError(t("transcribe.previewNeedsStream"));
+      return;
+    }
     previewStopRef.current = end;
     player.currentTime = start;
     setPlayhead(start);
@@ -1548,6 +1551,17 @@ export default function Transcribe() {
                   />
                 </div>
               </div>
+              {/* Hidden player so clip previews can seek the resolved stream. */}
+              {source.streamVideoUrl && (
+                <video
+                  ref={mediaRef as React.RefObject<HTMLVideoElement>}
+                  src={source.streamVideoUrl}
+                  preload="metadata"
+                  playsInline
+                  hidden
+                  onTimeUpdate={onTimeUpdate}
+                />
+              )}
             </>
           ) : source.url ? (
             source.kind === "video" ? (
@@ -1677,7 +1691,9 @@ export default function Transcribe() {
                     duration={result.duration}
                     language={result.language}
                     wordCount={result.word_count}
-                    canPreview={Boolean(source?.url)}
+                    canPreview={Boolean(
+                      source?.url || source?.streamVideoUrl
+                    )}
                     onPreview={previewClip}
                     onGoImport={openNewImport}
                     onContinue={() => goTo("highlights")}

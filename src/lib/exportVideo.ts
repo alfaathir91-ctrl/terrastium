@@ -1544,7 +1544,13 @@ export function loadFaceDetector(): Promise<FaceDetectorLike | null> {
             .filter((b: FaceBox) => b.w > 0 && b.h > 0);
         },
       };
-    } catch {
+    } catch (err) {
+      // Never fail silently: a blocked/unavailable detector means centered
+      // crops, which is confusing without a trace.
+      console.warn(
+        "[terrastium] face detector unavailable; export falls back to centered crop:",
+        err
+      );
       return null;
     }
   })();
