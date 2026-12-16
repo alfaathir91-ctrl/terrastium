@@ -17,6 +17,11 @@ import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
 import { takeQueuedVideoImport } from "../lib/importQueue";
 import {
+  clearStoredProject,
+  loadStoredProject,
+  saveStoredProject,
+} from "../lib/projectStore";
+import {
   canExtractAudio,
   createSceneSampler,
   extractAudioFromMedia,
@@ -194,8 +199,19 @@ export default function Transcribe() {
   const { view, navigate } = useStudioView();
   const [railOpen, setRailOpen] = React.useState(false);
   const [clips, setClips] = React.useState<HighlightClip[]>([]);
+  const [seedClips, setSeedClips] = React.useState<HighlightClip[] | null>(
+    null
+  );
+  const sourceBlobCacheRef = React.useRef<{ key: string; blob: Blob } | null>(
+    null
+  );
   const handleClipsChange = React.useCallback(
-    (next: HighlightClip[]) => setClips(next),
+    (next: HighlightClip[]) => {
+      setClips(next);
+      // A restored seed is consumed by its first report so later
+      // regenerations run the API again instead of re-seeding.
+      setSeedClips((prev) => (prev ? null : prev));
+    },
     []
   );
   const [source, setSource] = React.useState<Source | null>(null);
@@ -280,6 +296,139 @@ export default function Transcribe() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [busy, extracting]);
+
+  // Restore the last completed project (if any) without re-spending quota:
+  // the extraction guard sees an existing result, and Highlights is seeded
+  // with the stored clips instead of auto-calling the API again.
+  React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const stored = await loadStoredProject();
+      if (cancelled || !stored?.result || !stored.sourceMeta) return;
+      const meta = stored.sourceMeta;
+      const restoredResult = stored.result as TranscribeResult;
+      if (Array.isArray(stored.sceneCuts)) setSceneCuts(stored.sceneCuts);
+      if (Array.isArray(stored.badVisual))
+        setBadVisual(stored.badVisual as BadVisualRange[]);
+      if (Array.isArray(stored.energyProfile))
+        setEnergyProfile(stored.energyProfile);
+      if (Array.isArray(stored.poseProfile)) setPoseProfile(stored.poseProfile);
+      if (Array.isArray(stored.objectProfile))
+        setObjectProfile(stored.objectProfile as ObjectProfileEntry[]);
+      if (stored.genSettings && typeof stored.genSettings === "object") {
+        setGenSettings((prev) => ({ ...prev, ...(stored.genSettings as Partial<GenSettings>) }));
+      }
+      if (meta.kind === "youtube") {
+        setSource({
+          name: meta.name,
+          size: 0,
+          kind: "youtube",
+          url: "",
+          youtubeId: meta.youtubeId,
+          poster: meta.poster,
+          author: meta.author ?? null,
+          durationSeconds: meta.durationSeconds,
+          embeddable: meta.embeddable,
+          streamVideoUrl: meta.streamVideoUrl,
+          streamAudioUrl: meta.streamAudioUrl,
+        });
+        setDuration(meta.durationSeconds || stored.duration || 0);
+      } else if (stored.fileBlob) {
+        setSource({
+          name: meta.name,
+          size: stored.fileBlob.size,
+          kind: meta.kind,
+          url: URL.createObjectURL(stored.fileBlob),
+        });
+        setDuration(stored.duration || restoredResult.duration || 0);
+      }
+      if (stored.uploadBlob) {
+        setUpload(
+          new File(
+            [stored.uploadBlob],
+            stored.uploadName || "audio.webm",
+            { type: stored.uploadType || stored.uploadBlob.type }
+          )
+        );
+      }
+      if (Array.isArray(stored.clips) && stored.clips.length) {
+        setSeedClips(stored.clips as HighlightClip[]);
+      }
+      setResult(restoredResult);
+      setResultId(1);
+      setFlowState("ready");
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Restore once on mount only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Persist completed projects so a refresh restores them (debounced).
+  React.useEffect(() => {
+    if (!result || !source) return;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          let fileBlob: Blob | undefined;
+          if (source.kind !== "youtube" && source.url.startsWith("blob:")) {
+            const cached = sourceBlobCacheRef.current;
+            if (cached && cached.key === source.url) {
+              fileBlob = cached.blob;
+            } else {
+              const res = await fetch(source.url);
+              fileBlob = await res.blob();
+              sourceBlobCacheRef.current = { key: source.url, blob: fileBlob };
+            }
+          }
+          await saveStoredProject({
+            version: 1,
+            savedAt: Date.now(),
+            sourceMeta: {
+              name: source.name,
+              kind: source.kind,
+              youtubeId: source.youtubeId,
+              poster: source.poster,
+              author: source.author ?? null,
+              durationSeconds: source.durationSeconds,
+              embeddable: source.embeddable,
+              streamVideoUrl: source.streamVideoUrl,
+              streamAudioUrl: source.streamAudioUrl,
+            },
+            fileBlob,
+            uploadBlob: upload ?? undefined,
+            uploadName: upload?.name,
+            uploadType: upload?.type,
+            result,
+            clips,
+            genSettings,
+            duration,
+            sceneCuts,
+            badVisual,
+            energyProfile,
+            poseProfile,
+            objectProfile,
+          });
+        } catch {
+          // Persistence is a convenience; never break the studio for it.
+        }
+      })();
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [
+    result,
+    clips,
+    genSettings,
+    source,
+    upload,
+    duration,
+    sceneCuts,
+    badVisual,
+    energyProfile,
+    poseProfile,
+    objectProfile,
+  ]);
 
   // A link submitted from the landing page is waiting for the studio.
   React.useEffect(() => {
@@ -382,6 +531,7 @@ export default function Transcribe() {
     // The authorized file becomes the processing source. No transcript or
     // clips exist yet for a YouTube URL, so the normal pipeline runs next.
     cancelYouTubeExtraction();
+    void clearStoredProject();
     setError("");
     setResult(null);
     setClips([]);
@@ -427,6 +577,7 @@ export default function Transcribe() {
 
   function reset() {
     cancelYouTubeExtraction();
+    void clearStoredProject();
     autoRunRef.current = null;
     setClips([]);
     setSource(null);
@@ -454,6 +605,7 @@ export default function Transcribe() {
     const raw = urlInput.trim();
     if (!raw) return;
     cancelYouTubeExtraction();
+    void clearStoredProject();
 
     setFlowState("validating");
     setError("");
@@ -1446,6 +1598,7 @@ export default function Transcribe() {
                           : undefined
                       }
                       onClipsChange={handleClipsChange}
+                      initialClips={seedClips ?? undefined}
                       onGoImport={openNewImport}
                     />
                   )}

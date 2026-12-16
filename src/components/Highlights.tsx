@@ -43,6 +43,8 @@ type Props = {
   onExportMulti?: (clips: HighlightClip[]) => void;
   onClipsChange?: (clips: HighlightClip[]) => void;
   onGoImport?: () => void;
+  /** Restored clips from a persisted session; skips the auto-run API call. */
+  initialClips?: HighlightClip[];
 };
 
 type CachedHighlights = {
@@ -136,15 +138,16 @@ export default function Highlights({
   onExportMulti,
   onClipsChange,
   onGoImport,
+  initialClips,
 }: Props) {
   const { t } = useLanguage();
-  const [clips, setClips] = React.useState<Clip[]>([]);
+  const [clips, setClips] = React.useState<Clip[]>(() => initialClips ?? []);
 
   React.useEffect(() => {
     onClipsChange?.(clips);
   }, [clips, onClipsChange]);
   const [loading, setLoading] = React.useState(false);
-  const [loaded, setLoaded] = React.useState(false);
+  const [loaded, setLoaded] = React.useState(() => Boolean(initialClips?.length));
   const [error, setError] = React.useState("");
   const [remaining, setRemaining] = React.useState<number | null>(
     typeof highlightRemaining === "number" ? highlightRemaining : null
@@ -171,6 +174,7 @@ export default function Highlights({
   const autoRanRef = React.useRef(false);
 
   React.useEffect(() => {
+    if (initialClips?.length) return;
     if (!autoRun || autoRanRef.current) return;
     autoRanRef.current = true;
     if (remaining === 0) {

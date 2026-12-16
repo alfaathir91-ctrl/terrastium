@@ -76,6 +76,11 @@ export default function Nav({ variant = "landing" }: Props) {
           aria-hidden="true"
         />
       )}
+      {variant === "landing" && (
+        <a className="skip-link" href="#product">
+          {t("nav.skip")}
+        </a>
+      )}
       <header
         className={`nav ${scrolled ? "is-scrolled" : ""} ${
           open ? "is-open" : ""

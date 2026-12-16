@@ -3,6 +3,7 @@ import Nav from "./components/Nav";
 import Landing from "./components/Landing";
 import Footer from "./components/Footer";
 import DashboardPreview from "./components/DashboardPreview";
+import ErrorBoundary from "./components/ErrorBoundary";
 import Login from "./components/Login";
 import { useAuth } from "./hooks/useAuth";
 import { useLanguage } from "./hooks/useLanguage";
@@ -52,7 +53,9 @@ export default function App() {
         </>
       ) : isDashboard ? (
         <RequireAuth>
-          <DashboardPreview />
+          <ErrorBoundary>
+            <DashboardPreview />
+          </ErrorBoundary>
           <Footer compact />
         </RequireAuth>
       ) : (

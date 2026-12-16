@@ -1,0 +1,18 @@
+{
+  "name": "Terrastium",
+  "short_name": "Terrastium",
+  "description": "AI clip studio that turns long recordings into ready-to-post vertical clips.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0e11",
+  "theme_color": "#0b0e11",
+  "icons": [
+    {
+      "src": "/favicon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

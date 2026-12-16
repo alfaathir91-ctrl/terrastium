@@ -364,6 +364,24 @@ h1, h2, h3 {
 
 /* ----------------------------------- nav ---------------------------------- */
 
+.skip-link {
+  position: fixed;
+  top: -60px;
+  left: 16px;
+  z-index: 120;
+  padding: 0.55rem 1rem;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: top 0.18s ease;
+}
+
+.skip-link:focus-visible {
+  top: calc(var(--nav-height) + 8px);
+}
+
 .nav {
   background: var(--nav-bg);
   border-bottom: 1px solid var(--border);

@@ -68,6 +68,29 @@ export default function TranscriptPanel({
     };
   }, []);
 
+  const segmentRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
+  const lastActiveRef = React.useRef(-1);
+
+  // Keep the currently playing segment in view while previewing.
+  React.useEffect(() => {
+    const needleNow = query.trim().toLowerCase();
+    const list = needleNow
+      ? segments.filter((s) => s.text.toLowerCase().includes(needleNow))
+      : segments;
+    const idx = list.findIndex(
+      (s) => currentTime >= s.start && currentTime < s.end
+    );
+    if (idx < 0 || idx === lastActiveRef.current) return;
+    lastActiveRef.current = idx;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches;
+    segmentRefs.current[idx]?.scrollIntoView({
+      block: "nearest",
+      behavior: reduced ? "auto" : "smooth",
+    });
+  }, [currentTime, segments, query]);
+
   async function copyTranscript() {
     try {
       await navigator.clipboard.writeText(text);
@@ -169,6 +192,9 @@ export default function TranscriptPanel({
             {visibleSegments.map((segment, index) => (
               <button
                 type="button"
+                ref={(el) => {
+                  segmentRefs.current[index] = el;
+                }}
                 className={`transcript-segment${
                   currentTime >= segment.start && currentTime < segment.end
                     ? " is-active"
