@@ -1,0 +1,14 @@
+# Terrastium
+
+> Terrastium is an AI clip studio that turns long recordings into ready-to-post vertical clips. Upload a video or audio file (or paste a YouTube link), and Terrastium transcribes the audio, finds the strongest moments, adds captions, and exports 9:16 clips rendered locally in the browser.
+
+## Pages
+
+- [Home](https://terrastium.alfaathir91.workers.dev/): Product overview, how it works, showcase, and FAQ.
+- [Sign in](https://terrastium.alfaathir91.workers.dev/login): Sign in with Google or email/password to open the studio.
+- [Studio](https://terrastium.alfaathir91.workers.dev/dashboard): Account-gated clip studio with Overview, Import, Transcript, Highlights, and Settings views. Requires sign-in.
+
+## Notes for crawlers
+
+- The studio and its API endpoints require authentication; public pages are the landing page and the sign-in page.
+- Video is processed in the browser; only extracted audio is sent for transcription, and media is not stored.
