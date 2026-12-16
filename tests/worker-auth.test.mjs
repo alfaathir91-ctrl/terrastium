@@ -196,7 +196,7 @@ test("login attempts are rate limited after 10 tries per email", async () => {
   assert.equal(other.status, 401);
 });
 
-function fakeTokenDb({ plan = "free", tokensUsed = 0 } = {}) {
+function fakeTokenDb({ plan = "free", tokensUsed = 0, sessionVersion = 0 } = {}) {
   return {
     prepare(sql) {
       const stmt = {
@@ -208,7 +208,7 @@ function fakeTokenDb({ plan = "free", tokensUsed = 0 } = {}) {
             return { tokens_used: tokensUsed, requests: 1 };
           }
           if (sql.includes("FROM users")) {
-            return { plan };
+            return { plan, session_version: sessionVersion };
           }
           return null;
         },
@@ -244,6 +244,21 @@ test("quota reports per-plan daily token balances", async () => {
   assert.equal(freeBody.plan, "free");
   assert.equal(freeBody.tokens_limit, 150);
   assert.equal(freeBody.tokens_remaining, 150);
+});
+
+test("a session signed before logout is rejected after the version bumps", async () => {
+  const cookie = await sessionCookie();
+  const stale = await call("/api/quota", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ sessionVersion: 1 }) },
+  });
+  assert.equal(stale.status, 401);
+
+  const current = await call("/api/quota", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ sessionVersion: 0 }) },
+  });
+  assert.equal(current.status, 200);
 });
 
 test("transcribe is blocked when the estimated token cost exceeds the plan balance", async () => {

@@ -108,10 +108,11 @@ async function hmacKey(secret) {
     ["sign", "verify"]
   );
 }
-async function signSession(user, secret, nowSeconds = Math.floor(Date.now() / 1e3)) {
+async function signSession(user, secret, nowSeconds = Math.floor(Date.now() / 1e3), sessionVersion = 0) {
   const payload = {
     ...user,
-    exp: nowSeconds + SESSION_MAX_AGE_SECONDS
+    exp: nowSeconds + SESSION_MAX_AGE_SECONDS,
+    ...sessionVersion > 0 ? { sv: sessionVersion } : {}
   };
   const payloadB64 = bytesToBase64Url(
     new TextEncoder().encode(JSON.stringify(payload))
@@ -150,7 +151,8 @@ async function verifySession(token, secret, nowSeconds = Math.floor(Date.now() /
       sub: payload.sub,
       email: String(payload.email || ""),
       name: String(payload.name || ""),
-      picture: String(payload.picture || "")
+      picture: String(payload.picture || ""),
+      ...typeof payload.sv === "number" && payload.sv > 0 ? { sv: payload.sv } : {}
     };
   } catch {
     return null;
@@ -914,7 +916,21 @@ function localAuthConfigured(env) {
 async function sessionUser(request, env) {
   const token = parseCookie(request.headers.get("cookie"), SESSION_COOKIE);
   if (!token || !env.SESSION_SECRET) return null;
-  return verifySession(token, String(env.SESSION_SECRET));
+  const claim = await verifySession(token, String(env.SESSION_SECRET));
+  if (!claim) return null;
+  if (env.DB) {
+    const row = await userBy(env, "sub", claim.sub);
+    if (row) {
+      const current = Number(row.session_version || 0);
+      if (current !== (claim.sv ?? 0)) return null;
+    }
+  }
+  return {
+    sub: claim.sub,
+    email: claim.email,
+    name: claim.name,
+    picture: claim.picture
+  };
 }
 async function requireSession(request, env) {
   if (!env.SESSION_SECRET) return null;
@@ -923,8 +939,13 @@ async function requireSession(request, env) {
 function unauthorized() {
   return json({ error: "unauthorized" }, 401);
 }
-async function sessionCookie(user, env, url) {
-  const session = await signSession(user, String(env.SESSION_SECRET));
+async function sessionCookie(user, env, url, sessionVersion = 0) {
+  const session = await signSession(
+    user,
+    String(env.SESSION_SECRET),
+    Math.floor(Date.now() / 1e3),
+    sessionVersion
+  );
   return serializeCookie(SESSION_COOKIE, session, {
     maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
     path: "/",
@@ -999,6 +1020,11 @@ async function ensureUsersTable(env) {
         "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'"
       ).run();
     }
+    if (!columns.has("session_version")) {
+      await env.DB.prepare(
+        "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"
+      ).run();
+    }
     try {
       await env.DB.prepare(
         "CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username IS NOT NULL AND username != ''"
@@ -1021,7 +1047,7 @@ async function userBy(env, column, value) {
   if (!await ensureUsersTable(env)) return null;
   try {
     const row = await env.DB.prepare(
-      `SELECT sub, email, name, picture, username, password_hash, plan FROM users WHERE ${column} = ?`
+      `SELECT sub, email, name, picture, username, password_hash, plan, session_version FROM users WHERE ${column} = ?`
     ).bind(value).first();
     return row || null;
   } catch {
@@ -2259,7 +2285,10 @@ async function handle(request, env, _ctx) {
         ok: true,
         user: { ...user, username: row.username || "" }
       });
-      res.headers.append("Set-Cookie", await sessionCookie(user, env, url));
+      res.headers.append(
+        "Set-Cookie",
+        await sessionCookie(user, env, url, Number(row.session_version || 0))
+      );
       return res;
     }
     if (url.pathname === "/api/auth/username") {
@@ -2371,15 +2400,11 @@ async function handle(request, env, _ctx) {
       });
       if (!user) return fail2("invalid_id_token");
       await upsertUser(env, user);
-      const session = await signSession(user, String(env.SESSION_SECRET));
+      const row = await userBy(env, "sub", user.sub);
       const res = redirectResponse("/dashboard");
       res.headers.append(
         "Set-Cookie",
-        serializeCookie(SESSION_COOKIE, session, {
-          maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
-          path: "/",
-          secure: url.protocol === "https:"
-        })
+        await sessionCookie(user, env, url, Number(row?.session_version || 0))
       );
       res.headers.append(
         "Set-Cookie",
@@ -2390,6 +2415,15 @@ async function handle(request, env, _ctx) {
     if (url.pathname === "/api/auth/logout") {
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
+      }
+      const session = await sessionUser(request, env);
+      if (session && env.DB) {
+        try {
+          await env.DB.prepare(
+            "UPDATE users SET session_version = session_version + 1 WHERE sub = ?"
+          ).bind(session.sub).run();
+        } catch {
+        }
       }
       const res = json({ ok: true });
       res.headers.append("Set-Cookie", clearCookie(SESSION_COOKIE, "/"));

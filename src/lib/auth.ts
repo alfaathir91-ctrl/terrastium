@@ -11,7 +11,11 @@ export type SessionUser = {
   picture: string;
 };
 
-type SessionPayload = SessionUser & { exp: number };
+// `sv` is the user's session version at sign time. Logout bumps the stored
+// version, which invalidates every older cookie for that user.
+type SessionPayload = SessionUser & { exp: number; sv?: number };
+
+export type SessionClaim = SessionUser & { sv?: number };
 
 export const SESSION_COOKIE = "terrastium_session";
 export const OAUTH_STATE_COOKIE = "terrastium_oauth_state";
@@ -50,11 +54,13 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 export async function signSession(
   user: SessionUser,
   secret: string,
-  nowSeconds = Math.floor(Date.now() / 1000)
+  nowSeconds = Math.floor(Date.now() / 1000),
+  sessionVersion = 0
 ): Promise<string> {
   const payload: SessionPayload = {
     ...user,
     exp: nowSeconds + SESSION_MAX_AGE_SECONDS,
+    ...(sessionVersion > 0 ? { sv: sessionVersion } : {}),
   };
   const payloadB64 = bytesToBase64Url(
     new TextEncoder().encode(JSON.stringify(payload))
@@ -72,7 +78,7 @@ export async function verifySession(
   token: unknown,
   secret: string,
   nowSeconds = Math.floor(Date.now() / 1000)
-): Promise<SessionUser | null> {
+): Promise<SessionClaim | null> {
   if (typeof token !== "string" || !token || !secret) return null;
   const dot = token.indexOf(".");
   if (dot <= 0) return null;
@@ -99,6 +105,9 @@ export async function verifySession(
       email: String(payload.email || ""),
       name: String(payload.name || ""),
       picture: String(payload.picture || ""),
+      ...(typeof payload.sv === "number" && payload.sv > 0
+        ? { sv: payload.sv }
+        : {}),
     };
   } catch {
     return null;

@@ -146,7 +146,8 @@
       "proF4": "Same features — far more headroom for daily batches",
       "ctaFree": "Start free",
       "ctaPro": "Coming soon",
-      "note": "Prices in USD (US$5 ≈ Rp92,000 at ±Rp18,400/US$). Local payment via Doku is coming soon — Pro is not charged today."
+      "note": "Prices in USD (US$5 ≈ Rp92,000 at ±Rp18,400/US$). Local payment via Doku is coming soon — Pro is not charged today.",
+      "costHint": "Token cost: transcription ≈ 1 token per 10s of audio · highlights 5 + 1 per clip."
     },
     "faq": {
       "eyebrow": "FAQ",

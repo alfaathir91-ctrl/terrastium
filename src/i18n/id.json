@@ -146,7 +146,8 @@
       "proF4": "Fitur sama — kuota jauh lebih lega untuk batch harian",
       "ctaFree": "Mulai gratis",
       "ctaPro": "Segera hadir",
-      "note": "Harga dalam USD (US$5 ≈ Rp92.000 pada kurs ±Rp18.400/US$). Pembayaran lokal via Doku segera hadir — Pro belum ditagih hari ini."
+      "note": "Harga dalam USD (US$5 ≈ Rp92.000 pada kurs ±Rp18.400/US$). Pembayaran lokal via Doku segera hadir — Pro belum ditagih hari ini.",
+      "costHint": "Biaya token: transkripsi ≈ 1 token per 10 detik audio · highlights 5 + 1 per klip."
     },
     "faq": {
       "eyebrow": "FAQ",

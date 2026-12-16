@@ -614,7 +614,23 @@ async function sessionUser(
 ): Promise<SessionUser | null> {
   const token = parseCookie(request.headers.get("cookie"), SESSION_COOKIE);
   if (!token || !env.SESSION_SECRET) return null;
-  return verifySession(token, String(env.SESSION_SECRET));
+  const claim = await verifySession(token, String(env.SESSION_SECRET));
+  if (!claim) return null;
+  // Revocation: logout bumps users.session_version, so any cookie signed
+  // with an older version is rejected even though its HMAC is valid.
+  if (env.DB) {
+    const row = await userBy(env, "sub", claim.sub);
+    if (row) {
+      const current = Number((row as any).session_version || 0);
+      if (current !== (claim.sv ?? 0)) return null;
+    }
+  }
+  return {
+    sub: claim.sub,
+    email: claim.email,
+    name: claim.name,
+    picture: claim.picture,
+  };
 }
 
 // Every studio API is behind this gate. The landing page and the auth
@@ -634,9 +650,15 @@ function unauthorized(): Response {
 async function sessionCookie(
   user: SessionUser,
   env: any,
-  url: URL
+  url: URL,
+  sessionVersion = 0
 ): Promise<string> {
-  const session = await signSession(user, String(env.SESSION_SECRET));
+  const session = await signSession(
+    user,
+    String(env.SESSION_SECRET),
+    Math.floor(Date.now() / 1000),
+    sessionVersion
+  );
   return serializeCookie(SESSION_COOKIE, session, {
     maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
     path: "/",
@@ -732,6 +754,11 @@ async function ensureUsersTable(env: any): Promise<boolean> {
         "ALTER TABLE users ADD COLUMN plan TEXT NOT NULL DEFAULT 'free'"
       ).run();
     }
+    if (!columns.has("session_version")) {
+      await env.DB.prepare(
+        "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"
+      ).run();
+    }
     try {
       await env.DB.prepare(
         "CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username IS NOT NULL AND username != ''"
@@ -761,6 +788,7 @@ type UserRow = {
   username: string | null;
   password_hash: string | null;
   plan?: string | null;
+  session_version?: number | null;
 };
 
 async function userBy(
@@ -771,7 +799,7 @@ async function userBy(
   if (!(await ensureUsersTable(env))) return null;
   try {
     const row = await env.DB.prepare(
-      `SELECT sub, email, name, picture, username, password_hash, plan FROM users WHERE ${column} = ?`
+      `SELECT sub, email, name, picture, username, password_hash, plan, session_version FROM users WHERE ${column} = ?`
     )
       .bind(value)
       .first();
@@ -2256,7 +2284,10 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         ok: true,
         user: { ...user, username: row.username || "" },
       });
-      res.headers.append("Set-Cookie", await sessionCookie(user, env, url));
+      res.headers.append(
+        "Set-Cookie",
+        await sessionCookie(user, env, url, Number(row.session_version || 0))
+      );
       return res;
     }
 
@@ -2374,15 +2405,11 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       });
       if (!user) return fail("invalid_id_token");
       await upsertUser(env, user);
-      const session = await signSession(user, String(env.SESSION_SECRET));
+      const row = await userBy(env, "sub", user.sub);
       const res = redirectResponse("/dashboard");
       res.headers.append(
         "Set-Cookie",
-        serializeCookie(SESSION_COOKIE, session, {
-          maxAgeSeconds: SESSION_MAX_AGE_SECONDS,
-          path: "/",
-          secure: url.protocol === "https:",
-        })
+        await sessionCookie(user, env, url, Number(row?.session_version || 0))
       );
       res.headers.append(
         "Set-Cookie",
@@ -2394,6 +2421,19 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
     if (url.pathname === "/api/auth/logout") {
       if (request.method !== "POST") {
         return json({ error: "Method not allowed." }, 405);
+      }
+      // Revoke every session for this user, not just the current cookie.
+      const session = await sessionUser(request, env);
+      if (session && env.DB) {
+        try {
+          await env.DB.prepare(
+            "UPDATE users SET session_version = session_version + 1 WHERE sub = ?"
+          )
+            .bind(session.sub)
+            .run();
+        } catch {
+          // The cookie is still cleared below.
+        }
       }
       const res = json({ ok: true });
       res.headers.append("Set-Cookie", clearCookie(SESSION_COOKIE, "/"));

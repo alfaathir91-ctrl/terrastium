@@ -34,6 +34,15 @@ test("session sign/verify roundtrip", async () => {
   assert.deepEqual(out, user);
 });
 
+test("session carries the session version when one is set", async () => {
+  const withVersion = await signSession(user, "test-secret", 1000, 3);
+  const out = await verifySession(withVersion, "test-secret", 1000);
+  assert.deepEqual(out, { ...user, sv: 3 });
+  // Version 0 stays implicit so default sessions keep their exact shape.
+  const plain = await signSession(user, "test-secret", 1000, 0);
+  assert.deepEqual(await verifySession(plain, "test-secret", 1000), user);
+});
+
 test("session rejects tampering, wrong secret, and expiry", async () => {
   const token = await signSession(user, "test-secret", 1000);
   const [payload, sig] = token.split(".");

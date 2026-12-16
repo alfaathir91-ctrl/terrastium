@@ -444,6 +444,9 @@ function PricingSection({ studioHref }: { studioHref: string }) {
 
         <Reveal>
           <p className="muted tiny pricing-note">{t("landing.pricing.note")}</p>
+          <p className="muted tiny pricing-note">
+            {t("landing.pricing.costHint")}
+          </p>
         </Reveal>
       </div>
     </section>
