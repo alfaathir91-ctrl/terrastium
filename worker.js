@@ -1028,6 +1028,11 @@ async function ensureUsersTable(env) {
         "ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0"
       ).run();
     }
+    if (!columns.has("role")) {
+      await env.DB.prepare(
+        "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'"
+      ).run();
+    }
     try {
       await env.DB.prepare(
         "CREATE UNIQUE INDEX IF NOT EXISTS users_username_unique ON users(username) WHERE username IS NOT NULL AND username != ''"
@@ -1050,7 +1055,7 @@ async function userBy(env, column, value) {
   if (!await ensureUsersTable(env)) return null;
   try {
     const row = await env.DB.prepare(
-      `SELECT sub, email, name, picture, username, password_hash, plan, session_version FROM users WHERE ${column} = ?`
+      `SELECT sub, email, name, picture, username, password_hash, plan, session_version, role FROM users WHERE ${column} = ?`
     ).bind(value).first();
     return row || null;
   } catch {
@@ -2201,7 +2206,8 @@ async function handle(request, env, _ctx) {
         profile = {
           ...user,
           username: row?.username || "",
-          plan: row?.plan === "ultra" ? "ultra" : "free"
+          plan: row?.plan === "ultra" ? "ultra" : "free",
+          role: row?.role === "admin" ? "admin" : "user"
         };
       }
       return json({
@@ -2456,6 +2462,42 @@ async function handle(request, env, _ctx) {
     if (url.pathname === "/api/health") {
       if (!await requireSession(request, env)) return unauthorized();
       return json({ status: "ok", timestamp: Date.now() });
+    }
+    if (url.pathname === "/api/admin/users" || url.pathname === "/api/admin/plan") {
+      const session = await requireSession(request, env);
+      if (!session) return unauthorized();
+      const me = await userBy(env, "sub", session.sub);
+      if (me?.role !== "admin") return json({ error: "forbidden" }, 403);
+      if (url.pathname === "/api/admin/users") {
+        if (request.method !== "GET") {
+          return json({ error: "Method not allowed." }, 405);
+        }
+        try {
+          const result = await env.DB.prepare(
+            "SELECT email, username, plan, role, created_at, last_login_at FROM users ORDER BY last_login_at DESC LIMIT 25"
+          ).all();
+          return json({ users: result.results || [] });
+        } catch {
+          return json({ error: "Database unavailable." }, 503);
+        }
+      }
+      if (request.method !== "POST") {
+        return json({ error: "Method not allowed." }, 405);
+      }
+      const body = await readJsonBody(request);
+      const email = normalizeEmail(body?.email);
+      const plan = body?.plan === "ultra" ? "ultra" : body?.plan === "free" ? "free" : null;
+      if (!isValidEmail(email) || !plan) {
+        return json({ error: "invalid_request" }, 400);
+      }
+      const target = await userBy(env, "email", email);
+      if (!target) return json({ error: "not_found" }, 404);
+      try {
+        await env.DB.prepare("UPDATE users SET plan = ? WHERE sub = ?").bind(plan, target.sub).run();
+      } catch {
+        return json({ error: "Database unavailable." }, 503);
+      }
+      return json({ ok: true, email, plan });
     }
     if (url.pathname === "/api/quota") {
       const session = await requireSession(request, env);

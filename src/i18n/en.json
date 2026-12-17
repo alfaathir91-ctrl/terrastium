@@ -559,6 +559,15 @@
         "free": "Free",
         "ultra": "Pro"
       },
+      "admin": {
+        "title": "Admin",
+        "body": "Manage accounts and their plans.",
+        "free": "Free",
+        "pro": "Pro",
+        "role": "admin",
+        "saved": "Plan updated for {email}.",
+        "error": "Could not update the plan."
+      },
       "replaceSource": "Replace source",
       "save": "Save settings",
       "saved": "All changes saved",

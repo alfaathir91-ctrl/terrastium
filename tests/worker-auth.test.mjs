@@ -196,7 +196,13 @@ test("login attempts are rate limited after 10 tries per email", async () => {
   assert.equal(other.status, 401);
 });
 
-function fakeTokenDb({ plan = "free", tokensUsed = 0, sessionVersion = 0 } = {}) {
+function fakeTokenDb({
+  plan = "free",
+  tokensUsed = 0,
+  sessionVersion = 0,
+  role = "user",
+  users = [],
+} = {}) {
   return {
     prepare(sql) {
       const stmt = {
@@ -208,7 +214,10 @@ function fakeTokenDb({ plan = "free", tokensUsed = 0, sessionVersion = 0 } = {})
             return { tokens_used: tokensUsed, requests: 1 };
           }
           if (sql.includes("FROM users")) {
-            return { plan, session_version: sessionVersion };
+            // Sessions look users up by sub; the admin plan update below asks
+            // for an email that does not exist.
+            if (sql.includes("WHERE email")) return null;
+            return { plan, session_version: sessionVersion, role };
           }
           return null;
         },
@@ -216,6 +225,7 @@ function fakeTokenDb({ plan = "free", tokensUsed = 0, sessionVersion = 0 } = {})
           return { success: true };
         },
         async all() {
+          if (sql.includes("FROM users")) return { results: users };
           return { results: [] };
         },
       };
@@ -244,6 +254,39 @@ test("quota reports per-plan daily token balances", async () => {
   assert.equal(freeBody.plan, "free");
   assert.equal(freeBody.tokens_limit, 150);
   assert.equal(freeBody.tokens_remaining, 150);
+});
+
+test("admin endpoints require the admin role", async () => {
+  const cookie = await sessionCookie();
+  assert.equal((await call("/api/admin/users")).status, 401);
+
+  const forbidden = await call("/api/admin/users", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ role: "user" }) },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const admin = await call("/api/admin/users", {
+    cookie,
+    env: {
+      ...makeEnv(),
+      DB: fakeTokenDb({
+        role: "admin",
+        users: [{ email: "owner@example.com", plan: "ultra", role: "admin" }],
+      }),
+    },
+  });
+  assert.equal(admin.status, 200);
+  assert.equal(JSON.parse(admin.text).users.length, 1);
+
+  const planUpdate = await call("/api/admin/plan", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ role: "admin" }) },
+    method: "POST",
+    body: { email: "someone@example.com", plan: "ultra" },
+  });
+  // Fake DB has no such user row, so the API reports not_found, not 403.
+  assert.equal(planUpdate.status, 404);
 });
 
 test("a session signed before logout is rejected after the version bumps", async () => {

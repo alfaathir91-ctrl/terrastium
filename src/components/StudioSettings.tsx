@@ -31,6 +31,53 @@ export default function StudioSettings({
   const { t } = useLanguage();
   const { user, logout } = useAuth();
   const [signingOut, setSigningOut] = React.useState(false);
+  const isAdmin = user?.role === "admin";
+  const [adminUsers, setAdminUsers] = React.useState<
+    Array<{ email: string; username?: string; plan?: string; role?: string }>
+  >([]);
+  const [adminMsg, setAdminMsg] = React.useState("");
+  const [adminBusy, setAdminBusy] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!isAdmin) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/users");
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && Array.isArray(data?.users)) {
+          setAdminUsers(data.users);
+        }
+      } catch {
+        // The card stays empty; the plan buttons fail loudly instead.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
+
+  async function setUserPlan(email: string, plan: "free" | "ultra") {
+    setAdminMsg("");
+    setAdminBusy(email);
+    try {
+      const res = await fetch("/api/admin/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, plan }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || "failed");
+      setAdminUsers((prev) =>
+        prev.map((item) => (item.email === email ? { ...item, plan } : item))
+      );
+      setAdminMsg(t("studio.settings.admin.saved", { email }));
+    } catch {
+      setAdminMsg(t("studio.settings.admin.error"));
+    } finally {
+      setAdminBusy(null);
+    }
+  }
   const [clipCount, setClipCount] = React.useState(settings.clipCount);
   const [aspect, setAspect] = React.useState<GenSettings["aspect"]>(settings.aspect);
   const [style, setStyle] = React.useState<GenSettings["style"]>(settings.style);
@@ -241,6 +288,55 @@ export default function StudioSettings({
           </button>
         </div>
       </section>
+
+      {isAdmin && (
+        <section className="settings-card settings-admin">
+          <header className="settings-head">
+            <span className="overview-label">
+              {t("studio.settings.admin.title")}
+            </span>
+            <p className="muted tiny">{t("studio.settings.admin.body")}</p>
+          </header>
+          <ul className="admin-user-list">
+            {adminUsers.map((item) => (
+              <li className="admin-user-row" key={item.email}>
+                <span className="admin-user-email mono" title={item.email}>
+                  {item.email}
+                  {item.role === "admin" && (
+                    <span className="admin-role-pill">
+                      {t("studio.settings.admin.role")}
+                    </span>
+                  )}
+                </span>
+                <span className="admin-plan-badge mono">
+                  {item.plan === "ultra"
+                    ? t("studio.settings.admin.pro")
+                    : t("studio.settings.admin.free")}
+                </span>
+                <span className="admin-plan-actions">
+                  <button
+                    type="button"
+                    className="btn btn-glass"
+                    disabled={adminBusy === item.email || item.plan !== "ultra"}
+                    onClick={() => void setUserPlan(item.email, "free")}
+                  >
+                    {t("studio.settings.admin.free")}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={adminBusy === item.email || item.plan === "ultra"}
+                    onClick={() => void setUserPlan(item.email, "ultra")}
+                  >
+                    {t("studio.settings.admin.pro")}
+                  </button>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {adminMsg && <p className="muted tiny admin-msg">{adminMsg}</p>}
+        </section>
+      )}
 
       <footer className="settings-actions">
         <span className="muted tiny">

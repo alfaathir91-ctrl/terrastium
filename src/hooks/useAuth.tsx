@@ -6,6 +6,8 @@ export type AuthUser = {
   name: string;
   picture: string;
   username?: string;
+  plan?: string;
+  role?: string;
 };
 
 type AuthContextValue = {
