@@ -1551,8 +1551,9 @@ export default function Transcribe() {
                   />
                 </div>
               </div>
-              {/* Hidden player so clip previews can seek the resolved stream. */}
-              {source.streamVideoUrl && (
+              {/* Hidden player so clip previews can seek the resolved stream
+                  (audio-only resolution is common for live videos). */}
+              {source.streamVideoUrl ? (
                 <video
                   ref={mediaRef as React.RefObject<HTMLVideoElement>}
                   src={source.streamVideoUrl}
@@ -1561,7 +1562,15 @@ export default function Transcribe() {
                   hidden
                   onTimeUpdate={onTimeUpdate}
                 />
-              )}
+              ) : source.streamAudioUrl ? (
+                <audio
+                  ref={mediaRef as React.RefObject<HTMLAudioElement>}
+                  src={source.streamAudioUrl}
+                  preload="metadata"
+                  hidden
+                  onTimeUpdate={onTimeUpdate}
+                />
+              ) : null}
             </>
           ) : source.url ? (
             source.kind === "video" ? (
@@ -1692,7 +1701,9 @@ export default function Transcribe() {
                     language={result.language}
                     wordCount={result.word_count}
                     canPreview={Boolean(
-                      source?.url || source?.streamVideoUrl
+                      source?.url ||
+                        source?.streamVideoUrl ||
+                        source?.streamAudioUrl
                     )}
                     onPreview={previewClip}
                     onGoImport={openNewImport}
