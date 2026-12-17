@@ -26,6 +26,7 @@ type Props = {
   historyDays: number;
   onOpenHistory: (entry: HistoryEntry) => void;
   onDeleteHistory: (id: string) => void;
+  onClearHistory: () => void;
   onPick: () => void;
   onNavigate: (view: StudioView) => void;
 };
@@ -51,6 +52,7 @@ export default function StudioOverview({
   historyDays,
   onOpenHistory,
   onDeleteHistory,
+  onClearHistory,
   onPick,
   onNavigate,
 }: Props) {
@@ -293,6 +295,13 @@ export default function StudioOverview({
                 {t("studio.history.hint", { days: historyDays })}
               </p>
             </div>
+            <button
+              type="button"
+              className="btn btn-glass overview-open"
+              onClick={onClearHistory}
+            >
+              {t("studio.history.clear")}
+            </button>
           </header>
           <ul className="recent-clips">
             {history.map((entry) => (
@@ -309,7 +318,7 @@ export default function StudioOverview({
                     })}
                   </span>
                   <span className="recent-copy">
-                    <strong>{entry.name}</strong>
+                    <strong title={entry.name}>{entry.name}</strong>
                     <span>
                       {t(`studio.sourceKind.${entry.kind}`)} ·{" "}
                       {t("studio.history.clips", { count: entry.clipCount })} ·{" "}

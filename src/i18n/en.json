@@ -158,7 +158,9 @@
       "q2": "What can I upload?",
       "a2": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM. Files up to 8 GB; transcription processes up to 5 minutes of audio per run, from any start point you pick.",
       "q3": "Do I need editing experience?",
-      "a3": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required."
+      "a3": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required.",
+      "q4": "How do tokens work?",
+      "a4": "Each AI run spends tokens from your daily balance: 1 token per 10 seconds of transcription, plus 5 tokens and 1 per clip for highlights. The balance is 150 tokens a day (500 on Pro) and resets at 00:00 UTC."
     },
     "cta": {
       "eyebrow": "YOUR NEXT CLIP IS IN THERE",
@@ -534,7 +536,8 @@
       "title": "History",
       "hint": "Saved projects are removed automatically after {days} days.",
       "clips": "{count} clips",
-      "remove": "Remove from history"
+      "remove": "Remove from history",
+      "clear": "Clear all"
     },
     "sourceKind": {
       "audio": "Audio file",

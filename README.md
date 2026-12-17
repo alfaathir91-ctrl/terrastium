@@ -39,6 +39,22 @@ Token costs grow with duration and features:
 Requests that would exceed the balance are rejected with 429 before any
 AI work runs. Balances are tracked per user in the `token_usage` table.
 
+## Admin
+
+There is no public admin signup. A user becomes an admin only by a direct
+database change, and the role is read from the database on every request
+(it is never accepted from the client):
+
+```sql
+UPDATE users SET role = 'admin' WHERE email = 'owner@example.com';
+```
+
+Admins see an **Admin** card in Studio → Settings that lists accounts and
+switches their plan (Free/Pro). The backing endpoints are
+`GET /api/admin/users` and `POST /api/admin/plan`; both return 401 without a
+session and 403 for non-admins. Logging out bumps `session_version`, which
+revokes every older cookie for that account.
+
 ## Development
 
 ```bash

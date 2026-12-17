@@ -228,7 +228,13 @@ export default function StudioSettings({
                 })}
               </span>
             </div>
-            <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
+            <div
+              className="quota-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={usedPct}
+            >
               <div style={{ width: `${usedPct}%` }} />
             </div>
             <p className="muted tiny settings-hint">

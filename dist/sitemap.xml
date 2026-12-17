@@ -2,10 +2,12 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
     <loc>https://terrastium.alfaathir91.workers.dev/</loc>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>weekly</changefreq>
   </url>
   <url>
     <loc>https://terrastium.alfaathir91.workers.dev/login</loc>
+    <lastmod>2026-12-17</lastmod>
     <changefreq>monthly</changefreq>
   </url>
 </urlset>

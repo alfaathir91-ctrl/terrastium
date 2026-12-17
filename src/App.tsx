@@ -48,7 +48,9 @@ export default function App() {
       <Nav variant={isDashboard || isLogin ? "app" : "landing"} />
       {isLogin ? (
         <>
-          <Login />
+          <ErrorBoundary>
+            <Login />
+          </ErrorBoundary>
           <Footer compact />
         </>
       ) : isDashboard ? (

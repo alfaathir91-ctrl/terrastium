@@ -26,6 +26,24 @@ function formatTime(totalSeconds: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
+function renderMatch(text: string, needle: string) {
+  if (!needle) return text;
+  const lower = text.toLowerCase();
+  const parts: React.ReactNode[] = [];
+  let i = 0;
+  while (i < text.length) {
+    const at = lower.indexOf(needle, i);
+    if (at === -1) {
+      parts.push(text.slice(i));
+      break;
+    }
+    if (at > i) parts.push(text.slice(i, at));
+    parts.push(<mark key={at}>{text.slice(at, at + needle.length)}</mark>);
+    i = at + needle.length;
+  }
+  return parts;
+}
+
 function downloadText(name: string, text: string) {
   const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
   const url = URL.createObjectURL(blob);
@@ -70,6 +88,27 @@ export default function TranscriptPanel({
 
   const segmentRefs = React.useRef<Array<HTMLButtonElement | null>>([]);
   const lastActiveRef = React.useRef(-1);
+  const searchRef = React.useRef<HTMLInputElement | null>(null);
+
+  // "/" focuses the search field; Escape clears it and leaves the field.
+  React.useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.isContentEditable;
+      if (event.key === "/" && !typing) {
+        event.preventDefault();
+        searchRef.current?.focus();
+      } else if (event.key === "Escape" && target === searchRef.current) {
+        setQuery("");
+        searchRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   // Keep the currently playing segment in view while previewing.
   React.useEffect(() => {
@@ -165,6 +204,7 @@ export default function TranscriptPanel({
         {segments.length > 0 && (
           <div className="transcript-search">
             <input
+              ref={searchRef}
               className="trim-input"
               type="search"
               value={query}
@@ -212,7 +252,9 @@ export default function TranscriptPanel({
                 <span className="transcript-time mono">
                   {formatTime(segment.start)}
                 </span>
-                <span className="transcript-text">{segment.text}</span>
+                <span className="transcript-text">
+                  {renderMatch(segment.text, needle)}
+                </span>
                 {canPreview && (
                   <span className="transcript-play" aria-hidden="true">
                     <Icon name="play" size={12} />

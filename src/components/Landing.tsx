@@ -491,7 +491,7 @@ function ShowcaseSection() {
         </a>
         <span className="showcase-credit">
           {t("landing.showcase.credit")}{" "}
-          <a href="https://unsplash.com" target="_blank" rel="noreferrer">
+          <a href="https://unsplash.com" target="_blank" rel="noreferrer noopener">
             Unsplash
           </a>
         </span>
@@ -889,7 +889,7 @@ export default function Landing() {
           </Reveal>
 
           <div className="faq-list">
-            {[1, 2, 3].map((n, i) => (
+            {[1, 2, 3, 4].map((n, i) => (
               <Reveal delay={i * 45} key={n}>
                 <details className="faq-item" open={i === 0}>
                   <summary>

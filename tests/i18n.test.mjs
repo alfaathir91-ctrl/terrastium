@@ -47,6 +47,10 @@ test("critical UI keys exist in both dictionaries", () => {
     "studio.sourceKind.audio",
     "studio.sourceKind.video",
     "studio.sourceKind.youtube",
+    "studio.history.clear",
+    "studio.settings.admin.title",
+    "landing.faq.q4",
+    "landing.pricing.costHint",
   ];
   for (const key of critical) {
     assert.ok(enFlat.has(key), `en missing ${key}`);

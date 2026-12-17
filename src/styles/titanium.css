@@ -2961,6 +2961,16 @@ select:focus,
   gap: 0.5rem;
 }
 
+.nav-plan {
+  padding: 0.1rem 0.45rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
 .admin-user-list {
   display: flex;
   flex-direction: column;

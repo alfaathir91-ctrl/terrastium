@@ -114,12 +114,27 @@ export default function StudioNav({
         {quota && (
           <div className="studio-rail-quota">
             <div className="studio-rail-quota-row">
-              <span>{t("studio.nav.quota")}</span>
+              <span>
+                {t("studio.nav.quota")}
+                {quota.plan
+                  ? ` · ${
+                      quota.plan === "ultra"
+                        ? t("studio.settings.plan.ultra")
+                        : t("studio.settings.plan.free")
+                    }`
+                  : ""}
+              </span>
               <span className="mono">
                 {Math.round(quota.tokens_remaining)}
               </span>
             </div>
-            <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
+            <div
+              className="quota-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={usedPct}
+            >
               <div style={{ width: `${usedPct}%` }} />
             </div>
           </div>

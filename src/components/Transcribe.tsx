@@ -18,6 +18,7 @@ import { parseImportUrl } from "../lib/youtube";
 import { takeQueuedVideoImport } from "../lib/importQueue";
 import { parseTimecode } from "../lib/timecode";
 import {
+  clearHistory,
   clearStoredProject,
   deleteHistoryEntry,
   loadHistory,
@@ -320,6 +321,15 @@ export default function Transcribe() {
     window.addEventListener("beforeunload", handler);
     return () => window.removeEventListener("beforeunload", handler);
   }, [busy, extracting]);
+
+  React.useEffect(() => {
+    if (!railOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setRailOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [railOpen]);
 
   // Restore the last completed project (if any) without re-spending quota:
   // the extraction guard sees an existing result, and Highlights is seeded
@@ -1047,6 +1057,11 @@ export default function Transcribe() {
     setHistory((prev) => prev.filter((entry) => entry.id !== id));
   }
 
+  async function removeAllHistory() {
+    await clearHistory();
+    setHistory([]);
+  }
+
   // Re-capture the 5-minute AI window from a chosen timestamp so long VODs
   // can be clipped anywhere, not just from the beginning.
   function reprocessFromOffset() {
@@ -1281,6 +1296,7 @@ export default function Transcribe() {
                   historyDays={HISTORY_DAYS}
                   onOpenHistory={openHistory}
                   onDeleteHistory={removeHistory}
+                  onClearHistory={removeAllHistory}
                   onPick={openNewImport}
                   onNavigate={goTo}
                 />
@@ -1345,7 +1361,13 @@ export default function Transcribe() {
               {t("transcribe.remaining")}
             </span>
           </div>
-          <div className="quota-bar" role="progressbar" aria-valuenow={usedPct}>
+          <div
+            className="quota-bar"
+            role="progressbar"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={usedPct}
+          >
             <div style={{ width: `${usedPct}%` }} />
           </div>
           <div className="quota-foot">

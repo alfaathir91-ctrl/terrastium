@@ -158,7 +158,9 @@
       "q2": "Apa saja yang bisa diunggah?",
       "a2": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 8 GB; transkripsi memproses maksimal 5 menit audio per proses, dari titik mulai yang Anda pilih.",
       "q3": "Perlu pengalaman editing?",
-      "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline."
+      "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline.",
+      "q4": "Bagaimana token bekerja?",
+      "a4": "Setiap proses AI memakai token dari saldo harian Anda: 1 token per 10 detik transkripsi, plus 5 token dan 1 per klip untuk highlights. Saldo 150 token sehari (500 di Pro) dan diatur ulang pukul 00:00 UTC."
     },
     "cta": {
       "eyebrow": "KLIP BERIKUTNYA SUDAH ADA DI SANA",
@@ -534,7 +536,8 @@
       "title": "Riwayat",
       "hint": "Proyek tersimpan dihapus otomatis setelah {days} hari.",
       "clips": "{count} klip",
-      "remove": "Hapus dari riwayat"
+      "remove": "Hapus dari riwayat",
+      "clear": "Hapus semua"
     },
     "sourceKind": {
       "audio": "File audio",

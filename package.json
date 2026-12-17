@@ -9,6 +9,7 @@
     "build": "npm run build:worker && npm run build:frontend",
     "test:build": "esbuild src/lib/youtube.ts --bundle --format=esm --outfile=.test-build/youtube.mjs && esbuild src/lib/clipIntelligence.ts --bundle --format=esm --outfile=.test-build/clipIntelligence.mjs && esbuild src/lib/auth.ts --bundle --format=esm --outfile=.test-build/auth.mjs && esbuild src/lib/clientAuth.ts --bundle --format=esm --outfile=.test-build/clientAuth.mjs && esbuild src/worker/index.ts --bundle --format=esm --platform=neutral --outfile=.test-build/worker.mjs && esbuild src/lib/transcriptExport.ts --bundle --format=esm --outfile=.test-build/transcriptExport.mjs && esbuild src/lib/timecode.ts --bundle --format=esm --outfile=.test-build/timecode.mjs",
     "test": "npm run test:build && node --test tests/*.test.mjs",
+    "check": "npm run typecheck:worker && npm test && npm run build",
     "deploy": "npm run build && npx wrangler deploy"
   },
   "dependencies": {

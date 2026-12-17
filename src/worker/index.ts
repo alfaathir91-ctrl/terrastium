@@ -888,6 +888,9 @@ function json(data: unknown, status = 200) {
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
       "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+      "X-Frame-Options": "DENY",
+      "X-Robots-Tag": "noindex",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     },
   });
 }

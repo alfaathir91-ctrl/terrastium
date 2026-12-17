@@ -1119,7 +1119,10 @@ function json(data, status = 200) {
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "no-referrer",
-      "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+      "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+      "X-Frame-Options": "DENY",
+      "X-Robots-Tag": "noindex",
+      "Permissions-Policy": "camera=(), microphone=(), geolocation=()"
     }
   });
 }

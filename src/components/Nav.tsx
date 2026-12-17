@@ -139,6 +139,9 @@ export default function Nav({ variant = "landing" }: Props) {
                   <span className="nav-user-name">
                     {user.username ? `@${user.username}` : user.name || user.email}
                   </span>
+                  {user.plan === "ultra" && (
+                    <span className="nav-plan">PRO</span>
+                  )}
                 </div>
               ) : configured ? (
                 <a className="btn ghost nav-signin" href="/login">

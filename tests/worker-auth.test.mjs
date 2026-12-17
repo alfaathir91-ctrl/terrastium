@@ -202,6 +202,8 @@ function fakeTokenDb({
   sessionVersion = 0,
   role = "user",
   users = [],
+  existingUser = null,
+  missingUser = false,
 } = {}) {
   return {
     prepare(sql) {
@@ -214,9 +216,8 @@ function fakeTokenDb({
             return { tokens_used: tokensUsed, requests: 1 };
           }
           if (sql.includes("FROM users")) {
-            // Sessions look users up by sub; the admin plan update below asks
-            // for an email that does not exist.
-            if (sql.includes("WHERE email")) return null;
+            if (sql.includes("WHERE email")) return existingUser;
+            if (missingUser) return null;
             return { plan, session_version: sessionVersion, role };
           }
           return null;
@@ -287,6 +288,45 @@ test("admin endpoints require the admin role", async () => {
   });
   // Fake DB has no such user row, so the API reports not_found, not 403.
   assert.equal(planUpdate.status, 404);
+});
+
+test("admin plan update validates input and updates an existing user", async () => {
+  const cookie = await sessionCookie();
+
+  const invalid = await call("/api/admin/plan", {
+    cookie,
+    env: { ...makeEnv(), DB: fakeTokenDb({ role: "admin" }) },
+    method: "POST",
+    body: { email: "someone@example.com", plan: "gold" },
+  });
+  assert.equal(invalid.status, 400);
+
+  const updated = await call("/api/admin/plan", {
+    cookie,
+    env: {
+      ...makeEnv(),
+      DB: fakeTokenDb({
+        role: "admin",
+        existingUser: { sub: "local:target", email: "target@example.com" },
+      }),
+    },
+    method: "POST",
+    body: { email: "target@example.com", plan: "ultra" },
+  });
+  assert.equal(updated.status, 200);
+  assert.deepEqual(JSON.parse(updated.text), {
+    ok: true,
+    email: "target@example.com",
+    plan: "ultra",
+  });
+});
+
+test("sessions for deleted accounts are rejected", async () => {
+  const res = await call("/api/quota", {
+    cookie: await sessionCookie(),
+    env: { ...makeEnv(), DB: fakeTokenDb({ missingUser: true }) },
+  });
+  assert.equal(res.status, 401);
 });
 
 test("a session signed before logout is rejected after the version bumps", async () => {
