@@ -45,7 +45,120 @@ type Props = {
   onGoImport?: () => void;
   /** Restored clips from a persisted session; skips the auto-run API call. */
   initialClips?: HighlightClip[];
+  /** Visual for clip cards: YouTube/source poster image. */
+  poster?: string | null;
+  /** Local object URL (or stream URL) used to grab a frame per clip. */
+  mediaUrl?: string | null;
+  mediaKind?: "audio" | "video" | "youtube" | null;
 };
+
+/**
+ * 9:16 clip poster: a real frame from the source video when one can be
+ * grabbed, the YouTube thumbnail when there is one, otherwise a waveform
+ * placeholder for audio-only sources.
+ */
+function ClipThumb({
+  start,
+  end,
+  poster,
+  mediaUrl,
+  mediaKind,
+  onPlay,
+  playLabel,
+}: {
+  start: number;
+  end: number;
+  poster?: string | null;
+  mediaUrl?: string | null;
+  mediaKind?: "audio" | "video" | "youtube" | null;
+  onPlay: () => void;
+  playLabel: string;
+}) {
+  const [src, setSrc] = React.useState<string | null>(poster || null);
+
+  React.useEffect(() => {
+    if (poster) {
+      setSrc(poster);
+      return;
+    }
+    if (!mediaUrl || mediaKind !== "video") return;
+    let cancelled = false;
+    const video = document.createElement("video");
+    video.muted = true;
+    video.preload = "metadata";
+    video.crossOrigin = "anonymous";
+    video.src = mediaUrl;
+    const onLoaded = () => {
+      if (!cancelled) video.currentTime = Math.max(0, start);
+    };
+    const onSeeked = () => {
+      if (cancelled) return;
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = 360;
+        canvas.height = 640;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return;
+        const sw = video.videoWidth;
+        const sh = video.videoHeight;
+        if (!sw || !sh) return;
+        const target = canvas.width / canvas.height;
+        let sx = 0;
+        let sy = 0;
+        let cw = sw;
+        let ch = sh;
+        if (sw / sh > target) {
+          cw = sh * target;
+          sx = (sw - cw) / 2;
+        } else {
+          ch = sw / target;
+          sy = (sh - ch) / 2;
+        }
+        ctx.drawImage(video, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
+        setSrc(canvas.toDataURL("image/jpeg", 0.72));
+      } catch {
+        // Tainted canvas or decode error: keep the placeholder.
+      }
+      video.removeAttribute("src");
+      video.load();
+    };
+    video.addEventListener("loadedmetadata", onLoaded, { once: true });
+    video.addEventListener("seeked", onSeeked, { once: true });
+    return () => {
+      cancelled = true;
+      video.removeAttribute("src");
+      video.load();
+    };
+  }, [poster, mediaUrl, mediaKind, start]);
+
+  const duration = Math.max(1, Math.round(end - start));
+  return (
+    <button
+      type="button"
+      className="clip-thumb"
+      onClick={onPlay}
+      aria-label={playLabel}
+      title={playLabel}
+    >
+      {src ? (
+        <img src={src} alt="" loading="lazy" decoding="async" />
+      ) : (
+        <span className="clip-thumb-wave" aria-hidden="true">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <i key={i} style={{ "--i": i } as React.CSSProperties} />
+          ))}
+        </span>
+      )}
+      <span className="clip-thumb-shade" aria-hidden="true" />
+      <span className="clip-thumb-play" aria-hidden="true">
+        <Icon name="play" size={13} />
+      </span>
+      <span className="clip-thumb-meta mono" aria-hidden="true">
+        {formatTime(start)} · {duration}s
+      </span>
+    </button>
+  );
+}
 
 type CachedHighlights = {
   clips: Clip[];
@@ -139,6 +252,9 @@ export default function Highlights({
   onClipsChange,
   onGoImport,
   initialClips,
+  poster,
+  mediaUrl,
+  mediaKind,
 }: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>(() => initialClips ?? []);
@@ -609,6 +725,16 @@ export default function Highlights({
                 {clip.origin === "heuristic" && (
                   <span className="origin-pill">{t("highlights.heuristicTag")}</span>
                 )}
+
+                <ClipThumb
+                  start={tStart}
+                  end={tEnd}
+                  poster={poster}
+                  mediaUrl={mediaUrl}
+                  mediaKind={mediaKind}
+                  onPlay={() => onPreview(tStart, tEnd)}
+                  playLabel={t("highlights.preview")}
+                />
 
                 <div className="clip-title-row">
                   <span className="clip-emoji">{clip.emoji || "🎬"}</span>

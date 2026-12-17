@@ -1780,6 +1780,20 @@ export default function Transcribe() {
                       onClipsChange={handleClipsChange}
                       initialClips={seedClips ?? undefined}
                       onGoImport={openNewImport}
+                      poster={
+                        source?.kind === "youtube"
+                          ? source.poster ||
+                            (source.youtubeId
+                              ? `https://i.ytimg.com/vi/${source.youtubeId}/hqdefault.jpg`
+                              : null)
+                          : null
+                      }
+                      mediaUrl={
+                        source?.kind === "youtube"
+                          ? source.streamVideoUrl || null
+                          : source?.url || null
+                      }
+                      mediaKind={source?.kind ?? null}
                     />
                   )}
                 </div>

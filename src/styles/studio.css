@@ -1221,6 +1221,87 @@
   letter-spacing: 0.04em;
 }
 
+/* 9:16 poster above the clip title (OpusClip-style). */
+.clip-thumb {
+  position: relative;
+  display: block;
+  width: 148px;
+  aspect-ratio: 9 / 16;
+  margin: 0.3rem 0 0.65rem;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--metal-edge);
+  background:
+    radial-gradient(80% 50% at 50% 0%, rgba(178, 188, 198, 0.18), transparent 65%),
+    linear-gradient(180deg, #1b2127 0%, #0d1114 58%, #07090b 100%);
+  cursor: pointer;
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.clip-thumb:hover {
+  transform: translateY(-2px);
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.clip-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.clip-thumb-shade {
+  position: absolute;
+  inset: 55% 0 0;
+  background: linear-gradient(180deg, transparent, rgba(5, 8, 11, 0.85));
+  pointer-events: none;
+}
+
+.clip-thumb-play {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(10, 13, 16, 0.72);
+  color: #eef2f5;
+  backdrop-filter: blur(4px);
+}
+
+.clip-thumb-meta {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  font-size: 0.6rem;
+  color: #dbe2e8;
+}
+
+.clip-thumb-wave {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.clip-thumb-wave i {
+  width: 4px;
+  height: calc(16% + var(--i) * 7%);
+  border-radius: 2px;
+  background: linear-gradient(180deg, #cfd7de, #6d7883);
+}
+
 .clip-title-row {
   display: flex;
   align-items: flex-start;
