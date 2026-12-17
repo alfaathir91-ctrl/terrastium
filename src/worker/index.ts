@@ -620,10 +620,10 @@ async function sessionUser(
   // with an older version is rejected even though its HMAC is valid.
   if (env.DB) {
     const row = await userBy(env, "sub", claim.sub);
-    if (row) {
-      const current = Number((row as any).session_version || 0);
-      if (current !== (claim.sv ?? 0)) return null;
-    }
+    // A deleted account (or a bumped session version) invalidates the cookie.
+    if (!row) return null;
+    const current = Number((row as any).session_version || 0);
+    if (current !== (claim.sv ?? 0)) return null;
   }
   return {
     sub: claim.sub,

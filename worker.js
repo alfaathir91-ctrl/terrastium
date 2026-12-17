@@ -924,10 +924,9 @@ async function sessionUser(request, env) {
   if (!claim) return null;
   if (env.DB) {
     const row = await userBy(env, "sub", claim.sub);
-    if (row) {
-      const current = Number(row.session_version || 0);
-      if (current !== (claim.sv ?? 0)) return null;
-    }
+    if (!row) return null;
+    const current = Number(row.session_version || 0);
+    if (current !== (claim.sv ?? 0)) return null;
   }
   return {
     sub: claim.sub,
