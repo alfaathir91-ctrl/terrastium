@@ -3360,3 +3360,83 @@ select:focus,
     font-size: 0.76rem;
   }
 }
+
+/* ------------------------- responsive: tablet + phone --------------------- */
+
+/* Tablet: the off-canvas rail needs less gutter, panels breathe less. */
+@media (max-width: 1024px) {
+  .studio-main {
+    padding: 1.25rem 1rem 3rem 3.8rem;
+  }
+  .studio-hero {
+    padding-bottom: 1rem;
+  }
+  .studio-panel {
+    border-radius: 20px;
+  }
+  .pricing-card {
+    padding: 1.5rem;
+  }
+  .modals .modal,
+  .modal {
+    max-width: min(680px, calc(100vw - 32px));
+  }
+}
+
+/* Phone: tighter chrome, stacked controls, scrollable modals. */
+@media (max-width: 640px) {
+  .studio-main {
+    padding-left: 3.4rem;
+  }
+  .studio-rail-toggle {
+    top: calc(var(--nav-height) + 8px);
+    left: 8px;
+  }
+  .studio-hero h1 {
+    font-size: clamp(1.7rem, 7vw, 2.2rem);
+  }
+  .modal {
+    width: calc(100vw - 20px);
+    max-height: 88vh;
+    overflow-y: auto;
+    padding: 1rem;
+  }
+  .modal-head {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .trim-slider {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .trim-slider .trim-number {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .sticky-cta {
+    flex-wrap: wrap;
+  }
+  .sticky-cta p {
+    flex: 1 1 100%;
+  }
+  .sticky-cta .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .hero-actions .btn,
+  .overview-actions .btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .pricing-card {
+    padding: 1.3rem;
+  }
+  .admin-user-row {
+    padding: 0.6rem 0.9rem;
+  }
+  .admin-plan-actions {
+    flex: 1 1 100%;
+  }
+  .admin-plan-actions .btn {
+    flex: 1;
+  }
+}
