@@ -3244,3 +3244,119 @@ select:focus,
     justify-content: flex-start;
   }
 }
+
+/* ---------------------------- frontend polish 10 -------------------------- */
+
+/* 1. Pricing cards lift on hover, Pro gets a stronger edge. */
+.pricing-card {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease, border-color 0.3s ease;
+}
+.pricing-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 40px 80px -40px rgba(0, 0, 0, 0.95);
+}
+.pricing-card-pro:hover {
+  border-color: var(--accent);
+
+}
+
+/* 2. Clip poster gently zooms inside its frame. */
+.clip-thumb img {
+  transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.clip-thumb:hover img {
+  transform: scale(1.05);
+}
+
+/* 3. Nav links get a machined underline instead of a flat hover. */
+.nav-links a {
+  position: relative;
+}
+.nav-links a::after {
+  content: "";
+  position: absolute;
+  left: 0.85rem;
+  right: 0.85rem;
+  bottom: 0.35rem;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  transform: scaleX(0);
+  transform-origin: 50% 50%;
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.nav-links a:hover::after {
+  transform: scaleX(1);
+}
+
+/* 4. Active studio rail item gets a machined left edge. */
+.studio-nav-item[data-active="true"]::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 22%;
+  bottom: 22%;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #f2f5f7, #97a2ac);
+
+}
+.studio-nav-item {
+  position: relative;
+}
+
+/* 5. Sticky signup bar stays legible over any section. */
+.sticky-cta {
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* 6. Dropzone responds to hover with the icon lifting. */
+.dropzone-icon {
+  transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.3s ease;
+}
+.dropzone:hover .dropzone-icon {
+  transform: translateY(-3px);
+  border-color: var(--border-strong);
+}
+
+/* 7. Quota meters animate instead of snapping. */
+.quota-bar > div {
+  transition: width 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* 8. Playing transcript segment gets a warm left edge. */
+.transcript-segment.is-active {
+  position: relative;
+}
+.transcript-segment.is-active::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 18%;
+  bottom: 18%;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+/* 9. Keyboard focus rings sit clear of button edges. */
+.btn:focus-visible,
+.btn-primary:focus-visible,
+.btn-glass:focus-visible,
+.btn-ghost:focus-visible {
+  outline-offset: 3px;
+}
+
+/* 10. Prices align on a tabular grid. */
+.pricing-price span {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .pricing-grid {
+    gap: 14px;
+  }
+  .sticky-cta p {
+    font-size: 0.76rem;
+  }
+}
