@@ -75,13 +75,33 @@ function ClipThumb({
   playLabel: string;
 }) {
   const [src, setSrc] = React.useState<string | null>(poster || null);
+  const thumbRef = React.useRef<HTMLButtonElement | null>(null);
+  const [inView, setInView] = React.useState(false);
+
+  // Decode a frame only once the card is actually visible: many clips of a
+  // long video would otherwise open one video decoder per card at once.
+  React.useEffect(() => {
+    const node = thumbRef.current;
+    if (!node || inView) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setInView(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [inView]);
 
   React.useEffect(() => {
     if (poster) {
       setSrc(poster);
       return;
     }
-    if (!mediaUrl || mediaKind !== "video") return;
+    if (!mediaUrl || mediaKind !== "video" || !inView) return;
     let cancelled = false;
     const video = document.createElement("video");
     video.muted = true;
@@ -129,12 +149,13 @@ function ClipThumb({
       video.removeAttribute("src");
       video.load();
     };
-  }, [poster, mediaUrl, mediaKind, start]);
+  }, [poster, mediaUrl, mediaKind, start, inView]);
 
   const duration = Math.max(1, Math.round(end - start));
   return (
     <button
       type="button"
+      ref={thumbRef}
       className="clip-thumb"
       onClick={onPlay}
       aria-label={playLabel}
