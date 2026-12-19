@@ -2615,6 +2615,14 @@ select:focus,
   padding: 0.75rem 0.25rem;
 }
 
+.export-preview {
+  display: block;
+  width: 100%;
+  max-height: min(44vh, 430px);
+  border-radius: 12px;
+  background: #000;
+}
+
 /* Export trimmer */
 
 .trim-block {

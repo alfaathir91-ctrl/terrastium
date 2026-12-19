@@ -368,6 +368,7 @@
     "done": "Export complete — your download has started.",
     "start": "Start export",
     "again": "Download again",
+    "download": "Download clip",
     "close": "Close",
     "error": "Export failed. Please try again.",
     "unsupported": "This browser cannot record canvas video. Try Chrome or Edge.",

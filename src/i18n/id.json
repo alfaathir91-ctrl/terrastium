@@ -368,6 +368,7 @@
     "done": "Ekspor selesai — unduhan sudah dimulai.",
     "start": "Mulai ekspor",
     "again": "Unduh lagi",
+    "download": "Unduh klip",
     "close": "Tutup",
     "error": "Ekspor gagal. Silakan coba lagi.",
     "unsupported": "Browser ini tidak bisa merekam video canvas. Coba Chrome atau Edge.",

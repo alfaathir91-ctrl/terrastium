@@ -182,11 +182,6 @@ export default function ExportModal({
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
       setDone(true);
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `terrastium-${formatTime(trimStart).replace(":", "-")}.webm`;
-      link.click();
     } catch (err) {
       const message = String((err as Error)?.message || err);
       if (!message.includes("ABORTED")) {
@@ -366,7 +361,16 @@ export default function ExportModal({
           {!running && !done && (
             <span className="muted">{t("export.previewHint")}</span>
           )}
-          <div className="canvas-host" ref={canvasHost} />
+          {done && blobUrl ? (
+            <video
+              className="export-preview"
+              src={blobUrl}
+              controls
+              playsInline
+            />
+          ) : (
+            <div className="canvas-host" ref={canvasHost} />
+          )}
         </div>
 
         {running && (
@@ -395,8 +399,12 @@ export default function ExportModal({
             {running ? t("export.exporting") : t("export.start")}
           </button>
           {blobUrl && (
-            <a className="btn ghost" href={blobUrl} download="terrastium-clip.webm">
-              {t("export.again")}
+            <a
+              className="btn ghost"
+              href={blobUrl}
+              download={`terrastium-${formatTime(trimStart).replace(":", "-")}.webm`}
+            >
+              {t("export.download")}
             </a>
           )}
           <button
