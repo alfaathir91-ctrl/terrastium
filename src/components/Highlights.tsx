@@ -43,6 +43,8 @@ type Props = {
   onExportMulti?: (clips: HighlightClip[]) => void;
   onClipsChange?: (clips: HighlightClip[]) => void;
   onGoImport?: () => void;
+  /** False when no media player is mounted (nothing to preview). */
+  canPreview?: boolean;
   /** Restored clips from a persisted session; skips the auto-run API call. */
   initialClips?: HighlightClip[];
   /** Visual for clip cards: YouTube/source poster image. */
@@ -272,6 +274,7 @@ export default function Highlights({
   onExportMulti,
   onClipsChange,
   onGoImport,
+  canPreview = true,
   initialClips,
   poster,
   mediaUrl,
@@ -834,6 +837,12 @@ export default function Highlights({
                     type="button"
                     className="btn ghost"
                     onClick={() => onPreview(tStart, tEnd)}
+                    disabled={!canPreview}
+                    title={
+                      canPreview
+                        ? t("highlights.preview")
+                        : t("transcribe.previewNeedsStream")
+                    }
                   >
                     <Icon name="play" size={14} />
                     {t("highlights.preview")}

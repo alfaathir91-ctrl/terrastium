@@ -1811,6 +1811,11 @@ export default function Transcribe() {
                           : undefined
                       }
                       onClipsChange={handleClipsChange}
+                      canPreview={Boolean(
+                        source?.url ||
+                          source?.streamVideoUrl ||
+                          source?.streamAudioUrl
+                      )}
                       initialClips={seedClips ?? undefined}
                       onGoImport={openNewImport}
                       poster={
