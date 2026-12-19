@@ -97,6 +97,17 @@ export default function ExportModal({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Closing the tab stops the render (browsers cannot continue it), so warn
+  // instead of silently losing the export.
+  React.useEffect(() => {
+    if (!running) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [running]);
+
   React.useEffect(() => {
     return () => {
       if (blobUrl) URL.revokeObjectURL(blobUrl);
