@@ -978,10 +978,25 @@ async function ensureAuthAttemptsTable(env) {
     return false;
   }
 }
+function authAttemptKey(request, email) {
+  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  return `${ip}|${email}`;
+}
 async function authRateLimited(env, request, email) {
   if (!await ensureAuthAttemptsTable(env)) return false;
-  const ip = request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  const key = `${ip}|${email}`;
+  const now = Math.floor(Date.now() / 1e3);
+  try {
+    const row = await env.DB.prepare(
+      "SELECT n, w FROM auth_attempts WHERE k = ?"
+    ).bind(authAttemptKey(request, email)).first();
+    return Boolean(row) && Number(row.w) > now - 900 && Number(row.n) >= 10;
+  } catch {
+    return false;
+  }
+}
+async function recordAuthFailure(env, request, email) {
+  if (!await ensureAuthAttemptsTable(env)) return;
+  const key = authAttemptKey(request, email);
   const now = Math.floor(Date.now() / 1e3);
   const windowStart = now - 900;
   try {
@@ -989,13 +1004,10 @@ async function authRateLimited(env, request, email) {
       "SELECT n, w FROM auth_attempts WHERE k = ?"
     ).bind(key).first();
     const current = row && Number(row.w) > windowStart ? Number(row.n) : 0;
-    if (current >= 10) return true;
     await env.DB.prepare(
       "INSERT INTO auth_attempts (k, n, w) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN auth_attempts.w > ? THEN auth_attempts.n + 1 ELSE 1 END, w = CASE WHEN auth_attempts.w > ? THEN auth_attempts.w ELSE ? END"
     ).bind(key, current + 1, now, windowStart, windowStart, now).run();
-    return false;
   } catch {
-    return false;
   }
 }
 var usersTableReady = false;
@@ -2248,9 +2260,11 @@ async function handle(request, env, _ctx) {
         return json({ error: "db_unavailable" }, 503);
       }
       if (await userBy(env, "email", email)) {
+        await recordAuthFailure(env, request, email);
         return json({ error: "email_taken" }, 409);
       }
       if (!await usernameAvailable(env, username)) {
+        await recordAuthFailure(env, request, email);
         return json({ error: "username_taken" }, 409);
       }
       const now = Math.floor(Date.now() / 1e3);
@@ -2300,6 +2314,7 @@ async function handle(request, env, _ctx) {
         String(env.SESSION_SECRET)
       );
       if (!row || !expected || !constantTimeEqual(actual, expected)) {
+        await recordAuthFailure(env, request, email);
         return json({ error: "invalid_credentials" }, 401);
       }
       try {

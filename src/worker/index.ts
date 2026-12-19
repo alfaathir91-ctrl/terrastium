@@ -695,17 +695,42 @@ async function ensureAuthAttemptsTable(env: any): Promise<boolean> {
   }
 }
 
+function authAttemptKey(request: Request, email: string): string {
+  const ip =
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown";
+  return `${ip}|${email}`;
+}
+
+// Only failed attempts count, so a legitimate user signing in repeatedly
+// is never locked out.
 async function authRateLimited(
   env: any,
   request: Request,
   email: string
 ): Promise<boolean> {
   if (!(await ensureAuthAttemptsTable(env))) return false;
-  const ip =
-    request.headers.get("cf-connecting-ip") ||
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-    "unknown";
-  const key = `${ip}|${email}`;
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    const row = await env.DB.prepare(
+      "SELECT n, w FROM auth_attempts WHERE k = ?"
+    )
+      .bind(authAttemptKey(request, email))
+      .first();
+    return Boolean(row) && Number(row.w) > now - 900 && Number(row.n) >= 10;
+  } catch {
+    return false;
+  }
+}
+
+async function recordAuthFailure(
+  env: any,
+  request: Request,
+  email: string
+): Promise<void> {
+  if (!(await ensureAuthAttemptsTable(env))) return;
+  const key = authAttemptKey(request, email);
   const now = Math.floor(Date.now() / 1000);
   const windowStart = now - 900;
   try {
@@ -714,17 +739,14 @@ async function authRateLimited(
     )
       .bind(key)
       .first();
-    const current =
-      row && Number(row.w) > windowStart ? Number(row.n) : 0;
-    if (current >= 10) return true;
+    const current = row && Number(row.w) > windowStart ? Number(row.n) : 0;
     await env.DB.prepare(
       "INSERT INTO auth_attempts (k, n, w) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET n = CASE WHEN auth_attempts.w > ? THEN auth_attempts.n + 1 ELSE 1 END, w = CASE WHEN auth_attempts.w > ? THEN auth_attempts.w ELSE ? END"
     )
       .bind(key, current + 1, now, windowStart, windowStart, now)
       .run();
-    return false;
   } catch {
-    return false;
+    // Never block a request because the limiter could not record.
   }
 }
 
@@ -2242,9 +2264,11 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         return json({ error: "db_unavailable" }, 503);
       }
       if (await userBy(env, "email", email)) {
+        await recordAuthFailure(env, request, email);
         return json({ error: "email_taken" }, 409);
       }
       if (!(await usernameAvailable(env, username))) {
+        await recordAuthFailure(env, request, email);
         return json({ error: "username_taken" }, 409);
       }
       const now = Math.floor(Date.now() / 1000);
@@ -2298,6 +2322,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       );
       // Compare even when the account is missing to keep the timing similar.
       if (!row || !expected || !constantTimeEqual(actual, expected)) {
+        await recordAuthFailure(env, request, email);
         return json({ error: "invalid_credentials" }, 401);
       }
       try {
