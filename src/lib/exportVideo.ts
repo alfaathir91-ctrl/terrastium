@@ -1767,12 +1767,16 @@ export class FaceTracker {
       this.smoothed = { ...targetBox };
       return this.smoothed;
     }
-    const k = 1 - Math.exp(-Math.max(0, dtSeconds) / 0.22);
+    // Pan slower than resize: a long glide between speakers reads as a
+    // camera move, while the framing adjusts quickly enough to stay tight.
+    const dt = Math.max(0, dtSeconds);
+    const panK = 1 - Math.exp(-dt / 0.5);
+    const sizeK = 1 - Math.exp(-dt / 0.3);
     this.smoothed = {
-      x: this.smoothed.x + (targetBox.x - this.smoothed.x) * k,
-      y: this.smoothed.y + (targetBox.y - this.smoothed.y) * k,
-      w: this.smoothed.w + (targetBox.w - this.smoothed.w) * k,
-      h: this.smoothed.h + (targetBox.h - this.smoothed.h) * k,
+      x: this.smoothed.x + (targetBox.x - this.smoothed.x) * panK,
+      y: this.smoothed.y + (targetBox.y - this.smoothed.y) * panK,
+      w: this.smoothed.w + (targetBox.w - this.smoothed.w) * sizeK,
+      h: this.smoothed.h + (targetBox.h - this.smoothed.h) * sizeK,
     };
     return this.smoothed;
   }
