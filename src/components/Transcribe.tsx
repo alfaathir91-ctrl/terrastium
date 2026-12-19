@@ -1015,7 +1015,30 @@ export default function Transcribe() {
   function previewClip(start: number, end: number) {
     const player = mediaRef.current;
     if (!player) {
-      setError(t("transcribe.previewNeedsStream"));
+      // YouTube source without a resolved stream: drive the embed player
+      // through the IFrame API instead (seek to the clip, then play).
+      const frame = () =>
+        document.querySelector<HTMLIFrameElement>(".yt-frame iframe");
+      if (!frame()) {
+        document.querySelector<HTMLButtonElement>(".yt-play")?.click();
+      }
+      const send = (func: string, args: unknown[]) => {
+        frame()?.contentWindow?.postMessage(
+          JSON.stringify({ event: "command", func, args }),
+          "*"
+        );
+      };
+      if (!frame() && !document.querySelector(".yt-play")) {
+        setError(t("transcribe.previewNeedsStream"));
+        return;
+      }
+      for (const delay of [400, 1000, 1800, 2800]) {
+        window.setTimeout(() => {
+          send("seekTo", [start, true]);
+          send("playVideo", []);
+        }, delay);
+      }
+      setPlayhead(start);
       return;
     }
     previewStopRef.current = end;
@@ -1725,7 +1748,8 @@ export default function Transcribe() {
                     canPreview={Boolean(
                       source?.url ||
                         source?.streamVideoUrl ||
-                        source?.streamAudioUrl
+                        source?.streamAudioUrl ||
+                        (source?.kind === "youtube" && source.embeddable !== false)
                     )}
                     onPreview={previewClip}
                     onGoImport={openNewImport}
@@ -1814,7 +1838,9 @@ export default function Transcribe() {
                       canPreview={Boolean(
                         source?.url ||
                           source?.streamVideoUrl ||
-                          source?.streamAudioUrl
+                          source?.streamAudioUrl ||
+                          (source?.kind === "youtube" &&
+                            source.embeddable !== false)
                       )}
                       initialClips={seedClips ?? undefined}
                       onGoImport={openNewImport}

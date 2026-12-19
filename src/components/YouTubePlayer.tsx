@@ -38,7 +38,9 @@ export default function YouTubePlayer({
   const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
   const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
     videoId
-  )}?rel=0&modestbranding=1&playsinline=1`;
+  )}?rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(
+    window.location.origin
+  )}`;
 
   return (
     <div className="yt-shell">
