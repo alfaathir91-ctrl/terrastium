@@ -50,6 +50,7 @@ export default function ExportModal({
   const { t } = useLanguage();
   const [style, setStyle] = React.useState<CaptionStyle>(initialStyle);
   const styleRef = React.useRef<CaptionStyle>(initialStyle);
+  const [fast, setFast] = React.useState(false);
   const [running, setRunning] = React.useState(false);
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
@@ -144,9 +145,13 @@ export default function ExportModal({
         style: styleRef.current,
         title: clip.title,
         keywords: clip.keywords,
-        detectFaces: kind === "video",
-        width: ASPECT_SIZES[aspectRatio]?.width ?? 720,
-        height: ASPECT_SIZES[aspectRatio]?.height ?? 1280,
+        detectFaces: kind === "video" && !fast,
+        width: fast
+          ? Math.round((ASPECT_SIZES[aspectRatio]?.width ?? 720) / 4) * 2
+          : (ASPECT_SIZES[aspectRatio]?.width ?? 720),
+        height: fast
+          ? Math.round((ASPECT_SIZES[aspectRatio]?.height ?? 1280) / 4) * 2
+          : (ASPECT_SIZES[aspectRatio]?.height ?? 1280),
         onProgress: (value) => setPct(value),
         onCanvas: (canvas) => {
           const host = canvasHost.current;
@@ -315,6 +320,19 @@ export default function ExportModal({
             disabled={running}
             labelId="export-style-label"
           />
+        </div>
+
+        <div className="style-row">
+          <label className="rights-check">
+            <input
+              type="checkbox"
+              checked={fast}
+              onChange={(event) => setFast(event.target.checked)}
+              disabled={running}
+            />
+            <span>{t("export.fast")}</span>
+          </label>
+          <span className="muted tiny">{t("export.fastHint")}</span>
         </div>
 
         <div className="preview-box">

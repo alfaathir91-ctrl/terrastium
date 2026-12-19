@@ -353,6 +353,8 @@
     "trimEnd": "End",
     "trimDuration": "{seconds}s of {total}s",
     "trimReset": "Reset",
+    "fast": "Fast export",
+    "fastHint": "Half resolution and no speaker tracking — finishes sooner.",
     "style": "Caption style",
     "clean": "Clean",
     "bold": "Bold",

@@ -353,6 +353,8 @@
     "trimEnd": "Akhir",
     "trimDuration": "{seconds}d dari {total}d",
     "trimReset": "Reset",
+    "fast": "Ekspor cepat",
+    "fastHint": "Resolusi setengah dan tanpa pelacakan pembicara — selesai lebih cepat.",
     "style": "Gaya caption",
     "clean": "Bersih",
     "bold": "Tebal",
