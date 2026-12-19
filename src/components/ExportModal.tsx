@@ -51,6 +51,7 @@ export default function ExportModal({
   const [style, setStyle] = React.useState<CaptionStyle>(initialStyle);
   const styleRef = React.useRef<CaptionStyle>(initialStyle);
   const [fast, setFast] = React.useState(false);
+  const [tracking, setTracking] = React.useState(true);
   const [running, setRunning] = React.useState(false);
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
@@ -145,7 +146,7 @@ export default function ExportModal({
         style: styleRef.current,
         title: clip.title,
         keywords: clip.keywords,
-        detectFaces: kind === "video" && !fast,
+        detectFaces: kind === "video" && tracking,
         width: fast
           ? Math.round((ASPECT_SIZES[aspectRatio]?.width ?? 720) / 4) * 2
           : (ASPECT_SIZES[aspectRatio]?.width ?? 720),
@@ -334,6 +335,21 @@ export default function ExportModal({
           </label>
           <span className="muted tiny">{t("export.fastHint")}</span>
         </div>
+
+        {kind === "video" && (
+          <div className="style-row">
+            <label className="rights-check">
+              <input
+                type="checkbox"
+                checked={tracking}
+                onChange={(event) => setTracking(event.target.checked)}
+                disabled={running}
+              />
+              <span>{t("export.tracking")}</span>
+            </label>
+            <span className="muted tiny">{t("export.trackingHint")}</span>
+          </div>
+        )}
 
         <div className="preview-box">
           {!running && !done && (
