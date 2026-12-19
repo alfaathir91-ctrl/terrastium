@@ -1032,9 +1032,16 @@ export default function Transcribe() {
         setError(t("transcribe.previewNeedsStream"));
         return;
       }
+      const videoId = source?.youtubeId;
       for (const delay of [400, 1000, 1800, 2800]) {
         window.setTimeout(() => {
-          send("seekTo", [start, true]);
+          // loadVideoById with startSeconds is reliable even while the
+          // player is still initializing; seekTo alone can be ignored.
+          if (videoId) {
+            send("loadVideoById", [{ videoId, startSeconds: start }]);
+          } else {
+            send("seekTo", [start, true]);
+          }
           send("playVideo", []);
         }, delay);
       }
