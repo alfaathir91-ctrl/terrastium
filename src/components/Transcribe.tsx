@@ -17,7 +17,13 @@ import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
 import { takeQueuedVideoImport } from "../lib/importQueue";
-import { parseTimecode } from "../lib/timecode";
+import { parseTimecode, formatTimecode } from "../lib/timecode";
+import {
+  mergeWindowSegments,
+  normalizeProfile,
+  overlayProfile,
+  windowRanges,
+} from "../lib/windowMerge";
 import {
   clearHistory,
   clearStoredProject,
@@ -252,6 +258,16 @@ export default function Transcribe() {
   const [extractRun, setExtractRun] = React.useState(0);
   const [startAtInput, setStartAtInput] = React.useState("");
   const captureOffsetRef = React.useRef(0);
+  const [batch, setBatch] = React.useState<{
+    index: number;
+    total: number;
+    from: number;
+    to: number;
+    stage: "extracting" | "transcribing";
+    pct: number;
+    overall: number;
+  } | null>(null);
+  const batchAbortRef = React.useRef<AbortController | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
@@ -1098,6 +1114,167 @@ export default function Transcribe() {
     setExtractRun((run) => run + 1);
   }
 
+  /**
+   * Transcribe the whole source window by window and merge the results.
+   * The AI request is capped at a few minutes, so a long VOD is captured
+   * 0:00-5:00, 5:00-10:00, ... instead of only the beginning. Windows are
+   * sequential because capture happens in realtime in one media element.
+   */
+  async function processWholeVideo() {
+    if (!source || busy || extracting || batch) return;
+    if (duration <= 0) {
+      setError(t("transcribe.errorGeneric"));
+      return;
+    }
+    if (source.kind === "youtube" && !rightsConfirmed) {
+      setError(t("transcribe.ytRightsRequired"));
+      return;
+    }
+    const windowSeconds = Math.max(30, maxSecondsRef.current);
+    const ranges = windowRanges(duration, windowSeconds);
+    if (ranges.length <= 1) return;
+    const total = ranges.length;
+
+    let mediaUrl = source.url;
+    let mediaKind: "audio" | "video" =
+      source.kind === "audio" ? "audio" : "video";
+    if (source.kind === "youtube") {
+      try {
+        const res = await fetch(
+          `/api/youtube/streams?url=${encodeURIComponent(
+            `https://www.youtube.com/watch?v=${source.youtubeId}`
+          )}`
+        );
+        const data = await res.json().catch(() => null);
+        mediaUrl = String(data?.audioUrl || data?.videoUrl || "");
+        mediaKind = "audio";
+        if (!mediaUrl) throw new Error("STREAM_FAILED");
+      } catch {
+        setError(t("transcribe.ytLinkFailed"));
+        setFlowState("error");
+        return;
+      }
+    }
+
+    const controller = new AbortController();
+    batchAbortRef.current = controller;
+    setBusy(true);
+    setError("");
+    setClips([]);
+    setSeedClips(null);
+    setExportTarget(null);
+    setExportMultiTarget(null);
+    setFlowState("processing");
+    setResult(null);
+
+    const merged: Segment[] = [];
+    const scenes: number[] = [];
+    const bucketCount = Math.max(1, Math.ceil(duration));
+    const energy = new Array<number>(bucketCount).fill(0);
+    const pose = new Array<number>(bucketCount).fill(0);
+    let lastPayload: TranscribeResult | null = null;
+    let failed = false;
+
+    try {
+      for (let i = 0; i < total; i++) {
+        if (controller.signal.aborted) break;
+        const [from, to] = ranges[i];
+        setBatch({
+          index: i + 1,
+          total,
+          from,
+          to,
+          stage: "extracting",
+          pct: 0,
+          overall: Math.round((i / total) * 100),
+        });
+        const window = await extractAudioFromMedia({
+          url: mediaUrl,
+          maxSeconds: to - from,
+          kind: mediaKind,
+          startSeconds: from,
+          onProgress: (pct) =>
+            setBatch((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    pct,
+                    overall: Math.round(((i + pct / 100) / total) * 100),
+                  }
+                : prev
+            ),
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) break;
+        if (window.scenes?.length) scenes.push(...window.scenes);
+        overlayProfile(energy, window.energyProfile, from);
+        overlayProfile(pose, window.poseProfile, from);
+        setBatch((prev) =>
+          prev
+            ? {
+                ...prev,
+                stage: "transcribing",
+                pct: 100,
+                overall: Math.round(((i + 1) / total) * 100),
+              }
+            : prev
+        );
+        const res = await fetch(
+          `/api/transcribe?duration=${encodeURIComponent(
+            window.duration.toFixed(2)
+          )}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": window.mime || "application/octet-stream" },
+            body: window.blob,
+          }
+        );
+        const data = (await res.json().catch(() => null)) as
+          | (TranscribeResult & { detail?: string })
+          | null;
+        if (!res.ok) {
+          setError(
+            res.status === 429
+              ? t("transcribe.errorQuota")
+              : data?.detail || t("transcribe.errorGeneric")
+          );
+          failed = true;
+          break;
+        }
+        lastPayload = data;
+        mergeWindowSegments(merged, data?.segments || [], from, to);
+        loadQuota();
+      }
+    } catch (err) {
+      const message = String((err as Error)?.message || err);
+      if (!message.includes("ABORTED")) {
+        setError(t(extractionErrorKey(message)));
+      }
+      failed = true;
+    } finally {
+      batchAbortRef.current = null;
+      setBatch(null);
+      setBusy(false);
+      if (scenes.length) setSceneCuts(scenes.sort((a, b) => a - b));
+      if (energy.some((value) => value > 0)) setEnergyProfile(normalizeProfile(energy));
+      if (pose.some((value) => value > 0)) setPoseProfile(normalizeProfile(pose));
+      if (merged.length && lastPayload) {
+        merged.sort((a, b) => a.start - b.start);
+        setResult({
+          ...lastPayload,
+          duration,
+          segments: merged,
+          text: merged.map((segment) => segment.text).join(" ").trim(),
+        });
+        setResultId((id) => id + 1);
+        setFlowState(failed ? "error" : "ready");
+      } else if (!failed) {
+        setError(t("transcribe.noSpeech"));
+        setFlowState("error");
+      }
+    }
+  }
+
   async function transcribe() {
     if (!upload || busy || extracting) return;
     if (upload.size > maxRequestBytes) {
@@ -1667,6 +1844,61 @@ export default function Transcribe() {
                 {t("transcribe.startAtApply")}
               </button>
               <span className="muted tiny">{t("transcribe.startAtHint")}</span>
+            </div>
+          )}
+
+          {duration > maxRequestSeconds + 1 && (
+            <div className="offset-row">
+              <button
+                type="button"
+                className="btn btn-glass"
+                onClick={() => void processWholeVideo()}
+                disabled={extracting || busy || !source.url}
+                title={
+                  source.kind === "youtube" && !rightsConfirmed
+                    ? t("transcribe.ytRightsRequired")
+                    : undefined
+                }
+              >
+                <Icon name="wand" size={15} />
+                {t("transcribe.processAll", {
+                  count: Math.ceil(duration / Math.max(30, maxRequestSeconds)),
+                })}
+              </button>
+              <span className="muted tiny">{t("transcribe.processAllHint")}</span>
+            </div>
+          )}
+
+          {batch && (
+            <div className="extract">
+              <div className="quota-row">
+                <span>
+                  {t("transcribe.batchWindow", {
+                    index: batch.index,
+                    total: batch.total,
+                    from: formatTimecode(batch.from),
+                    to: formatTimecode(batch.to),
+                  })}
+                </span>
+                <span className="mono">{batch.overall}%</span>
+              </div>
+              <div className="quota-bar">
+                <div style={{ width: `${Math.max(2, batch.overall)}%` }} />
+              </div>
+              <div className="quota-row">
+                <span className="muted tiny">
+                  {batch.stage === "extracting"
+                    ? t("transcribe.extractingHint")
+                    : t("transcribe.batchTranscribing")}
+                </span>
+                <button
+                  type="button"
+                  className="btn ghost"
+                  onClick={() => batchAbortRef.current?.abort()}
+                >
+                  {t("transcribe.batchCancel")}
+                </button>
+              </div>
             </div>
           )}
 
