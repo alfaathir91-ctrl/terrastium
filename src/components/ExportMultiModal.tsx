@@ -43,6 +43,8 @@ export default function ExportMultiModal({
   const { t } = useLanguage();
   const [style, setStyle] = React.useState<CaptionStyle>(initialStyle);
   const styleRef = React.useRef<CaptionStyle>(initialStyle);
+  const [tracking, setTracking] = React.useState(true);
+  const [splitScreen, setSplitScreen] = React.useState(true);
   const [running, setRunning] = React.useState(false);
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
@@ -131,7 +133,8 @@ export default function ExportMultiModal({
         transition: "fade",
         transitionSeconds: 0.5,
         aspectRatio,
-        detectFaces: kind === "video",
+        detectFaces: kind === "video" && tracking,
+        splitScreen: kind === "video" && tracking && splitScreen,
         width: ASPECT_SIZES[aspectRatio]?.width ?? 720,
         height: ASPECT_SIZES[aspectRatio]?.height ?? 1280,
         onProgress: (value) => setPct(value),
@@ -152,11 +155,6 @@ export default function ExportMultiModal({
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
       setDone(true);
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "terrastium-multi.webm";
-      link.click();
     } catch (err) {
       const message = String((err as Error)?.message || err);
       if (!message.includes("ABORTED")) {
@@ -212,11 +210,50 @@ export default function ExportMultiModal({
           />
         </div>
 
+        {kind === "video" && (
+          <div className="style-row">
+            <label className="rights-check">
+              <input
+                type="checkbox"
+                checked={tracking}
+                onChange={(event) => setTracking(event.target.checked)}
+                disabled={running}
+              />
+              <span>{t("export.tracking")}</span>
+            </label>
+            <span className="muted tiny">{t("export.trackingHint")}</span>
+          </div>
+        )}
+
+        {kind === "video" && (
+          <div className="style-row">
+            <label className="rights-check">
+              <input
+                type="checkbox"
+                checked={splitScreen}
+                onChange={(event) => setSplitScreen(event.target.checked)}
+                disabled={running || !tracking}
+              />
+              <span>{t("export.split")}</span>
+            </label>
+            <span className="muted tiny">{t("export.splitHint")}</span>
+          </div>
+        )}
+
         <div className="preview-box">
           {!running && !done && (
             <span className="muted">{t("export.previewHint")}</span>
           )}
-          <div className="canvas-host" ref={canvasHost} />
+          {done && blobUrl ? (
+            <video
+              className="export-preview"
+              src={blobUrl}
+              controls
+              playsInline
+            />
+          ) : (
+            <div className="canvas-host" ref={canvasHost} />
+          )}
         </div>
 
         {running && (
@@ -246,7 +283,7 @@ export default function ExportMultiModal({
           </button>
           {blobUrl && (
             <a className="btn ghost" href={blobUrl} download="terrastium-multi.webm">
-              {t("export.again")}
+              {t("export.downloadMulti")}
             </a>
           )}
           <button

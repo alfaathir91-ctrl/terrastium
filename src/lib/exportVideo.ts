@@ -152,6 +152,8 @@ export type ExportOptions = {
   height?: number;
   fps?: number;
   detectFaces?: boolean;
+  /** Two-speaker split layout with centred captions; on when tracking is on. */
+  splitScreen?: boolean;
   offsetX?: number; // -1 (left) to 1 (right), 0 = center
   offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
   aspectRatio?: "9:16" | "1:1" | "16:9";
@@ -1577,6 +1579,13 @@ export class FaceTracker {
   private inFlight = false;
   private candidate: FaceTrack | null = null;
   private candidateStreak = 0;
+  private splitActive = false;
+  private splitTicks = 0;
+  private splitMissing = 0;
+  private splitPair: FaceTrack[] = [];
+  private splitWeight = 0;
+  private splitA: FaceBox | null = null;
+  private splitB: FaceBox | null = null;
 
   constructor(private getVideo: () => HTMLVideoElement | null) {}
 
@@ -1712,11 +1721,103 @@ export class FaceTracker {
       if (cur) this.prevSample = cur;
 
       this.chooseTarget();
+      this.updateSplit();
     } catch {
       // keep the last known state
     } finally {
       this.inFlight = false;
     }
+  }
+
+  /**
+   * Tracks whether two faces are interacting at the same time (both present
+   * and both moving their mouth). Needs ~0.9s of sustained interaction to
+   * enter split and ~1.3s of calm to leave, so it never flickers.
+   */
+  private updateSplit() {
+    const live = this.tracks.filter((t) => t.misses <= 2);
+    const ranked = [...live].sort((a, b) => b.score - a.score);
+    const second = ranked[1];
+    const interacting =
+      live.length >= 2 &&
+      (ranked[0]?.score ?? 0) >= 0.45 &&
+      (second?.score ?? 0) >= 0.2;
+    if (interacting) {
+      this.splitTicks += 1;
+      this.splitMissing = 0;
+    } else {
+      this.splitTicks = Math.max(0, this.splitTicks - 1);
+      this.splitMissing += 1;
+    }
+    if (!this.splitActive) {
+      if (this.splitTicks >= 4 && live.length >= 2) {
+        this.splitActive = true;
+        this.splitPair = ranked.slice(0, 2);
+        this.splitMissing = 0;
+        this.splitA = null;
+        this.splitB = null;
+      }
+      return;
+    }
+    const pair = this.splitPair.filter(
+      (t) => this.tracks.includes(t) && t.misses <= 6
+    );
+    for (const t of ranked) {
+      if (pair.length >= 2) break;
+      if (!pair.includes(t)) pair.push(t);
+    }
+    this.splitPair = pair;
+    if (this.splitMissing >= 6 || this.splitPair.length < 2) {
+      this.splitActive = false;
+      this.splitTicks = 0;
+      this.splitMissing = 0;
+    }
+  }
+
+  /**
+   * Split-screen state for the current frame: eased weight (0..1) plus the
+   * two smoothed face boxes ordered left-to-right.
+   */
+  getSplit(dtSeconds: number): {
+    weight: number;
+    boxes: [FaceBox, FaceBox] | null;
+  } {
+    const dt = Math.max(0, dtSeconds);
+    const target = this.splitActive ? 1 : 0;
+    const k = 1 - Math.exp(-dt / 0.16);
+    this.splitWeight += (target - this.splitWeight) * k;
+    if (!this.splitActive && this.splitWeight < 0.01) {
+      this.splitWeight = 0;
+      this.splitPair = [];
+      this.splitA = null;
+      this.splitB = null;
+      return { weight: 0, boxes: null };
+    }
+    if (this.splitActive && this.splitWeight > 0.99) this.splitWeight = 1;
+    if (this.splitPair.length < 2) {
+      return { weight: this.splitWeight, boxes: null };
+    }
+    const ordered = [...this.splitPair].sort(
+      (a, b) =>
+        a.box.x + a.box.w / 2 - (b.box.x + b.box.w / 2)
+    );
+    const follow = (prev: FaceBox | null, box: FaceBox): FaceBox => {
+      if (!prev) return { ...box };
+      const f = 1 - Math.exp(-dt / 0.24);
+      return {
+        x: prev.x + (box.x - prev.x) * f,
+        y: prev.y + (box.y - prev.y) * f,
+        w: prev.w + (box.w - prev.w) * f,
+        h: prev.h + (box.h - prev.h) * f,
+      };
+    };
+    this.splitA = follow(this.splitA, ordered[0].box);
+    this.splitB = follow(this.splitB, ordered[1].box);
+    return {
+      weight: this.splitWeight,
+      boxes:
+        this.splitWeight > 0 ? [this.splitA, this.splitB] : null,
+    };
   }
 
   private chooseTarget() {
@@ -1809,6 +1910,106 @@ function drawCover(
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(media, sx, sy, sw, sh, (width - tw) / 2, (height - th) / 2, tw, th);
   }
+}
+
+/**
+ * Two-speaker split layout: stacked panels for vertical/square output and
+ * side-by-side for landscape, each panel cropped around its speaker. The
+ * metallic divider and centre caption band keep subtitles readable between
+ * the two faces. `weight` crossfades/slides the layout in and out.
+ */
+function drawSplitScreen(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  boxes: [FaceBox, FaceBox],
+  weight: number
+) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh || weight <= 0) return;
+  const vertical = height >= width;
+  const gap = Math.max(4, Math.round(Math.min(width, height) * 0.014));
+  const panelW = vertical ? width : (width - gap) / 2;
+  const panelH = vertical ? (height - gap) / 2 : height;
+  const rects = vertical
+    ? [
+        { x: 0, y: 0 },
+        { x: 0, y: panelH + gap },
+      ]
+    : [
+        { x: 0, y: 0 },
+        { x: panelW + gap, y: 0 },
+      ];
+
+  ctx.save();
+  ctx.globalAlpha = clamp(weight, 0, 1);
+  // Slight slide-in as the layout fades in.
+  const ease = clamp(weight, 0, 1);
+  ctx.fillStyle = "#04060c";
+  ctx.fillRect(0, 0, width, height);
+
+  for (let i = 0; i < 2; i++) {
+    const rect = rects[i];
+    const crop = computeFramedCrop(
+      vw,
+      vh,
+      panelW,
+      panelH,
+      boxes[i],
+      0,
+      0
+    );
+    const slide = vertical ? 0 : (i === 0 ? -1 : 1) * width * 0.06 * (1 - ease);
+    const dy = vertical ? offset : 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, panelW, panelH);
+    ctx.clip();
+    ctx.drawImage(
+      video,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      rect.x + slide,
+      rect.y + dy,
+      panelW,
+      panelH
+    );
+    ctx.restore();
+  }
+
+  // Metallic divider.
+  if (vertical) {
+    const lineY = panelH + gap / 2;
+    const grad = ctx.createLinearGradient(0, 0, width, 0);
+    grad.addColorStop(0, "#59606e");
+    grad.addColorStop(0.5, "#eef1f6");
+    grad.addColorStop(1, "#59606e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, lineY - 1, width, 2);
+  } else {
+    const lineX = panelW + gap / 2;
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, "#59606e");
+    grad.addColorStop(0.5, "#eef1f6");
+    grad.addColorStop(1, "#59606e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(lineX - 1, 0, 2, height);
+  }
+
+  // Centre caption band: darkens the middle seam so subtitles read clearly
+  // on top of both panels.
+  const band = Math.min(height * 0.22, 210);
+  const shade = ctx.createLinearGradient(0, height / 2 - band, 0, height / 2 + band);
+  shade.addColorStop(0, "rgba(0,0,0,0)");
+  shade.addColorStop(0.5, "rgba(0,0,0,0.62)");
+  shade.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, height / 2 - band, width, band * 2);
+  ctx.restore();
 }
 
 function drawBackdrop(
@@ -2518,6 +2719,7 @@ export async function exportClip(
     height = 1280,
     fps = 30,
     detectFaces = false,
+    splitScreen = true,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -2693,6 +2895,8 @@ export async function exportClip(
 
     const drawFrame = async () => {
       const time = media.currentTime;
+      let splitWeight = 0;
+      let splitBoxes: [FaceBox, FaceBox] | null = null;
 
       if (faceTracker) {
         faceDetectFrame += 1;
@@ -2704,6 +2908,11 @@ export async function exportClip(
         );
         lastFrameAt = nowMs;
         currentFace = faceTracker.getBox(dt);
+        if (splitScreen) {
+          const split = faceTracker.getSplit(dt);
+          splitWeight = split.weight;
+          splitBoxes = split.boxes;
+        }
         if (faceDetectFrame % 10 === 0) {
           const active = faceTracker.activeBox;
           onFace?.(
@@ -2737,6 +2946,16 @@ export async function exportClip(
         gradient.addColorStop(1, "rgba(0,0,0,0.78)");
         ctx.fillStyle = gradient;
         ctx.fillRect(0, height * 0.5, width, height * 0.5);
+        if (splitBoxes && splitWeight > 0.005) {
+          drawSplitScreen(
+            ctx,
+            media as HTMLVideoElement,
+            width,
+            height,
+            splitBoxes,
+            splitWeight
+          );
+        }
       } else {
         drawBackdrop(ctx, width, height, time);
         const gradient = ctx.createLinearGradient(
@@ -2761,7 +2980,7 @@ export async function exportClip(
         lines.forEach((line, index) => {
           ctx.fillText(line, 48, titleY + index * 38);
         });
-        ctx.fillStyle = "#7c5cff";
+        ctx.fillStyle = "#d7dce6";
         ctx.fillRect(48, titleY - 30, 8, 24);
       }
 
@@ -2780,6 +2999,16 @@ export async function exportClip(
         (item) => time >= item.start - 0.05 && time <= item.end + 0.08
       );
       if (cue) {
+        const baseY =
+          options.captionOptions?.yPosition ??
+          DEFAULT_CAPTION_OPTIONS[style].yPosition;
+        const splitCaption =
+          splitWeight > 0.005
+            ? {
+                ...options.captionOptions,
+                yPosition: baseY + (0.5 - baseY) * splitWeight,
+              }
+            : options.captionOptions;
         drawCaption(
           ctx,
           cue.text,
@@ -2788,7 +3017,7 @@ export async function exportClip(
           height,
           activeWord === null ? null : activeWord - (cue.wordStart ?? 0),
           keywords,
-          options.captionOptions,
+          splitCaption,
           time
         );
       }
@@ -2886,6 +3115,7 @@ export type MultiClipOptions = {
   height?: number;
   fps?: number;
   detectFaces?: boolean;
+  splitScreen?: boolean;
   offsetX?: number;
   offsetY?: number;
   onProgress?: (pct: number) => void;
@@ -2938,6 +3168,7 @@ export async function exportMultiClip(
     aspectRatio = "9:16",
     fps = 30,
     detectFaces = false,
+    splitScreen = true,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -3117,6 +3348,8 @@ export async function exportMultiClip(
     const drawFrame = async () => {
       const time = mediaA.currentTime;
       const clip = activeClip;
+      let splitWeight = 0;
+      let splitBoxes: [FaceBox, FaceBox] | null = null;
 
       if (clip && faceTrackerA) {
         faceDetectFrame += 1;
@@ -3128,6 +3361,11 @@ export async function exportMultiClip(
         );
         lastFrameAtA = nowMs;
         currentFace = faceTrackerA.getBox(dt);
+        if (splitScreen) {
+          const split = faceTrackerA.getSplit(dt);
+          splitWeight = split.weight;
+          splitBoxes = split.boxes;
+        }
         if (faceDetectFrame % 10 === 0) {
           const active = faceTrackerA.activeBox;
           onFace?.(
@@ -3161,6 +3399,16 @@ export async function exportMultiClip(
         gradient.addColorStop(1, "rgba(0,0,0,0.78)");
         ctx.fillStyle = gradient;
         ctx.fillRect(0, size.height * 0.5, size.width, size.height * 0.5);
+        if (splitBoxes && splitWeight > 0.005) {
+          drawSplitScreen(
+            ctx,
+            mediaA as HTMLVideoElement,
+            size.width,
+            size.height,
+            splitBoxes,
+            splitWeight
+          );
+        }
       } else {
         drawBackdrop(ctx, size.width, size.height, time);
         const gradient = ctx.createLinearGradient(
@@ -3188,7 +3436,7 @@ export async function exportMultiClip(
           lines.forEach((line, index) => {
             ctx.fillText(line, 48, titleY + index * 38);
           });
-          ctx.fillStyle = "#7c5cff";
+          ctx.fillStyle = "#d7dce6";
           ctx.fillRect(48, titleY - 30, 8, 24);
         }
 
@@ -3213,6 +3461,16 @@ export async function exportMultiClip(
           (item) => time >= item.start - 0.05 && time <= item.end + 0.08
         );
         if (cue) {
+          const baseY =
+            clip.captionOptions?.yPosition ??
+            DEFAULT_CAPTION_OPTIONS[clip.style].yPosition;
+          const splitCaption =
+            splitWeight > 0.005
+              ? {
+                  ...clip.captionOptions,
+                  yPosition: baseY + (0.5 - baseY) * splitWeight,
+                }
+              : clip.captionOptions;
           drawCaption(
             ctx,
             cue.text,
@@ -3221,7 +3479,7 @@ export async function exportMultiClip(
             size.height,
             activeWord === null ? null : activeWord - (cue.wordStart ?? 0),
             clip.keywords,
-            clip.captionOptions,
+            splitCaption,
             time
           );
         }
