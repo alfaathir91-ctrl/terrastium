@@ -744,6 +744,10 @@ export default function Highlights({
                       {t(`highlights.band.${viralityBand(clip.virality)}`)}
                     </i>
                   </span>
+                  <span className="layout-chip" title={t("layout.autoHint")}>
+                    <Icon name="layers" size={12} />
+                    {t("layout.autoChip")}
+                  </span>
                 </div>
 
                 {clip.origin === "heuristic" && (

@@ -1,3 +1,11 @@
+import {
+  LayoutPlanner,
+  layoutCaptionY,
+  type LayoutKind,
+  type LayoutMode,
+  type LayoutSample,
+} from "./layoutEngine";
+
 export type Cue = {
   start: number;
   end: number;
@@ -154,6 +162,9 @@ export type ExportOptions = {
   detectFaces?: boolean;
   /** Two-speaker split layout with centred captions; on when tracking is on. */
   splitScreen?: boolean;
+  /** AI auto layout: decides Fill/Fit/Split/Three/Four/Screenshare/Gameplay/Bubble per scene. */
+  layout?: LayoutMode;
+  onLayout?: (layout: LayoutKind) => void;
   offsetX?: number; // -1 (left) to 1 (right), 0 = center
   offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
   aspectRatio?: "9:16" | "1:1" | "16:9";
@@ -1594,6 +1605,11 @@ export class FaceTracker {
   private facecamSmooth: FaceBox | null = null;
   private gameTarget: FaceBox | null = null;
   private gameSmooth: FaceBox | null = null;
+  private frameW = 0;
+  private frameH = 0;
+  private frameDiff = 0;
+  private screenScore = 0;
+  private sceneCutFlag = false;
 
   constructor(private getVideo: () => HTMLVideoElement | null) {}
 
@@ -1617,6 +1633,93 @@ export class FaceTracker {
   /** Whether the two-speaker split is currently active. */
   get splitActiveNow(): boolean {
     return this.splitActive;
+  }
+
+  /**
+   * Cheap per-frame visual analysis on the already-sampled frame:
+   *  - inter-frame difference (motion / scene cut)
+   *  - mean saturation and edge density, used as a screen-recording signal
+   *    (slides, UI and presentations are flat, low-saturation and text-dense)
+   */
+  private analyzeVisual(cur: Uint8ClampedArray, prev: Uint8ClampedArray | null) {
+    const W = this.sampleW;
+    const H = this.sampleH;
+    if (!W || !H) return;
+    let satSum = 0;
+    let edgeHits = 0;
+    let edgeTotal = 0;
+    let diffSum = 0;
+    let diffN = 0;
+    for (let y = 0; y < H; y++) {
+      const row = y * W * 4;
+      for (let x = 0; x < W; x++) {
+        const i = row + x * 4;
+        const r = cur[i];
+        const g = cur[i + 1];
+        const b = cur[i + 2];
+        const mx = r > g ? (r > b ? r : b) : g > b ? g : b;
+        const mn = r < g ? (r < b ? r : b) : g < b ? g : b;
+        satSum += mx ? (mx - mn) / mx : 0;
+        const luma = (r + g + b) / 3;
+        if (x > 0) {
+          const j = i - 4;
+          const l = (cur[j] + cur[j + 1] + cur[j + 2]) / 3;
+          if (Math.abs(luma - l) > 30) edgeHits += 1;
+          edgeTotal += 1;
+        }
+        if (y > 0) {
+          const j = i - W * 4;
+          const l = (cur[j] + cur[j + 1] + cur[j + 2]) / 3;
+          if (Math.abs(luma - l) > 30) edgeHits += 1;
+          edgeTotal += 1;
+        }
+        if (prev) {
+          diffSum +=
+            (Math.abs(r - prev[i]) +
+              Math.abs(g - prev[i + 1]) +
+              Math.abs(b - prev[i + 2])) /
+            3;
+          diffN += 1;
+        }
+      }
+    }
+    const sat = satSum / (W * H);
+    const edgeFrac = edgeTotal ? edgeHits / edgeTotal : 0;
+    const diff = diffN ? diffSum / diffN : 0;
+    this.frameDiff = diff;
+    if (diff > 26) this.sceneCutFlag = true;
+    const satPart = clamp((0.22 - sat) / 0.22, 0, 1) * 0.35;
+    const edgePart = clamp((edgeFrac - 0.06) / 0.18, 0, 1) * 0.45;
+    const staticPart = clamp((10 - diff) / 10, 0, 1) * 0.2;
+    this.screenScore = clamp(satPart + edgePart + staticPart, 0, 1);
+  }
+
+  /** One analysis sample for the layout planner, consuming the scene flag. */
+  getLayoutSample(t: number): LayoutSample {
+    const live = this.tracks.filter((track) => track.misses <= 2);
+    const sample: LayoutSample = {
+      t,
+      faces: live.length,
+      speaking: live.filter((track) => track.score >= 0.25).length,
+      facecam: this.facecamActive,
+      screen: this.screenScore,
+      motion: clamp(this.frameDiff / 45, 0, 1),
+      landscape: this.frameW > this.frameH,
+      sceneCut: this.sceneCutFlag,
+    };
+    this.sceneCutFlag = false;
+    return sample;
+  }
+
+  /** Live face boxes ordered left to right, for the multi-panel layouts. */
+  getFaceBoxes(max = 4): FaceBox[] {
+    return this.tracks
+      .filter((track) => track.misses <= 2)
+      .sort(
+        (a, b) => a.box.x + a.box.w / 2 - (b.box.x + b.box.w / 2)
+      )
+      .slice(0, max)
+      .map((track) => ({ ...track.box }));
   }
 
   private sampleFrame(video: HTMLVideoElement): Uint8ClampedArray | null {
@@ -1695,8 +1798,11 @@ export class FaceTracker {
       const faces = await detector.detect(video);
       const vw = video.videoWidth;
       const vh = video.videoHeight;
+      this.frameW = vw;
+      this.frameH = vh;
       const cur = this.sampleFrame(video);
       const prev = this.prevSample;
+      if (cur) this.analyzeVisual(cur, prev && prev.length === cur.length ? prev : null);
 
       for (const track of this.tracks) track.misses += 1;
       const used = new Set<FaceTrack>();
@@ -2183,7 +2289,7 @@ function drawSplitScreen(
       ];
 
   ctx.save();
-  ctx.globalAlpha = clamp(weight, 0, 1);
+  ctx.globalAlpha *= clamp(weight, 0, 1);
   // Slight slide-in as the layout fades in.
   const ease = clamp(weight, 0, 1);
   ctx.fillStyle = "#04060c";
@@ -2412,7 +2518,7 @@ function drawGameplaySplit(
   const layout = gameplayLayout(width, height);
 
   ctx.save();
-  ctx.globalAlpha = ease;
+  ctx.globalAlpha *= ease;
   ctx.fillStyle = "#04060c";
   ctx.fillRect(0, 0, width, height);
 
@@ -2517,6 +2623,306 @@ function drawGameplaySplit(
     ctx.fillRect(0, height * 0.55, width, height * 0.45);
   }
   ctx.restore();
+}
+
+/** Rounded-rect metallic border used by the PIP bubbles. */
+function drawBubbleFrame(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number
+) {
+  const grad = ctx.createLinearGradient(x, y, x + w, y + h);
+  grad.addColorStop(0, "#eef1f6");
+  grad.addColorStop(0.5, "#8b93a3");
+  grad.addColorStop(1, "#3b4250");
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 3;
+  roundRect(ctx, x, y, w, h, radius);
+  ctx.stroke();
+  ctx.strokeStyle = "rgba(0,0,0,0.55)";
+  ctx.lineWidth = 1;
+  roundRect(ctx, x - 2, y - 2, w + 4, h + 4, radius + 2);
+  ctx.stroke();
+}
+
+/** Full frame, letterboxed over a blurred cover background. */
+function drawFit(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  face: FaceBox | null,
+  enter: number
+) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return;
+  ctx.save();
+  ctx.globalAlpha *= clamp(enter, 0, 1);
+  ctx.filter = "blur(22px) brightness(0.48)";
+  drawCover(ctx, video, width, height, face, 0, 0);
+  ctx.filter = "none";
+  const scale = Math.min(width / vw, height / vh);
+  const tw = vw * scale;
+  const th = vh * scale;
+  ctx.drawImage(video, (width - tw) / 2, (height - th) / 2, tw, th);
+  ctx.restore();
+}
+
+/**
+ * Generic multi-panel layout for 3 and 4 speakers. Vertical output stacks the
+ * panels, landscape output puts them in columns; four always uses a 2x2 grid.
+ * Panels slide in from their edge while `enter` rises.
+ */
+function drawPanels(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  boxes: FaceBox[],
+  count: number,
+  enter: number
+) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const ease = clamp(enter, 0, 1);
+  const gap = Math.max(4, Math.round(Math.min(width, height) * 0.012));
+  const vertical = height >= width;
+  const rects: Array<{ x: number; y: number; w: number; h: number }> = [];
+  if (count <= 3) {
+    if (vertical) {
+      const h = (height - gap * 2) / 3;
+      for (let i = 0; i < 3; i++) rects.push({ x: 0, y: i * (h + gap), w: width, h });
+    } else {
+      const w = (width - gap * 2) / 3;
+      for (let i = 0; i < 3; i++) rects.push({ x: i * (w + gap), y: 0, w, h: height });
+    }
+  } else {
+    const w = (width - gap) / 2;
+    const h = (height - gap) / 2;
+    rects.push(
+      { x: 0, y: 0, w, h },
+      { x: w + gap, y: 0, w, h },
+      { x: 0, y: h + gap, w, h },
+      { x: w + gap, y: h + gap, w, h }
+    );
+  }
+
+  ctx.save();
+  ctx.globalAlpha *= ease;
+  ctx.fillStyle = "#04060c";
+  ctx.fillRect(0, 0, width, height);
+  for (let i = 0; i < rects.length; i++) {
+    const rect = rects[i];
+    const face = boxes[i] ?? boxes[0] ?? null;
+    const crop = computeFramedCrop(vw, vh, rect.w, rect.h, face, 0, 0);
+    const dirX = rect.x + rect.w / 2 < width / 2 ? -1 : 1;
+    const dirY = rect.y + rect.h / 2 < height / 2 ? -1 : 1;
+    const dx = (vertical ? 0 : dirX) * width * 0.05 * (1 - ease);
+    const dy = (vertical ? dirY : 0) * height * 0.04 * (1 - ease);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    ctx.drawImage(
+      video,
+      crop.sx,
+      crop.sy,
+      crop.sw,
+      crop.sh,
+      rect.x + dx,
+      rect.y + dy,
+      rect.w,
+      rect.h
+    );
+    ctx.restore();
+  }
+  // Metallic dividers between panels.
+  const grad = ctx.createLinearGradient(0, 0, width, height);
+  grad.addColorStop(0, "#59606e");
+  grad.addColorStop(0.5, "#eef1f6");
+  grad.addColorStop(1, "#59606e");
+  ctx.fillStyle = grad;
+  if (count <= 3) {
+    if (vertical) {
+      const h = (height - gap * 2) / 3;
+      ctx.fillRect(0, h + gap / 2 - 1, width, 2);
+      ctx.fillRect(0, 2 * h + gap * 1.5 - 1, width, 2);
+    } else {
+      const w = (width - gap * 2) / 3;
+      ctx.fillRect(w + gap / 2 - 1, 0, 2, height);
+      ctx.fillRect(2 * w + gap * 1.5 - 1, 0, 2, height);
+    }
+  } else {
+    ctx.fillRect(width / 2 - 1, 0, 2, height);
+    ctx.fillRect(0, height / 2 - 1, width, 2);
+  }
+  ctx.restore();
+}
+
+/** Presentation/screen recording: whole frame plus a speaker bubble. */
+function drawScreenShare(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  face: FaceBox | null,
+  enter: number
+) {
+  drawFit(ctx, video, width, height, null, enter);
+  if (!face) return;
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const vertical = height >= width;
+  const size = Math.round(Math.min(width, height) * 0.26);
+  const bw = Math.round(size * 0.92);
+  const bh = size;
+  const margin = Math.round(Math.min(width, height) * 0.035);
+  const bx = width - bw - margin;
+  const by = vertical ? margin : height - bh - margin;
+  const crop = computeFacecamCrop(vw, vh, face, bw, bh);
+  ctx.save();
+  ctx.globalAlpha *= clamp(enter, 0, 1);
+  ctx.beginPath();
+  roundRect(ctx, bx, by, bw, bh, 16);
+  ctx.clip();
+  ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, bx, by, bw, bh);
+  ctx.restore();
+  drawBubbleFrame(ctx, bx, by, bw, bh, 16);
+}
+
+/**
+ * PIP layout: the frame fills the output and a rounded face bubble sits in a
+ * corner (top-right on vertical so burned captions stay clear, bottom-right
+ * on landscape).
+ */
+function drawBubble(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  face: FaceBox | null,
+  cam: FaceBox | null,
+  enter: number
+) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return;
+  const ease = clamp(enter, 0, 1);
+  ctx.save();
+  ctx.globalAlpha *= ease;
+  drawCover(ctx, video, width, height, cam ? null : face, 0, 0);
+  const vertical = height >= width;
+  const camBox = cam ?? face;
+  if (camBox) {
+    const bw = Math.round(Math.min(width * 0.36, height * 0.3));
+    const bh = Math.round(bw * 0.78);
+    const margin = Math.round(Math.min(width, height) * 0.035);
+    const bx = width - bw - margin;
+    const by = vertical ? margin : height - bh - margin;
+    const crop = computeFacecamCrop(vw, vh, camBox, bw, bh);
+    ctx.save();
+    ctx.beginPath();
+    roundRect(ctx, bx, by, bw, bh, 18);
+    ctx.clip();
+    ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, bx, by, bw, bh);
+    ctx.restore();
+    drawBubbleFrame(ctx, bx, by, bw, bh, 18);
+  }
+  ctx.restore();
+}
+
+export type AutoLayoutState = {
+  layout: LayoutKind;
+  from: LayoutKind | null;
+  weight: number;
+  faces: FaceBox[];
+  facecam: FaceBox | null;
+  focus: FaceBox | null;
+};
+
+/**
+ * Draws the current layout with a crossfade from the previous one. Every
+ * layer draws itself at `enter` opacity, so switching Fill -> Split slides the
+ * panels in over the outgoing frame instead of hard-cutting.
+ */
+export function drawAutoLayout(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  state: AutoLayoutState
+) {
+  const drawLayer = (layout: LayoutKind, enter: number) => {
+    const pair: [FaceBox, FaceBox] | null =
+      state.faces.length >= 2 ? [state.faces[0], state.faces[1]] : null;
+    switch (layout) {
+      case "fit":
+        drawFit(ctx, video, width, height, state.faces[0] ?? null, enter);
+        break;
+      case "split":
+        if (pair) drawSplitScreen(ctx, video, width, height, pair, enter);
+        else drawFit(ctx, video, width, height, state.faces[0] ?? null, enter);
+        break;
+      case "three":
+        drawPanels(ctx, video, width, height, state.faces, 3, enter);
+        break;
+      case "four":
+        drawPanels(ctx, video, width, height, state.faces, 4, enter);
+        break;
+      case "screenshare":
+        drawScreenShare(ctx, video, width, height, state.faces[0] ?? null, enter);
+        break;
+      case "gameplay": {
+        const cam = state.facecam ?? state.faces[0] ?? null;
+        if (cam) {
+          drawGameplaySplit(
+            ctx,
+            video,
+            width,
+            height,
+            state.focus,
+            cam,
+            enter
+          );
+        } else {
+          drawFit(ctx, video, width, height, null, enter);
+        }
+        break;
+      }
+      case "bubble":
+        drawBubble(
+          ctx,
+          video,
+          width,
+          height,
+          state.faces[0] ?? null,
+          state.facecam,
+          enter
+        );
+        break;
+      default:
+        ctx.save();
+        ctx.globalAlpha *= clamp(enter, 0, 1);
+        drawCover(ctx, video, width, height, state.faces[0] ?? null, 0, 0);
+        ctx.restore();
+    }
+  };
+
+  ctx.save();
+  ctx.fillStyle = "#04060c";
+  ctx.fillRect(0, 0, width, height);
+  ctx.restore();
+
+  if (state.from && state.from !== state.layout && state.weight < 1) {
+    drawLayer(state.from, 1);
+  }
+  drawLayer(state.layout, state.from ? state.weight : 1);
 }
 
 function drawBackdrop(
@@ -3227,6 +3633,8 @@ export async function exportClip(
     fps = 30,
     detectFaces = false,
     splitScreen = true,
+    layout: layoutMode,
+    onLayout,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -3279,6 +3687,13 @@ export async function exportClip(
     kind === "video" && detectFaces
       ? new FaceTracker(() => media as HTMLVideoElement)
       : null;
+  const layoutPlanner =
+    kind === "video" && layoutMode
+      ? new LayoutPlanner({
+          fixed: layoutMode !== "auto" ? layoutMode : undefined,
+        })
+      : null;
+  let lastLayoutReported: LayoutKind | null = null;
   let faceTimer = 0;
 
   const cleanup = () => {
@@ -3406,18 +3821,20 @@ export async function exportClip(
       let splitBoxes: [FaceBox, FaceBox] | null = null;
       let gameWeight = 0;
       let gameBoxes: { focus: FaceBox | null; facecam: FaceBox } | null = null;
+      let autoState: AutoLayoutState | null = null;
+      let dt = 0.016;
 
       if (faceTracker) {
         faceDetectFrame += 1;
         if (faceDetectFrame % 10 === 0) void faceTracker.update();
         const nowMs = performance.now();
-        const dt = Math.min(
+        dt = Math.min(
           0.1,
           Math.max(0.001, (nowMs - lastFrameAt) / 1000)
         );
         lastFrameAt = nowMs;
         currentFace = faceTracker.getBox(dt);
-        if (splitScreen) {
+        if (!layoutPlanner && splitScreen) {
           const split = faceTracker.getSplit(dt);
           const cam = faceTracker.getFacecamLayout(dt);
           const focus = faceTracker.getGameplayFocus(dt);
@@ -3441,46 +3858,82 @@ export async function exportClip(
         lastFrameAt = performance.now();
       }
 
+      if (layoutPlanner) {
+        const source = media as HTMLVideoElement;
+        const sample: LayoutSample = faceTracker
+          ? faceTracker.getLayoutSample(time)
+          : {
+              t: time,
+              faces: 0,
+              speaking: 0,
+              landscape: source.videoWidth > source.videoHeight,
+            };
+        layoutPlanner.update(sample);
+        const transition = layoutPlanner.transitionAt(time);
+        if (transition.layout !== lastLayoutReported) {
+          lastLayoutReported = transition.layout;
+          onLayout?.(transition.layout);
+        }
+        autoState = {
+          layout: transition.layout,
+          from: transition.from,
+          weight: transition.weight,
+          faces: faceTracker ? faceTracker.getFaceBoxes(4) : [],
+          facecam: faceTracker ? faceTracker.facecamBox : null,
+          focus: faceTracker ? faceTracker.getGameplayFocus(dt) : null,
+        };
+      }
+
       if (kind === "video") {
-        drawCover(
-          ctx,
-          media as HTMLVideoElement,
-          width,
-          height,
-          currentFace,
-          offsetX,
-          offsetY
-        );
-        ctx.filter = "none";
-        const gradient = ctx.createLinearGradient(
-          0,
-          height * 0.5,
-          0,
-          height
-        );
-        gradient.addColorStop(0, "rgba(0,0,0,0)");
-        gradient.addColorStop(1, "rgba(0,0,0,0.78)");
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, height * 0.5, width, height * 0.5);
-        if (splitBoxes && splitWeight > 0.005) {
-          drawSplitScreen(
+        if (autoState) {
+          drawAutoLayout(
             ctx,
             media as HTMLVideoElement,
             width,
             height,
-            splitBoxes,
-            splitWeight
+            autoState
           );
-        } else if (gameBoxes && gameWeight > 0.005) {
-          drawGameplaySplit(
+        } else {
+          drawCover(
             ctx,
             media as HTMLVideoElement,
             width,
             height,
-            gameBoxes.focus,
-            gameBoxes.facecam,
-            gameWeight
+            currentFace,
+            offsetX,
+            offsetY
           );
+          ctx.filter = "none";
+          const gradient = ctx.createLinearGradient(
+            0,
+            height * 0.5,
+            0,
+            height
+          );
+          gradient.addColorStop(0, "rgba(0,0,0,0)");
+          gradient.addColorStop(1, "rgba(0,0,0,0.78)");
+          ctx.fillStyle = gradient;
+          ctx.fillRect(0, height * 0.5, width, height * 0.5);
+          if (splitBoxes && splitWeight > 0.005) {
+            drawSplitScreen(
+              ctx,
+              media as HTMLVideoElement,
+              width,
+              height,
+              splitBoxes,
+              splitWeight
+            );
+          } else if (gameBoxes && gameWeight > 0.005) {
+            drawGameplaySplit(
+              ctx,
+              media as HTMLVideoElement,
+              width,
+              height,
+              gameBoxes.focus,
+              gameBoxes.facecam,
+              gameWeight
+            );
+          }
         }
       } else {
         drawBackdrop(ctx, width, height, time);
@@ -3529,7 +3982,18 @@ export async function exportClip(
           options.captionOptions?.yPosition ??
           DEFAULT_CAPTION_OPTIONS[style].yPosition;
         let captionY = baseY;
-        if (gameBoxes && gameWeight > 0.005) {
+        if (autoState) {
+          const fromY = layoutCaptionY(
+            autoState.from ?? autoState.layout,
+            baseY,
+            width,
+            height
+          );
+          const toY = layoutCaptionY(autoState.layout, baseY, width, height);
+          captionY = autoState.from
+            ? fromY + (toY - fromY) * autoState.weight
+            : toY;
+        } else if (gameBoxes && gameWeight > 0.005) {
           const target = gameplayCaptionTarget(width, height, baseY);
           captionY = baseY + (target - baseY) * Math.min(1, gameWeight);
         } else if (splitWeight > 0.005) {
@@ -3646,6 +4110,9 @@ export type MultiClipOptions = {
   fps?: number;
   detectFaces?: boolean;
   splitScreen?: boolean;
+  /** AI auto layout: decides Fill/Fit/Split/Three/Four/Screenshare/Gameplay/Bubble per scene. */
+  layout?: LayoutMode;
+  onLayout?: (layout: LayoutKind) => void;
   offsetX?: number;
   offsetY?: number;
   onProgress?: (pct: number) => void;
@@ -3699,6 +4166,8 @@ export async function exportMultiClip(
     fps = 30,
     detectFaces = false,
     splitScreen = true,
+    layout: layoutMode,
+    onLayout,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -3754,6 +4223,13 @@ export async function exportMultiClip(
     kind === "video" && detectFaces
       ? new FaceTracker(() => mediaA as HTMLVideoElement)
       : null;
+  const layoutPlannerA =
+    kind === "video" && layoutMode
+      ? new LayoutPlanner({
+          fixed: layoutMode !== "auto" ? layoutMode : undefined,
+        })
+      : null;
+  let lastLayoutReportedA: LayoutKind | null = null;
   let faceTimerA = 0;
   let activeClip: MultiClipSegment | null = null;
   let transitionProgress: number | null = null;
@@ -3882,18 +4358,20 @@ export async function exportMultiClip(
       let splitBoxes: [FaceBox, FaceBox] | null = null;
       let gameWeight = 0;
       let gameBoxes: { focus: FaceBox | null; facecam: FaceBox } | null = null;
+      let autoState: AutoLayoutState | null = null;
+      let dt = 0.016;
 
       if (clip && faceTrackerA) {
         faceDetectFrame += 1;
         if (faceDetectFrame % 10 === 0) void faceTrackerA.update();
         const nowMs = performance.now();
-        const dt = Math.min(
+        dt = Math.min(
           0.1,
           Math.max(0.001, (nowMs - lastFrameAtA) / 1000)
         );
         lastFrameAtA = nowMs;
         currentFace = faceTrackerA.getBox(dt);
-        if (splitScreen) {
+        if (!layoutPlannerA && splitScreen) {
           const split = faceTrackerA.getSplit(dt);
           const cam = faceTrackerA.getFacecamLayout(dt);
           const focus = faceTrackerA.getGameplayFocus(dt);
@@ -3917,46 +4395,82 @@ export async function exportMultiClip(
         lastFrameAtA = performance.now();
       }
 
+      if (layoutPlannerA) {
+        const source = mediaA as HTMLVideoElement;
+        const sample: LayoutSample = faceTrackerA
+          ? faceTrackerA.getLayoutSample(time)
+          : {
+              t: time,
+              faces: 0,
+              speaking: 0,
+              landscape: source.videoWidth > source.videoHeight,
+            };
+        layoutPlannerA.update(sample);
+        const transition = layoutPlannerA.transitionAt(time);
+        if (transition.layout !== lastLayoutReportedA) {
+          lastLayoutReportedA = transition.layout;
+          onLayout?.(transition.layout);
+        }
+        autoState = {
+          layout: transition.layout,
+          from: transition.from,
+          weight: transition.weight,
+          faces: faceTrackerA ? faceTrackerA.getFaceBoxes(4) : [],
+          facecam: faceTrackerA ? faceTrackerA.facecamBox : null,
+          focus: faceTrackerA ? faceTrackerA.getGameplayFocus(dt) : null,
+        };
+      }
+
       if (kind === "video") {
-        drawCover(
-          ctx,
-          mediaA as HTMLVideoElement,
-          size.width,
-          size.height,
-          currentFace,
-          offsetX,
-          offsetY
-        );
-        ctx.filter = "none";
-        const gradient = ctx.createLinearGradient(
-          0,
-          size.height * 0.5,
-          0,
-          size.height
-        );
-        gradient.addColorStop(0, "rgba(0,0,0,0)");
-        gradient.addColorStop(1, "rgba(0,0,0,0.78)");
-        ctx.fillStyle = gradient;
-        ctx.fillRect(0, size.height * 0.5, size.width, size.height * 0.5);
-        if (splitBoxes && splitWeight > 0.005) {
-          drawSplitScreen(
+        if (autoState) {
+          drawAutoLayout(
             ctx,
             mediaA as HTMLVideoElement,
             size.width,
             size.height,
-            splitBoxes,
-            splitWeight
+            autoState
           );
-        } else if (gameBoxes && gameWeight > 0.005) {
-          drawGameplaySplit(
+        } else {
+          drawCover(
             ctx,
             mediaA as HTMLVideoElement,
             size.width,
             size.height,
-            gameBoxes.focus,
-            gameBoxes.facecam,
-            gameWeight
+            currentFace,
+            offsetX,
+            offsetY
           );
+          ctx.filter = "none";
+          const gradient = ctx.createLinearGradient(
+            0,
+            size.height * 0.5,
+            0,
+            size.height
+          );
+          gradient.addColorStop(0, "rgba(0,0,0,0)");
+          gradient.addColorStop(1, "rgba(0,0,0,0.78)");
+          ctx.fillStyle = gradient;
+          ctx.fillRect(0, size.height * 0.5, size.width, size.height * 0.5);
+          if (splitBoxes && splitWeight > 0.005) {
+            drawSplitScreen(
+              ctx,
+              mediaA as HTMLVideoElement,
+              size.width,
+              size.height,
+              splitBoxes,
+              splitWeight
+            );
+          } else if (gameBoxes && gameWeight > 0.005) {
+            drawGameplaySplit(
+              ctx,
+              mediaA as HTMLVideoElement,
+              size.width,
+              size.height,
+              gameBoxes.focus,
+              gameBoxes.facecam,
+              gameWeight
+            );
+          }
         }
       } else {
         drawBackdrop(ctx, size.width, size.height, time);
@@ -4014,7 +4528,23 @@ export async function exportMultiClip(
             clip.captionOptions?.yPosition ??
             DEFAULT_CAPTION_OPTIONS[clip.style].yPosition;
           let captionY = baseY;
-          if (gameBoxes && gameWeight > 0.005) {
+          if (autoState) {
+            const fromY = layoutCaptionY(
+              autoState.from ?? autoState.layout,
+              baseY,
+              size.width,
+              size.height
+            );
+            const toY = layoutCaptionY(
+              autoState.layout,
+              baseY,
+              size.width,
+              size.height
+            );
+            captionY = autoState.from
+              ? fromY + (toY - fromY) * autoState.weight
+              : toY;
+          } else if (gameBoxes && gameWeight > 0.005) {
             const target = gameplayCaptionTarget(size.width, size.height, baseY);
             captionY = baseY + (target - baseY) * Math.min(1, gameWeight);
           } else if (splitWeight > 0.005) {
@@ -4067,6 +4597,8 @@ export async function exportMultiClip(
 
       await seekTo(mediaA, clip.start);
       faceTrackerA?.resetMotion();
+      layoutPlannerA?.reset();
+      lastLayoutReportedA = null;
       if (audioA) await seekTo(audioA, clip.start);
 
       await new Promise<void>((resolve) => {

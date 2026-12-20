@@ -10,6 +10,11 @@ import {
 } from "../lib/exportVideo";
 import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
+import {
+  LAYOUT_KINDS,
+  type LayoutKind,
+  type LayoutMode,
+} from "../lib/layoutEngine";
 
 type Segment = { start: number; end: number; text: string };
 
@@ -53,7 +58,10 @@ export default function ExportModal({
   const styleRef = React.useRef<CaptionStyle>(initialStyle);
   const [fast, setFast] = React.useState(false);
   const [tracking, setTracking] = React.useState(true);
-  const [splitScreen, setSplitScreen] = React.useState(true);
+  const [layoutMode, setLayoutMode] = React.useState<LayoutMode>("auto");
+  const [detectedLayout, setDetectedLayout] = React.useState<LayoutKind | null>(
+    null
+  );
   const [offsetX, setOffsetX] = React.useState(0);
   const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
   const [headline, setHeadline] = React.useState(clip.title || "");
@@ -145,6 +153,7 @@ export default function ExportModal({
     setDone(false);
     setPct(0);
     setError("");
+    setDetectedLayout(null);
 
     if (canvasHost.current) canvasHost.current.replaceChildren();
     if (blobUrl) {
@@ -179,7 +188,8 @@ export default function ExportModal({
         keywords: clip.keywords,
         offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
-        splitScreen: kind === "video" && tracking && splitScreen,
+        layout: kind === "video" ? layoutMode : undefined,
+        onLayout: (item) => setDetectedLayout(item),
         width: fast
           ? Math.round((ASPECT_SIZES[aspectRatio]?.width ?? 720) / 4) * 2
           : (ASPECT_SIZES[aspectRatio]?.width ?? 720),
@@ -474,23 +484,44 @@ export default function ExportModal({
         )}
 
         {kind === "video" && (
-          <div className="style-row">
-            <label className="rights-check">
-              <input
-                type="checkbox"
-                checked={splitScreen}
-                onChange={(event) => setSplitScreen(event.target.checked)}
-                disabled={running || !tracking}
-              />
-              <span>{t("export.split")}</span>
+          <div className="style-row export-field-row">
+            <label className="export-field">
+              <span className="muted tiny" id="export-layout-label">
+                {t("layout.title")}
+              </span>
+              <select
+                className="trim-input export-select"
+                value={layoutMode}
+                onChange={(event) =>
+                  setLayoutMode(event.target.value as LayoutMode)
+                }
+                disabled={running}
+                aria-labelledby="export-layout-label"
+              >
+                <option value="auto">{t("layout.auto")}</option>
+                {LAYOUT_KINDS.map((item) => (
+                  <option key={item} value={item}>
+                    {t(`layout.${item}`)}
+                  </option>
+                ))}
+              </select>
             </label>
-            <span className="muted tiny">{t("export.splitHint")}</span>
+            <span className="muted tiny export-hint">
+              {layoutMode === "auto"
+                ? t("layout.autoHint")
+                : t(`layout.hint.${layoutMode}`)}
+            </span>
           </div>
         )}
 
         <div className="preview-box">
           {!running && !done && (
             <span className="muted">{t("export.previewHint")}</span>
+          )}
+          {detectedLayout && (running || done) && (
+            <span className="layout-badge">
+              {t("layout.live")}: {t(`layout.${detectedLayout}`)}
+            </span>
           )}
           {done && blobUrl ? (
             <video

@@ -394,6 +394,34 @@
   color: #111;
 }
 
+.export-hint {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.layout-badge {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--glass-border);
+  background: rgba(6, 9, 15, 0.72);
+  backdrop-filter: blur(8px);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 600;
+}
+
+.preview-box {
+  position: relative;
+}
+
 .reframe-group {
   display: inline-flex;
   gap: 0.35rem;
