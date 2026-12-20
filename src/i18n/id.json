@@ -213,7 +213,7 @@
     "startAtApply": "Proses dari sini",
     "startAtHint": "Mengambil 5 menit dari titik itu.",
     "processAll": "Proses seluruh video ({count} bagian)",
-    "processAllHint": "Mencakup bagian tengah dan akhir juga, per 5 menit. Butuh waktu kurang lebih selama videonya.",
+    "processAllHint": "Mencakup bagian tengah dan akhir juga, per 5 menit. Berjalan lebih cepat dari realtime jika browser mendukung.",
     "batchWindow": "Bagian {index}/{total} · {from}–{to}",
     "batchTranscribing": "Mentranskripsi bagian ini…",
     "batchCancel": "Hentikan",

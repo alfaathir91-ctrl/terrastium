@@ -213,7 +213,7 @@
     "startAtApply": "Process from here",
     "startAtHint": "Captures 5 minutes from that point.",
     "processAll": "Process whole video ({count} parts)",
-    "processAllHint": "Covers the middle and end too, in 5-minute windows. Takes about as long as the video.",
+    "processAllHint": "Covers the middle and end too, in 5-minute windows. Runs faster than realtime when the browser supports it.",
     "batchWindow": "Part {index}/{total} · {from}–{to}",
     "batchTranscribing": "Transcribing this part…",
     "batchCancel": "Stop",
