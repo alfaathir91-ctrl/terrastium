@@ -5,6 +5,7 @@ import {
   type LayoutMode,
   type LayoutSample,
 } from "./layoutEngine";
+import { createMp4Sink, type Mp4Sink } from "./mp4Sink";
 
 export type Cue = {
   start: number;
@@ -3678,6 +3679,11 @@ export async function exportClip(
   let mediaStream: MediaStream | null = null;
   let audioStream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
+  let stopped: Promise<Blob> = Promise.resolve(new Blob());
+  let mp4Sink: Mp4Sink | null = null;
+  let captureClock = 0;
+  let lastMp4At = 0;
+  let capturing = false;
   let raf = 0;
   let syncTimer = 0;
   let currentFace: FaceBox | null = null;
@@ -3700,6 +3706,8 @@ export async function exportClip(
     if (raf) window.cancelAnimationFrame(raf);
     if (faceTimer) window.clearInterval(faceTimer);
     if (syncTimer) window.clearInterval(syncTimer);
+    mp4Sink?.abort();
+    mp4Sink = null;
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
     } catch {
@@ -3784,30 +3792,44 @@ export async function exportClip(
       if (acs) audioTracks = acs.getAudioTracks();
     }
 
-    canvasStream = canvas.captureStream(fps);
-    const tracks = [
-      ...canvasStream.getVideoTracks(),
-      ...audioTracks,
-    ];
-    const output = new MediaStream(tracks);
-    const mime = pickVideoMime(audioTracks.length > 0);
+    // Prefer a real MP4 (H.264 + AAC/Opus through WebCodecs) when the browser
+    // can encode it; otherwise keep the MediaRecorder (WebM/MP4) path.
+    mp4Sink = await createMp4Sink({
+      canvas,
+      width,
+      height,
+      fps,
+      videoBitrate: 3_500_000,
+      audioTrack: audioTracks[0] ?? null,
+    });
+
+    const mime = mp4Sink ? "video/mp4" : pickVideoMime(audioTracks.length > 0);
     if (!mime) throw new Error("UNSUPPORTED_RECORDER");
 
-    recorder = new MediaRecorder(output, {
-      mimeType: mime,
-      videoBitsPerSecond: 3_500_000,
-      audioBitsPerSecond: 64_000,
-    });
+    if (!mp4Sink) {
+      canvasStream = canvas.captureStream(fps);
+      const tracks = [
+        ...canvasStream.getVideoTracks(),
+        ...audioTracks,
+      ];
+      const output = new MediaStream(tracks);
 
-    const chunks: Blob[] = [];
-    recorder.addEventListener("dataavailable", (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    });
-    const stopped = new Promise<Blob>((resolve) => {
-      recorder!.addEventListener("stop", () => {
-        resolve(new Blob(chunks, { type: mime }));
+      recorder = new MediaRecorder(output, {
+        mimeType: mime,
+        videoBitsPerSecond: 3_500_000,
+        audioBitsPerSecond: 64_000,
       });
-    });
+
+      const chunks: Blob[] = [];
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
+      });
+      stopped = new Promise<Blob>((resolve) => {
+        recorder!.addEventListener("stop", () => {
+          resolve(new Blob(chunks, { type: mime }));
+        });
+      });
+    }
 
     let aborted = false;
     const onAbort = () => {
@@ -4015,14 +4037,28 @@ export async function exportClip(
           time
         );
       }
+
+      if (mp4Sink && capturing) {
+        const now = (performance.now() - captureClock) / 1000;
+        if (now > lastMp4At) {
+          lastMp4At = now;
+          await mp4Sink.addFrame(now, 1 / fps);
+        }
+      }
     };
 
+    let frameBusy = false;
     const loop = () => {
-      void drawFrame();
+      if (!frameBusy) {
+        frameBusy = true;
+        void drawFrame().finally(() => {
+          frameBusy = false;
+        });
+      }
       raf = window.requestAnimationFrame(loop);
     };
 
-    recorder.start(500);
+    if (recorder) recorder.start(500);
     loop();
 
     await new Promise<void>((resolve) => {
@@ -4042,6 +4078,9 @@ export async function exportClip(
         }
       }, 100);
 
+      captureClock = performance.now();
+      lastMp4At = 0;
+      capturing = true;
       media.play().catch(() => {
         window.clearInterval(tick);
         resolve();
@@ -4061,6 +4100,7 @@ export async function exportClip(
       }
     });
 
+    capturing = false;
     window.cancelAnimationFrame(raf);
     raf = 0;
     if (syncTimer) {
@@ -4070,8 +4110,19 @@ export async function exportClip(
     media.pause();
     if (audioEl) audioEl.pause();
 
-    if (recorder.state !== "inactive") recorder.stop();
-    const blob = await stopped;
+    if (aborted && mp4Sink) {
+      mp4Sink.abort();
+      mp4Sink = null;
+    }
+    let blob: Blob;
+    if (mp4Sink) {
+      const sink = mp4Sink;
+      mp4Sink = null;
+      blob = await sink.finish();
+    } else {
+      recorder?.stop();
+      blob = await stopped;
+    }
     signal?.removeEventListener("abort", onAbort);
 
     if (aborted) throw new Error("ABORTED");
@@ -4215,6 +4266,10 @@ export async function exportMultiClip(
   let mediaStreamA: MediaStream | null = null;
   let audioStreamA: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
+  let stopped: Promise<Blob> = Promise.resolve(new Blob());
+  let mp4Sink: Mp4Sink | null = null;
+  let captureClock = 0;
+  let lastMp4At = 0;
   let raf = 0;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
@@ -4237,6 +4292,8 @@ export async function exportMultiClip(
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
     if (faceTimerA) window.clearInterval(faceTimerA);
+    mp4Sink?.abort();
+    mp4Sink = null;
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
     } catch {
@@ -4321,29 +4378,41 @@ export async function exportMultiClip(
       if (acs) audioTracks = acs.getAudioTracks();
     }
 
-    const mime = pickVideoMime(audioTracks.length > 0);
+    mp4Sink = await createMp4Sink({
+      canvas,
+      width: size.width,
+      height: size.height,
+      fps,
+      videoBitrate: 3_500_000,
+      audioTrack: audioTracks[0] ?? null,
+    });
+
+    const mime = mp4Sink ? "video/mp4" : pickVideoMime(audioTracks.length > 0);
     if (!mime) throw new Error("UNSUPPORTED_RECORDER");
 
     // One continuous recording for every clip, so the output is a single
-    // valid WebM file and transitions are captured too.
-    recorder = new MediaRecorder(
-      new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]),
-      {
-        mimeType: mime,
-        videoBitsPerSecond: 3_500_000,
-        audioBitsPerSecond: 64_000,
-      }
-    );
+    // valid file and transitions are captured too.
+    if (!mp4Sink) {
+      canvasStream = canvas.captureStream(fps);
+      recorder = new MediaRecorder(
+        new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]),
+        {
+          mimeType: mime,
+          videoBitsPerSecond: 3_500_000,
+          audioBitsPerSecond: 64_000,
+        }
+      );
 
-    const chunks: Blob[] = [];
-    recorder.addEventListener("dataavailable", (event) => {
-      if (event.data.size > 0) chunks.push(event.data);
-    });
-    const stopped = new Promise<Blob>((resolve) => {
-      recorder!.addEventListener("stop", () => {
-        resolve(new Blob(chunks, { type: mime }));
+      const chunks: Blob[] = [];
+      recorder.addEventListener("dataavailable", (event) => {
+        if (event.data.size > 0) chunks.push(event.data);
       });
-    });
+      stopped = new Promise<Blob>((resolve) => {
+        recorder!.addEventListener("stop", () => {
+          resolve(new Blob(chunks, { type: mime }));
+        });
+      });
+    }
 
     let aborted = false;
     const onAbort = () => {
@@ -4577,14 +4646,30 @@ export async function exportMultiClip(
           transitionProgress
         );
       }
+
+      if (mp4Sink) {
+        const now = (performance.now() - captureClock) / 1000;
+        if (now > lastMp4At) {
+          lastMp4At = now;
+          await mp4Sink.addFrame(now, 1 / fps);
+        }
+      }
     };
 
+    let frameBusy = false;
     const loop = () => {
-      void drawFrame();
+      if (!frameBusy) {
+        frameBusy = true;
+        void drawFrame().finally(() => {
+          frameBusy = false;
+        });
+      }
       raf = window.requestAnimationFrame(loop);
     };
 
-    recorder.start(500);
+    captureClock = performance.now();
+    lastMp4At = 0;
+    if (recorder) recorder.start(500);
     loop();
 
     let played = 0;
@@ -4652,8 +4737,19 @@ export async function exportMultiClip(
     await new Promise((resolve) => setTimeout(resolve, 250));
     window.cancelAnimationFrame(raf);
     raf = 0;
-    if (recorder.state !== "inactive") recorder.stop();
-    const blob = await stopped;
+    if (aborted && mp4Sink) {
+      mp4Sink.abort();
+      mp4Sink = null;
+    }
+    let blob: Blob;
+    if (mp4Sink) {
+      const sink = mp4Sink;
+      mp4Sink = null;
+      blob = await sink.finish();
+    } else {
+      recorder?.stop();
+      blob = await stopped;
+    }
     signal?.removeEventListener("abort", onAbort);
 
     if (aborted) throw new Error("ABORTED");

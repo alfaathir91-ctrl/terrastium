@@ -70,6 +70,7 @@ export default function ExportModal({
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
   const [blobUrl, setBlobUrl] = React.useState("");
+  const [fileExt, setFileExt] = React.useState("webm");
   const [done, setDone] = React.useState(false);
   const canvasHost = React.useRef<HTMLDivElement | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
@@ -174,7 +175,7 @@ export default function ExportModal({
         : undefined;
 
     try {
-      const { blob } = await exportClip({
+      const { blob, mime } = await exportClip({
         sourceUrl,
         audioUrl,
         kind,
@@ -213,6 +214,7 @@ export default function ExportModal({
 
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
+      setFileExt(mime.includes("mp4") ? "mp4" : "webm");
       setDone(true);
     } catch (err) {
       const message = String((err as Error)?.message || err);
@@ -564,7 +566,7 @@ export default function ExportModal({
             <a
               className="btn ghost"
               href={blobUrl}
-              download={`terrastium-${formatTime(trimStart).replace(":", "-")}.webm`}
+              download={`terrastium-${formatTime(trimStart).replace(":", "-")}.${fileExt}`}
             >
               {t("export.download")}
             </a>

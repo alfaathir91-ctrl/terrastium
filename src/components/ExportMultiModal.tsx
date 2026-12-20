@@ -55,6 +55,7 @@ export default function ExportMultiModal({
   const [detectedLayout, setDetectedLayout] = React.useState<LayoutKind | null>(
     null
   );
+  const [fileExt, setFileExt] = React.useState("webm");
   const [offsetX, setOffsetX] = React.useState(0);
   const [transition, setTransition] = React.useState<TransitionType>("fade");
   const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
@@ -140,7 +141,7 @@ export default function ExportMultiModal({
     }));
 
     try {
-      const { blob } = await exportMultiClip({
+      const { blob, mime } = await exportMultiClip({
         sourceUrl,
         audioUrl,
         kind,
@@ -171,6 +172,7 @@ export default function ExportMultiModal({
 
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
+      setFileExt(mime.includes("mp4") ? "mp4" : "webm");
       setDone(true);
     } catch (err) {
       const message = String((err as Error)?.message || err);
@@ -383,7 +385,7 @@ export default function ExportMultiModal({
             {running ? t("export.exporting") : t("export.exportAll")}
           </button>
           {blobUrl && (
-            <a className="btn ghost" href={blobUrl} download="terrastium-multi.webm">
+            <a className="btn ghost" href={blobUrl} download={`terrastium-multi.${fileExt}`}>
               {t("export.downloadMulti")}
             </a>
           )}

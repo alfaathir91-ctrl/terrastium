@@ -13,6 +13,8 @@
     "deploy": "npm run build && npx wrangler deploy"
   },
   "dependencies": {
+    "mediabunny": "^1.66.8",
+    "mp4-muxer": "^5.2.2",
     "react": "^18.2.0",
     "react-dom": "^18.2.0"
   },
