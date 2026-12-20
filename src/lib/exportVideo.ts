@@ -1556,6 +1556,25 @@ function wrapLines(
 
 type FaceBox = { x: number; y: number; w: number; h: number };
 
+function faceIoU(a: FaceBox, b: FaceBox): number {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w);
+  const y2 = Math.min(a.y + a.h, b.y + b.h);
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const union = a.w * a.h + b.w * b.h - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+/** Merge detections from both BlazeFace ranges, dropping duplicates. */
+function mergeFaceBoxes(boxes: FaceBox[]): FaceBox[] {
+  const merged: FaceBox[] = [];
+  for (const box of [...boxes].sort((a, b) => b.w * b.h - a.w * a.h)) {
+    if (!merged.some((kept) => faceIoU(kept, box) > 0.4)) merged.push(box);
+  }
+  return merged;
+}
+
 type FaceDetectorLike = {
   detect: (video: HTMLVideoElement) => Promise<FaceBox[]>;
 };
@@ -1608,16 +1627,38 @@ export function loadFaceDetector(): Promise<FaceDetectorLike | null> {
         runningMode: "VIDEO",
         minDetectionConfidence: 0.5,
       });
-      return {
-        detect: async (video: HTMLVideoElement) => {
-          const res = fd.detectForVideo(video, performance.now());
-          const dets = res?.detections || [];
-          return dets
-            .map((d: any) => {
+      // The short-range model is tuned for close-up faces (selfie distance),
+      // the full-range one for smaller/farther faces (group shots, a tiny
+      // facecam corner). Running both and merging gives the tracker the best
+      // of each; either model alone misses half of our sources.
+      const fullRange = await mod.FaceDetector.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/1/blaze_face_full_range.tflite",
+          delegate: "CPU",
+        },
+        runningMode: "VIDEO",
+        minDetectionConfidence: 0.45,
+      }).catch(() => null);
+      const read = (detector: any, video: HTMLVideoElement, ts: number) => {
+        try {
+          const res = detector.detectForVideo(video, ts);
+          return ((res?.detections || []) as any[])
+            .map((d) => {
               const b = d.boundingBox;
               return { x: b.originX, y: b.originY, w: b.width, h: b.height };
             })
             .filter((b: FaceBox) => b.w > 0 && b.h > 0);
+        } catch {
+          return [];
+        }
+      };
+      return {
+        detect: async (video: HTMLVideoElement) => {
+          const ts = performance.now();
+          const boxes = read(fd, video, ts);
+          if (fullRange) boxes.push(...read(fullRange, video, ts));
+          return mergeFaceBoxes(boxes);
         },
       };
     } catch (err) {
