@@ -268,6 +268,8 @@ export default function Transcribe() {
     overall: number;
   } | null>(null);
   const batchAbortRef = React.useRef<AbortController | null>(null);
+  // Original local file, kept for faster-than-realtime window extraction.
+  const sourceFileRef = React.useRef<Blob | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
@@ -392,6 +394,7 @@ export default function Transcribe() {
         });
         setDuration(meta.durationSeconds || stored.duration || 0);
       } else if (stored.fileBlob) {
+        sourceFileRef.current = stored.fileBlob;
         setSource({
           name: meta.name,
           size: stored.fileBlob.size,
@@ -638,6 +641,7 @@ export default function Transcribe() {
     setPoseProfile([]);
     setObjectProfile([]);
     setUpload(kind === "audio" && picked.size <= maxRequestBytes ? picked : null);
+    sourceFileRef.current = picked;
     setSource({
       name: picked.name,
       size: picked.size,
@@ -672,6 +676,7 @@ export default function Transcribe() {
     autoRunRef.current = null;
     setClips([]);
     setSource(null);
+    sourceFileRef.current = null;
     setUpload(null);
     setDuration(0);
     setMediaReady(false);
@@ -1060,6 +1065,7 @@ export default function Transcribe() {
     // Media only belongs to the latest project; older ones reopen without it.
     if (entry.id !== currentId) {
       setSource(null);
+      sourceFileRef.current = null;
       setUpload(null);
       setMediaReady(false);
       setExtracting(false);
@@ -1175,6 +1181,18 @@ export default function Transcribe() {
     let lastPayload: TranscribeResult | null = null;
     let failed = false;
 
+    // Faster-than-realtime path: decode/encode each window with WebCodecs.
+    // Falls back to realtime capture per window when unavailable. Imported
+    // lazily so the media-encoding chunk stays out of the main bundle.
+    const { createFastExtractor } = await import("../lib/fastExtract");
+    const fastExtractor = source.kind === "youtube"
+      ? mediaUrl
+        ? await createFastExtractor({ url: mediaUrl })
+        : null
+      : sourceFileRef.current
+        ? await createFastExtractor({ blob: sourceFileRef.current })
+        : null;
+
     try {
       for (let i = 0; i < total; i++) {
         if (controller.signal.aborted) break;
@@ -1188,27 +1206,46 @@ export default function Transcribe() {
           pct: 0,
           overall: Math.round((i / total) * 100),
         });
-        const window = await extractAudioFromMedia({
-          url: mediaUrl,
-          maxSeconds: to - from,
-          kind: mediaKind,
-          startSeconds: from,
-          onProgress: (pct) =>
-            setBatch((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    pct,
-                    overall: Math.round(((i + pct / 100) / total) * 100),
-                  }
-                : prev
-            ),
-          signal: controller.signal,
-        });
+        const onExtractProgress = (pct: number) =>
+          setBatch((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  pct,
+                  overall: Math.round(((i + pct / 100) / total) * 100),
+                }
+              : prev
+          );
+        const fastWindow = fastExtractor
+          ? await fastExtractor.extractWindow(from, to, {
+              onProgress: onExtractProgress,
+              signal: controller.signal,
+            })
+          : null;
+        let windowBlob: Blob;
+        let windowMime: string;
+        let windowDuration: number;
+        if (fastWindow) {
+          windowBlob = fastWindow.blob;
+          windowMime = fastWindow.mime;
+          windowDuration = to - from;
+        } else {
+          const window = await extractAudioFromMedia({
+            url: mediaUrl,
+            maxSeconds: to - from,
+            kind: mediaKind,
+            startSeconds: from,
+            onProgress: onExtractProgress,
+            signal: controller.signal,
+          });
+          if (window.scenes?.length) scenes.push(...window.scenes);
+          overlayProfile(energy, window.energyProfile, from);
+          overlayProfile(pose, window.poseProfile, from);
+          windowBlob = window.blob;
+          windowMime = window.mime;
+          windowDuration = window.duration;
+        }
         if (controller.signal.aborted) break;
-        if (window.scenes?.length) scenes.push(...window.scenes);
-        overlayProfile(energy, window.energyProfile, from);
-        overlayProfile(pose, window.poseProfile, from);
         setBatch((prev) =>
           prev
             ? {
@@ -1221,12 +1258,12 @@ export default function Transcribe() {
         );
         const res = await fetch(
           `/api/transcribe?duration=${encodeURIComponent(
-            window.duration.toFixed(2)
+            windowDuration.toFixed(2)
           )}`,
           {
             method: "POST",
-            headers: { "Content-Type": window.mime || "application/octet-stream" },
-            body: window.blob,
+            headers: { "Content-Type": windowMime || "application/octet-stream" },
+            body: windowBlob,
           }
         );
         const data = (await res.json().catch(() => null)) as
@@ -1252,6 +1289,7 @@ export default function Transcribe() {
       }
       failed = true;
     } finally {
+      fastExtractor?.dispose();
       batchAbortRef.current = null;
       setBatch(null);
       setBusy(false);
