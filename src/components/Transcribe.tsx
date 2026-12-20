@@ -270,6 +270,8 @@ export default function Transcribe() {
   const batchAbortRef = React.useRef<AbortController | null>(null);
   // Original local file, kept for faster-than-realtime window extraction.
   const sourceFileRef = React.useRef<Blob | null>(null);
+  // Source URL whose whole-video run already started automatically.
+  const autoBatchRef = React.useRef<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState("");
   const [result, setResult] = React.useState<TranscribeResult | null>(null);
@@ -528,6 +530,18 @@ export default function Transcribe() {
     // A YouTube transcript already exists: the attached file is only the export
     // source, so there is no need to re-extract or re-transcribe it.
     if (hasResultRef.current) return;
+    // Long sources are processed end to end automatically: every AI window,
+    // not just the first one. Runs once per source (a failed/empty run stays
+    // put instead of looping).
+    if (
+      duration > maxSecondsRef.current + 1 &&
+      captureOffsetRef.current === 0
+    ) {
+      if (autoBatchRef.current === source.url) return;
+      autoBatchRef.current = source.url;
+      void processWholeVideo();
+      return;
+    }
     // Video always needs an audio track, and large audio files need to be cut
     // and compressed locally before they fit the AI request limit.
     // Small audio is sent as-is, unless the user asked for a start offset.
@@ -1891,7 +1905,11 @@ export default function Transcribe() {
                 type="button"
                 className="btn btn-glass"
                 onClick={() => void processWholeVideo()}
-                disabled={extracting || busy || !source.url}
+                disabled={
+                  extracting ||
+                  busy ||
+                  (source.kind === "youtube" ? !rightsConfirmed : !source.url)
+                }
                 title={
                   source.kind === "youtube" && !rightsConfirmed
                     ? t("transcribe.ytRightsRequired")
