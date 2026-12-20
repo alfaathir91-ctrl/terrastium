@@ -6,6 +6,7 @@ import {
   canExportVideo,
   exportClip,
   type CaptionStyle,
+  type EmojiMode,
 } from "../lib/exportVideo";
 import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
@@ -53,6 +54,10 @@ export default function ExportModal({
   const [fast, setFast] = React.useState(false);
   const [tracking, setTracking] = React.useState(true);
   const [splitScreen, setSplitScreen] = React.useState(true);
+  const [offsetX, setOffsetX] = React.useState(0);
+  const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
+  const [headline, setHeadline] = React.useState(clip.title || "");
+  const [cueTexts, setCueTexts] = React.useState<string[] | null>(null);
   const [running, setRunning] = React.useState(false);
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
@@ -70,6 +75,13 @@ export default function ExportModal({
   );
   const [trimStart, setTrimStart] = React.useState(clip.start);
   const [trimEnd, setTrimEnd] = React.useState(clip.end);
+  const baseCues = React.useMemo(
+    () => buildCues(segments, trimStart, trimEnd),
+    [segments, trimStart, trimEnd]
+  );
+  React.useEffect(() => {
+    setCueTexts(null);
+  }, [trimStart, trimEnd, segments]);
 
   function onTrimStart(value: number) {
     setTrimStart(Math.min(Math.max(0, value), trimEnd - 0.5));
@@ -140,7 +152,13 @@ export default function ExportModal({
       setBlobUrl("");
     }
 
-    const cues = buildCues(segments, trimStart, trimEnd);
+    const cues = baseCues.map((cue, index) => {
+      const edited = cueTexts?.[index];
+      return edited !== undefined ? { ...cue, text: edited } : cue;
+    });
+    const customCaptionOptions = emojiMode
+      ? { emojiMode: emojiMode as EmojiMode }
+      : undefined;
     const wordCues =
       styleRef.current === "karaoke"
         ? buildWordCues(segments, trimStart, trimEnd)
@@ -156,8 +174,10 @@ export default function ExportModal({
         cues,
         wordCues,
         style: styleRef.current,
-        title: clip.title,
+        captionOptions: customCaptionOptions,
+        title: headline.trim() || undefined,
         keywords: clip.keywords,
+        offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
         splitScreen: kind === "video" && tracking && splitScreen,
         width: fast
@@ -330,6 +350,100 @@ export default function ExportModal({
             labelId="export-style-label"
           />
         </div>
+
+        <div className="style-row export-field-row">
+          <label className="export-field">
+            <span className="muted tiny">{t("export.headline")}</span>
+            <input
+              className="trim-input"
+              value={headline}
+              maxLength={90}
+              onChange={(event) => setHeadline(event.target.value)}
+              disabled={running}
+              placeholder={t("export.headlinePlaceholder")}
+            />
+          </label>
+        </div>
+
+        <div className="style-row export-field-row">
+          <label className="export-field">
+            <span className="muted tiny">{t("export.emoji")}</span>
+            <select
+              className="trim-input export-select"
+              value={emojiMode}
+              onChange={(event) =>
+                setEmojiMode(event.target.value as "" | EmojiMode)
+              }
+              disabled={running}
+            >
+              <option value="">{t("export.emojiDefault")}</option>
+              <option value="none">{t("export.emojiNone")}</option>
+              <option value="auto">{t("export.emojiAuto")}</option>
+              <option value="start">{t("export.emojiStart")}</option>
+              <option value="end">{t("export.emojiEnd")}</option>
+              <option value="both">{t("export.emojiBoth")}</option>
+            </select>
+          </label>
+        </div>
+
+        {kind === "video" && (
+          <div className="style-row export-field-row">
+            <span className="muted tiny">{t("export.reframe")}</span>
+            <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
+              {(
+                [
+                  [-0.55, "export.reframeLeft", "left"],
+                  [0, "export.reframeCenter", "center"],
+                  [0.55, "export.reframeRight", "right"],
+                ] as const
+              ).map(([value, key, id]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
+                  aria-pressed={offsetX === value}
+                  onClick={() => setOffsetX(value)}
+                  disabled={running}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {baseCues.length > 0 && (
+          <details className="caption-edit">
+            <summary>
+              <span>{t("export.captionsEdit")}</span>
+              <span className="muted tiny">{t("export.captionsHint")}</span>
+            </summary>
+            <div className="caption-edit-list">
+              {baseCues.map((cue, index) => (
+                <label className="caption-edit-row" key={`${cue.start}-${index}`}>
+                  <span className="mono muted tiny">
+                    {formatTime(cue.start)}–{formatTime(cue.end)}
+                  </span>
+                  <input
+                    className="trim-input"
+                    value={cueTexts?.[index] ?? cue.text}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setCueTexts((prev) => {
+                        const next = baseCues.map(
+                          (item, j) => prev?.[j] ?? item.text
+                        );
+                        next[index] = value;
+                        return next;
+                      });
+                    }}
+                    disabled={running}
+                  />
+                </label>
+              ))}
+            </div>
+          </details>
+        )}
 
         <div className="style-row">
           <label className="rights-check">

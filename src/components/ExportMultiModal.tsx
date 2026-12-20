@@ -6,7 +6,9 @@ import {
   canExportVideo,
   exportMultiClip,
   type CaptionStyle,
+  type EmojiMode,
   type MultiClipSegment,
+  type TransitionType,
 } from "../lib/exportVideo";
 import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
@@ -45,6 +47,9 @@ export default function ExportMultiModal({
   const styleRef = React.useRef<CaptionStyle>(initialStyle);
   const [tracking, setTracking] = React.useState(true);
   const [splitScreen, setSplitScreen] = React.useState(true);
+  const [offsetX, setOffsetX] = React.useState(0);
+  const [transition, setTransition] = React.useState<TransitionType>("fade");
+  const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
   const [running, setRunning] = React.useState(false);
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
@@ -121,6 +126,7 @@ export default function ExportMultiModal({
           ? buildWordCues(segments, c.start, c.end)
           : undefined,
       style: styleRef.current,
+      captionOptions: emojiMode ? { emojiMode: emojiMode as EmojiMode } : undefined,
       keywords: c.keywords,
     }));
 
@@ -130,9 +136,10 @@ export default function ExportMultiModal({
         audioUrl,
         kind,
         clips: multiClips,
-        transition: "fade",
+        transition,
         transitionSeconds: 0.5,
         aspectRatio,
+        offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
         splitScreen: kind === "video" && tracking && splitScreen,
         width: ASPECT_SIZES[aspectRatio]?.width ?? 720,
@@ -209,6 +216,69 @@ export default function ExportMultiModal({
             labelId="export-multi-style-label"
           />
         </div>
+
+        <div className="style-row export-field-row">
+          <label className="export-field">
+            <span className="muted tiny">{t("export.transition")}</span>
+            <select
+              className="trim-input export-select"
+              value={transition}
+              onChange={(event) =>
+                setTransition(event.target.value as TransitionType)
+              }
+              disabled={running}
+            >
+              <option value="none">{t("export.transitionNone")}</option>
+              <option value="fade">{t("export.transitionFade")}</option>
+              <option value="slide">{t("export.transitionSlide")}</option>
+              <option value="wipe">{t("export.transitionWipe")}</option>
+            </select>
+          </label>
+          <label className="export-field">
+            <span className="muted tiny">{t("export.emoji")}</span>
+            <select
+              className="trim-input export-select"
+              value={emojiMode}
+              onChange={(event) =>
+                setEmojiMode(event.target.value as "" | EmojiMode)
+              }
+              disabled={running}
+            >
+              <option value="">{t("export.emojiDefault")}</option>
+              <option value="none">{t("export.emojiNone")}</option>
+              <option value="auto">{t("export.emojiAuto")}</option>
+              <option value="start">{t("export.emojiStart")}</option>
+              <option value="end">{t("export.emojiEnd")}</option>
+              <option value="both">{t("export.emojiBoth")}</option>
+            </select>
+          </label>
+        </div>
+
+        {kind === "video" && (
+          <div className="style-row export-field-row">
+            <span className="muted tiny">{t("export.reframe")}</span>
+            <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
+              {(
+                [
+                  [-0.55, "export.reframeLeft", "left"],
+                  [0, "export.reframeCenter", "center"],
+                  [0.55, "export.reframeRight", "right"],
+                ] as const
+              ).map(([value, key, id]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
+                  aria-pressed={offsetX === value}
+                  onClick={() => setOffsetX(value)}
+                  disabled={running}
+                >
+                  {t(key)}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
         {kind === "video" && (
           <div className="style-row">

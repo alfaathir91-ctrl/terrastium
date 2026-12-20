@@ -1586,6 +1586,14 @@ export class FaceTracker {
   private splitWeight = 0;
   private splitA: FaceBox | null = null;
   private splitB: FaceBox | null = null;
+  private facecamTrack: FaceTrack | null = null;
+  private facecamTicks = 0;
+  private facecamMisses = 99;
+  private facecamActive = false;
+  private facecamWeight = 0;
+  private facecamSmooth: FaceBox | null = null;
+  private gameTarget: FaceBox | null = null;
+  private gameSmooth: FaceBox | null = null;
 
   constructor(private getVideo: () => HTMLVideoElement | null) {}
 
@@ -1718,6 +1726,11 @@ export class FaceTracker {
           t.score = Math.max(t.score * 0.5, motion);
         }
       }
+
+      this.updateFacecam(vw, vh);
+      if (cur && prev && prev.length === cur.length) {
+        this.updateGameplayFocus(cur, prev, vw, vh);
+      }
       if (cur) this.prevSample = cur;
 
       this.chooseTarget();
@@ -1730,11 +1743,223 @@ export class FaceTracker {
   }
 
   /**
+   * Detects a streamer-style facecam: a small face sitting in a corner or
+   * edge of a landscape frame. Sustained presence (~0.9s) activates the
+   * gameplay + facecam layout; 8 missed ticks (~1.8s) deactivate it.
+   */
+  private updateFacecam(vw: number, vh: number) {
+    if (vw < vh * 1.2) {
+      this.facecamTicks = Math.max(0, this.facecamTicks - 1);
+      this.facecamMisses += 1;
+      if (this.facecamMisses > 8) {
+        this.facecamActive = false;
+        this.facecamTrack = null;
+      }
+      return;
+    }
+    let best: FaceTrack | null = null;
+    let bestScore = -1;
+    for (const t of this.tracks) {
+      if (t.misses > 2) continue;
+      const cx = (t.box.x + t.box.w / 2) / vw;
+      const cy = (t.box.y + t.box.h / 2) / vh;
+      const fw = t.box.w / vw;
+      const fh = t.box.h / vh;
+      const corner =
+        cx < 0.38 || cx > 0.62 || cy < 0.36 || cy > 0.64;
+      if (!corner || fw < 0.02 || fw > 0.24 || fh < 0.03 || fh > 0.34) {
+        continue;
+      }
+      if (t.score > bestScore) {
+        bestScore = t.score;
+        best = t;
+      }
+    }
+    if (best) {
+      this.facecamTrack = best;
+      this.facecamTicks += 1;
+      this.facecamMisses = 0;
+    } else {
+      this.facecamTicks = Math.max(0, this.facecamTicks - 1);
+      this.facecamMisses += 1;
+    }
+    if (!this.facecamActive && best && this.facecamTicks >= 4) {
+      this.facecamActive = true;
+      this.facecamSmooth = { ...best.box };
+      this.gameTarget = null;
+      this.gameSmooth = null;
+    }
+    if (
+      this.facecamActive &&
+      (this.facecamMisses >= 8 || !this.facecamTrack)
+    ) {
+      this.facecamActive = false;
+      this.facecamTrack = null;
+    }
+  }
+
+  /**
+   * Finds where the action is inside the gameplay area: the motion centroid
+   * of the frame, ignoring the facecam overlay and the HUD band around the
+   * edges. Games keep the player character at the centre of the action, so
+   * the gameplay crop glides toward wherever the character moves. Motion
+   * away from the previous focus is down-weighted so the camera never jumps
+   * to a stray effect.
+   */
+  private updateGameplayFocus(
+    cur: Uint8ClampedArray,
+    prev: Uint8ClampedArray,
+    vw: number,
+    vh: number
+  ) {
+    if (!this.facecamActive || this.sampleW < 8 || this.sampleH < 8) return;
+    const size = vh * 0.5;
+    if (!this.gameTarget) {
+      this.gameTarget = {
+        x: vw / 2 - size / 2,
+        y: vh / 2 - size / 2,
+        w: size,
+        h: size,
+      };
+    }
+    const sx = this.sampleW / vw;
+    const sy = this.sampleH / vh;
+    const left = Math.floor(vw * 0.05 * sx);
+    const right = this.sampleW - Math.ceil(vw * 0.05 * sx);
+    const top = Math.floor(vh * 0.08 * sy);
+    const bottom = this.sampleH - Math.ceil(vh * 0.1 * sy);
+    // Skip the facecam overlay area (face box expanded to the webcam frame).
+    let ex0 = 0;
+    let ex1 = 0;
+    let ey0 = 0;
+    let ey1 = 0;
+    const cam = this.facecamTrack?.box;
+    if (cam) {
+      const ox = Math.max(0, cam.x - cam.w * 0.75);
+      const oy = Math.max(0, cam.y - cam.h * 0.55);
+      const ow = cam.w * 2.5;
+      const oh = cam.h * 2.1;
+      ex0 = Math.floor(ox * sx);
+      ex1 = Math.ceil((ox + ow) * sx);
+      ey0 = Math.floor(oy * sy);
+      ey1 = Math.ceil((oy + oh) * sy);
+    }
+    const prevCx = (this.gameTarget.x + this.gameTarget.w / 2) / vw;
+    const prevCy = (this.gameTarget.y + this.gameTarget.h / 2) / vh;
+    const radius = 0.3;
+    let sumW = 0;
+    let sumX = 0;
+    let sumY = 0;
+    const step = 2;
+    for (let y = top; y < bottom; y += step) {
+      const row = y * this.sampleW * 4;
+      for (let x = left; x < right; x += step) {
+        if (x >= ex0 && x < ex1 && y >= ey0 && y < ey1) continue;
+        const i = row + x * 4;
+        const diff =
+          (Math.abs(cur[i] - prev[i]) +
+            Math.abs(cur[i + 1] - prev[i + 1]) +
+            Math.abs(cur[i + 2] - prev[i + 2])) /
+          3;
+        if (diff < 6) continue;
+        const px = x / this.sampleW;
+        const py = y / this.sampleH;
+        const dx = px - prevCx;
+        const dy = py - prevCy;
+        const focusW = 1 / (1 + (dx * dx + dy * dy) / (radius * radius));
+        const w = (diff - 5) * focusW;
+        sumW += w;
+        sumX += px * w;
+        sumY += py * w;
+      }
+    }
+    if (sumW <= 0.5) return;
+    const cx = (sumX / sumW) * vw;
+    const cy = (sumY / sumW) * vh;
+    const tcx = this.gameTarget.x + this.gameTarget.w / 2;
+    const tcy = this.gameTarget.y + this.gameTarget.h / 2;
+    const ncx = clamp(tcx + (cx - tcx) * 0.35, vw * 0.04, vw * 0.96);
+    const ncy = clamp(tcy + (cy - tcy) * 0.35, vh * 0.04, vh * 0.96);
+    this.gameTarget = {
+      x: ncx - size / 2,
+      y: ncy - size / 2,
+      w: size,
+      h: size,
+    };
+  }
+
+  /**
+   * Time-smoothed gameplay focus box. Pans with a long time constant so
+   * moving between spots reads as a camera move rather than a jitter.
+   */
+  getGameplayFocus(dtSeconds: number): FaceBox | null {
+    const target = this.gameTarget;
+    if (!target) return null;
+    if (!this.gameSmooth) {
+      this.gameSmooth = { ...target };
+      return this.gameSmooth;
+    }
+    const dt = Math.max(0, dtSeconds);
+    const panK = 1 - Math.exp(-dt / 0.55);
+    const sizeK = 1 - Math.exp(-dt / 0.3);
+    this.gameSmooth = {
+      x: this.gameSmooth.x + (target.x - this.gameSmooth.x) * panK,
+      y: this.gameSmooth.y + (target.y - this.gameSmooth.y) * panK,
+      w: this.gameSmooth.w + (target.w - this.gameSmooth.w) * sizeK,
+      h: this.gameSmooth.h + (target.h - this.gameSmooth.h) * sizeK,
+    };
+    return this.gameSmooth;
+  }
+
+  /**
+   * Eased gameplay-split weight and smoothed facecam box. Used to draw the
+   * gameplay panel on top and the facecam panel beside/below it.
+   */
+  getFacecamLayout(dtSeconds: number): { weight: number; box: FaceBox | null } {
+    const dt = Math.max(0, dtSeconds);
+    const target = this.facecamActive ? 1 : 0;
+    const k = 1 - Math.exp(-dt / 0.2);
+    this.facecamWeight += (target - this.facecamWeight) * k;
+    if (!this.facecamActive && this.facecamWeight < 0.01) {
+      this.facecamWeight = 0;
+      this.facecamSmooth = null;
+      return { weight: 0, box: null };
+    }
+    if (this.facecamActive && this.facecamWeight > 0.99) {
+      this.facecamWeight = 1;
+    }
+    const box = this.facecamTrack?.box ?? null;
+    if (box) {
+      if (!this.facecamSmooth) this.facecamSmooth = { ...box };
+      else {
+        const f = 1 - Math.exp(-dt / 0.25);
+        this.facecamSmooth = {
+          x: this.facecamSmooth.x + (box.x - this.facecamSmooth.x) * f,
+          y: this.facecamSmooth.y + (box.y - this.facecamSmooth.y) * f,
+          w: this.facecamSmooth.w + (box.w - this.facecamSmooth.w) * f,
+          h: this.facecamSmooth.h + (box.h - this.facecamSmooth.h) * f,
+        };
+      }
+    }
+    return {
+      weight: this.facecamWeight,
+      box: this.facecamWeight > 0 ? this.facecamSmooth : null,
+    };
+  }
+
+  /**
    * Tracks whether two faces are interacting at the same time (both present
    * and both moving their mouth). Needs ~0.9s of sustained interaction to
    * enter split and ~1.3s of calm to leave, so it never flickers.
    */
   private updateSplit() {
+    if (this.facecamActive) {
+      // The gameplay + facecam layout owns the split while facecam is live.
+      this.splitTicks = 0;
+      this.splitMissing += 1;
+      if (this.splitMissing >= 6) this.splitActive = false;
+      return;
+    }
     const live = this.tracks.filter((t) => t.misses <= 2);
     const ranked = [...live].sort((a, b) => b.score - a.score);
     const second = ranked[1];
@@ -1961,8 +2186,8 @@ function drawSplitScreen(
       0,
       0
     );
-    const slide = vertical ? 0 : (i === 0 ? -1 : 1) * width * 0.06 * (1 - ease);
-    const dy = vertical ? offset : 0;
+    const slide = (vertical ? 0 : i === 0 ? -1 : 1) * width * 0.06 * (1 - ease);
+    const dy = (vertical ? (i === 0 ? -1 : 1) : 0) * height * 0.05 * (1 - ease);
     ctx.save();
     ctx.beginPath();
     ctx.rect(rect.x, rect.y, panelW, panelH);
@@ -2009,6 +2234,274 @@ function drawSplitScreen(
   shade.addColorStop(1, "rgba(0,0,0,0)");
   ctx.fillStyle = shade;
   ctx.fillRect(0, height / 2 - band, width, band * 2);
+  ctx.restore();
+}
+
+type GameplayLayout = {
+  vertical: boolean;
+  gap: number;
+  game: { x: number; y: number; w: number; h: number };
+  cam: { x: number; y: number; w: number; h: number };
+  /** Height fraction of the seam between gameplay and facecam (vertical). */
+  seamY: number;
+};
+
+function gameplayLayout(width: number, height: number): GameplayLayout {
+  const vertical = height >= width;
+  const gap = Math.max(4, Math.round(Math.min(width, height) * 0.014));
+  if (vertical) {
+    const avail = height - gap;
+    const gameH = Math.round(avail * 0.58);
+    const camH = avail - gameH;
+    return {
+      vertical,
+      gap,
+      game: { x: 0, y: 0, w: width, h: gameH },
+      cam: { x: 0, y: gameH + gap, w: width, h: camH },
+      seamY: (gameH + gap / 2) / height,
+    };
+  }
+  const avail = width - gap;
+  const gameW = Math.round(avail * 0.64);
+  const camW = avail - gameW;
+  return {
+    vertical,
+    gap,
+    game: { x: 0, y: 0, w: gameW, h: height },
+    cam: { x: gameW + gap, y: 0, w: camW, h: height },
+    seamY: 0.5,
+  };
+}
+
+/** Caption height fraction for the gameplay split at this output size. */
+function gameplayCaptionTarget(
+  width: number,
+  height: number,
+  baseY: number
+): number {
+  return height >= width ? gameplayLayout(width, height).seamY : baseY;
+}
+
+/** Approximate webcam overlay rectangle around a detected facecam face. */
+function facecamOverlayRect(face: FaceBox, vw: number, vh: number): FaceBox {
+  const x = Math.max(0, face.x - face.w * 0.8);
+  const y = Math.max(0, face.y - face.h * 0.55);
+  return {
+    x,
+    y,
+    w: Math.min(vw - x, face.w * 2.6),
+    h: Math.min(vh - y, face.h * 2.1),
+  };
+}
+
+/**
+ * Moves a gameplay crop off the baked-in facecam overlay when there is room,
+ * without losing the action focus. If avoiding the overlay would push the
+ * character out of frame, the crop stays on the character.
+ */
+function avoidOverlayInCrop(
+  sx: number,
+  sy: number,
+  sw: number,
+  sh: number,
+  fx: number,
+  fy: number,
+  avoid: FaceBox,
+  vw: number,
+  vh: number
+): { sx: number; sy: number } {
+  const ax1 = avoid.x + avoid.w;
+  const ay1 = avoid.y + avoid.h;
+  const overlaps =
+    sx < ax1 && sx + sw > avoid.x && sy < ay1 && sy + sh > avoid.y;
+  if (!overlaps) return { sx, sy };
+  const maxSx = Math.max(0, vw - sw);
+  const maxSy = Math.max(0, vh - sh);
+  const keep = 0.12;
+  const dy = avoid.y + avoid.h / 2 - (sy + sh / 2);
+  const dx = avoid.x + avoid.w / 2 - (sx + sw / 2);
+  const candidates: Array<[number, number]> = [
+    [avoid.x - sw, sy + dy],
+    [ax1, sy + dy],
+    [sx + dx, avoid.y - sh],
+    [sx + dx, ay1],
+  ];
+  let best: { sx: number; sy: number } | null = null;
+  let bestShift = Infinity;
+  for (const [nx, ny] of candidates) {
+    const cx = clamp(nx, 0, maxSx);
+    const cy = clamp(ny, 0, maxSy);
+    if (
+      fx < cx + sw * keep ||
+      fx > cx + sw * (1 - keep) ||
+      fy < cy + sh * keep ||
+      fy > cy + sh * (1 - keep)
+    ) {
+      continue;
+    }
+    const stillOverlaps =
+      cx < ax1 && cx + sw > avoid.x && cy < ay1 && cy + sh > avoid.y;
+    if (stillOverlaps) continue;
+    const shift = Math.abs(cx - sx) + Math.abs(cy - sy);
+    if (shift < bestShift) {
+      bestShift = shift;
+      best = { sx: cx, sy: cy };
+    }
+  }
+  return best ?? { sx, sy };
+}
+
+function computeFacecamCrop(
+  vw: number,
+  vh: number,
+  face: FaceBox,
+  panelW: number,
+  panelH: number
+) {
+  const aspect = panelW / panelH;
+  let ch = Math.min(vh, Math.max(face.h * 2.3, vh * 0.2));
+  let cw = ch * aspect;
+  if (cw > vw) {
+    cw = vw;
+    ch = cw / aspect;
+  }
+  if (ch > vh) {
+    ch = vh;
+    cw = ch * aspect;
+  }
+  const cx = face.x + face.w / 2;
+  const cy = face.y + face.h * 0.6;
+  const sx = clamp(cx - cw / 2, 0, Math.max(0, vw - cw));
+  const sy = clamp(cy - ch / 2, 0, Math.max(0, vh - ch));
+  return { sx, sy, sw: cw, sh: ch };
+}
+
+/**
+ * Gameplay + facecam split layout: the gameplay panel crops around the
+ * in-game action focus (so the player character stays framed) while the
+ * facecam panel shows a close-up crop of the streamer's face. Vertical and
+ * square outputs stack the panels; landscape puts them side by side.
+ */
+function drawGameplaySplit(
+  ctx: CanvasRenderingContext2D,
+  video: HTMLVideoElement,
+  width: number,
+  height: number,
+  focus: FaceBox | null,
+  facecam: FaceBox,
+  weight: number
+) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh || weight <= 0) return;
+  const ease = clamp(weight, 0, 1);
+  const layout = gameplayLayout(width, height);
+
+  ctx.save();
+  ctx.globalAlpha = ease;
+  ctx.fillStyle = "#04060c";
+  ctx.fillRect(0, 0, width, height);
+
+  // Gameplay panel.
+  const g = layout.game;
+  const fallbackFocus: FaceBox = {
+    x: vw / 2 - vh * 0.25,
+    y: vh / 2 - vh * 0.25,
+    w: vh * 0.5,
+    h: vh * 0.5,
+  };
+  const focusBox = focus ?? fallbackFocus;
+  const fx = focusBox.x + focusBox.w / 2;
+  const fy = focusBox.y + focusBox.h / 2;
+  const crop = computeFramedCrop(vw, vh, g.w, g.h, focusBox, 0, 0);
+  const overlay = facecamOverlayRect(facecam, vw, vh);
+  const pos = avoidOverlayInCrop(
+    crop.sx,
+    crop.sy,
+    crop.sw,
+    crop.sh,
+    fx,
+    fy,
+    overlay,
+    vw,
+    vh
+  );
+  const gSlide = (layout.vertical ? 0 : -1) * width * 0.05 * (1 - ease);
+  const gDy = (layout.vertical ? -1 : 0) * height * 0.04 * (1 - ease);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(g.x, g.y, g.w, g.h);
+  ctx.clip();
+  ctx.drawImage(
+    video,
+    pos.sx,
+    pos.sy,
+    crop.sw,
+    crop.sh,
+    g.x + gSlide,
+    g.y + gDy,
+    g.w,
+    g.h
+  );
+  ctx.restore();
+
+  // Facecam panel: close-up crop around the streamer's face.
+  const c = layout.cam;
+  const camCrop = computeFacecamCrop(vw, vh, facecam, c.w, c.h);
+  const cSlide = (layout.vertical ? 0 : 1) * width * 0.05 * (1 - ease);
+  const cDy = (layout.vertical ? 1 : 0) * height * 0.04 * (1 - ease);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(c.x, c.y, c.w, c.h);
+  ctx.clip();
+  ctx.drawImage(
+    video,
+    camCrop.sx,
+    camCrop.sy,
+    camCrop.sw,
+    camCrop.sh,
+    c.x + cSlide,
+    c.y + cDy,
+    c.w,
+    c.h
+  );
+  ctx.restore();
+
+  if (layout.vertical) {
+    // Metallic divider across the seam.
+    const lineY = g.h + layout.gap / 2;
+    const grad = ctx.createLinearGradient(0, 0, width, 0);
+    grad.addColorStop(0, "#59606e");
+    grad.addColorStop(0.5, "#eef1f6");
+    grad.addColorStop(1, "#59606e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, lineY - 1, width, 2);
+
+    // Caption band over the seam keeps subtitles readable between panels.
+    const band = Math.min(height * 0.16, 190);
+    const shade = ctx.createLinearGradient(0, lineY - band, 0, lineY + band);
+    shade.addColorStop(0, "rgba(0,0,0,0)");
+    shade.addColorStop(0.5, "rgba(0,0,0,0.64)");
+    shade.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, lineY - band, width, band * 2);
+  } else {
+    // Metallic divider between the gameplay and facecam panels.
+    const lineX = g.w + layout.gap / 2;
+    const grad = ctx.createLinearGradient(0, 0, 0, height);
+    grad.addColorStop(0, "#59606e");
+    grad.addColorStop(0.5, "#eef1f6");
+    grad.addColorStop(1, "#59606e");
+    ctx.fillStyle = grad;
+    ctx.fillRect(lineX - 1, 0, 2, height);
+
+    // Bottom caption gradient across both panels.
+    const bottom = ctx.createLinearGradient(0, height * 0.55, 0, height);
+    bottom.addColorStop(0, "rgba(0,0,0,0)");
+    bottom.addColorStop(1, "rgba(0,0,0,0.72)");
+    ctx.fillStyle = bottom;
+    ctx.fillRect(0, height * 0.55, width, height * 0.45);
+  }
   ctx.restore();
 }
 
@@ -2897,6 +3390,8 @@ export async function exportClip(
       const time = media.currentTime;
       let splitWeight = 0;
       let splitBoxes: [FaceBox, FaceBox] | null = null;
+      let gameWeight = 0;
+      let gameBoxes: { focus: FaceBox | null; facecam: FaceBox } | null = null;
 
       if (faceTracker) {
         faceDetectFrame += 1;
@@ -2910,8 +3405,15 @@ export async function exportClip(
         currentFace = faceTracker.getBox(dt);
         if (splitScreen) {
           const split = faceTracker.getSplit(dt);
-          splitWeight = split.weight;
-          splitBoxes = split.boxes;
+          const cam = faceTracker.getFacecamLayout(dt);
+          const focus = faceTracker.getGameplayFocus(dt);
+          if (cam.weight > 0.005 && cam.box) {
+            gameWeight = cam.weight;
+            gameBoxes = { focus, facecam: cam.box };
+          } else {
+            splitWeight = split.weight;
+            splitBoxes = split.boxes;
+          }
         }
         if (faceDetectFrame % 10 === 0) {
           const active = faceTracker.activeBox;
@@ -2954,6 +3456,16 @@ export async function exportClip(
             height,
             splitBoxes,
             splitWeight
+          );
+        } else if (gameBoxes && gameWeight > 0.005) {
+          drawGameplaySplit(
+            ctx,
+            media as HTMLVideoElement,
+            width,
+            height,
+            gameBoxes.focus,
+            gameBoxes.facecam,
+            gameWeight
           );
         }
       } else {
@@ -3002,12 +3514,16 @@ export async function exportClip(
         const baseY =
           options.captionOptions?.yPosition ??
           DEFAULT_CAPTION_OPTIONS[style].yPosition;
+        let captionY = baseY;
+        if (gameBoxes && gameWeight > 0.005) {
+          const target = gameplayCaptionTarget(width, height, baseY);
+          captionY = baseY + (target - baseY) * Math.min(1, gameWeight);
+        } else if (splitWeight > 0.005) {
+          captionY = baseY + (0.5 - baseY) * Math.min(1, splitWeight);
+        }
         const splitCaption =
-          splitWeight > 0.005
-            ? {
-                ...options.captionOptions,
-                yPosition: baseY + (0.5 - baseY) * splitWeight,
-              }
+          captionY !== baseY
+            ? { ...options.captionOptions, yPosition: captionY }
             : options.captionOptions;
         drawCaption(
           ctx,
@@ -3350,6 +3866,8 @@ export async function exportMultiClip(
       const clip = activeClip;
       let splitWeight = 0;
       let splitBoxes: [FaceBox, FaceBox] | null = null;
+      let gameWeight = 0;
+      let gameBoxes: { focus: FaceBox | null; facecam: FaceBox } | null = null;
 
       if (clip && faceTrackerA) {
         faceDetectFrame += 1;
@@ -3363,8 +3881,15 @@ export async function exportMultiClip(
         currentFace = faceTrackerA.getBox(dt);
         if (splitScreen) {
           const split = faceTrackerA.getSplit(dt);
-          splitWeight = split.weight;
-          splitBoxes = split.boxes;
+          const cam = faceTrackerA.getFacecamLayout(dt);
+          const focus = faceTrackerA.getGameplayFocus(dt);
+          if (cam.weight > 0.005 && cam.box) {
+            gameWeight = cam.weight;
+            gameBoxes = { focus, facecam: cam.box };
+          } else {
+            splitWeight = split.weight;
+            splitBoxes = split.boxes;
+          }
         }
         if (faceDetectFrame % 10 === 0) {
           const active = faceTrackerA.activeBox;
@@ -3407,6 +3932,16 @@ export async function exportMultiClip(
             size.height,
             splitBoxes,
             splitWeight
+          );
+        } else if (gameBoxes && gameWeight > 0.005) {
+          drawGameplaySplit(
+            ctx,
+            mediaA as HTMLVideoElement,
+            size.width,
+            size.height,
+            gameBoxes.focus,
+            gameBoxes.facecam,
+            gameWeight
           );
         }
       } else {
@@ -3464,12 +3999,16 @@ export async function exportMultiClip(
           const baseY =
             clip.captionOptions?.yPosition ??
             DEFAULT_CAPTION_OPTIONS[clip.style].yPosition;
+          let captionY = baseY;
+          if (gameBoxes && gameWeight > 0.005) {
+            const target = gameplayCaptionTarget(size.width, size.height, baseY);
+            captionY = baseY + (target - baseY) * Math.min(1, gameWeight);
+          } else if (splitWeight > 0.005) {
+            captionY = baseY + (0.5 - baseY) * Math.min(1, splitWeight);
+          }
           const splitCaption =
-            splitWeight > 0.005
-              ? {
-                  ...clip.captionOptions,
-                  yPosition: baseY + (0.5 - baseY) * splitWeight,
-                }
+            captionY !== baseY
+              ? { ...clip.captionOptions, yPosition: captionY }
               : clip.captionOptions;
           drawCaption(
             ctx,
