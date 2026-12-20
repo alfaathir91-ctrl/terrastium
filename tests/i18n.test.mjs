@@ -34,7 +34,7 @@ test("critical UI keys exist in both dictionaries", () => {
     "nav.pricing",
     "landing.hero.micro",
     "landing.pricing.title",
-    "landing.pricing.proIdr",
+    "landing.pricing.ctaFree",
     "studio.transcript.downloadSrt",
     "studio.transcript.searchPlaceholder",
     "studio.settings.resetsAt",

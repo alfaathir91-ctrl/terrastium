@@ -384,7 +384,6 @@ function ProcessSection() {
 function PricingSection({ studioHref }: { studioHref: string }) {
   const { t } = useLanguage();
   const freeFeatures = [1, 2, 3, 4].map((n) => t(`landing.pricing.freeF${n}`));
-  const proFeatures = [1, 2, 3, 4].map((n) => t(`landing.pricing.proF${n}`));
 
   const list = (items: string[]) => (
     <ul className="check-list">
@@ -411,7 +410,7 @@ function PricingSection({ studioHref }: { studioHref: string }) {
           <p className="section-sub">{t("landing.pricing.body")}</p>
         </Reveal>
 
-        <div className="pricing-grid">
+        <div className="pricing-grid pricing-grid-single">
           <Reveal as="article" className="pricing-card">
             <h3>{t("landing.pricing.freeName")}</h3>
             <p className="muted tiny">{t("landing.pricing.freeTagline")}</p>
@@ -425,25 +424,9 @@ function PricingSection({ studioHref }: { studioHref: string }) {
               <Icon name="arrow" size={16} />
             </a>
           </Reveal>
-
-          <Reveal as="article" className="pricing-card pricing-card-pro" delay={120}>
-            <span className="pricing-badge">{t("landing.pricing.proTag")}</span>
-            <h3>{t("landing.pricing.proName")}</h3>
-            <p className="muted tiny">{t("landing.pricing.proTagline")}</p>
-            <div className="pricing-price">
-              <span>{t("landing.pricing.proPrice")}</span>
-              <small>{t("landing.pricing.proPeriod")}</small>
-            </div>
-            <p className="pricing-idr mono">{t("landing.pricing.proIdr")}</p>
-            {list(proFeatures)}
-            <button type="button" className="btn btn-primary btn-lg pricing-cta" disabled>
-              {t("landing.pricing.ctaPro")}
-            </button>
-          </Reveal>
         </div>
 
         <Reveal>
-          <p className="muted tiny pricing-note">{t("landing.pricing.note")}</p>
           <p className="muted tiny pricing-note">
             {t("landing.pricing.costHint")}
           </p>

@@ -851,6 +851,11 @@ h1, h2, h3 {
   margin: 0 auto;
 }
 
+.pricing-grid-single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 560px;
+}
+
 .pricing-card {
   position: relative;
   display: flex;

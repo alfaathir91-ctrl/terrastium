@@ -124,29 +124,17 @@
     },
     "pricing": {
       "eyebrow": "HARGA",
-      "title": "Mulai gratis. Upgrade saat siap.",
-      "body": "Semua paket termasuk studio lengkap. Anda hanya membayar untuk token harian yang lebih besar.",
+      "title": "Semuanya gratis untuk sekarang.",
+      "body": "Seluruh studio gratis selama masa awal. Tanpa paket, tanpa kartu, tanpa checkout.",
       "freeName": "Free",
       "freePrice": "$0",
       "freePeriod": "selamanya",
-      "freeTagline": "Untuk klip pertama Anda",
+      "freeTagline": "Studio lengkap untuk semua kreator",
       "freeF1": "150 token setiap hari",
       "freeF2": "±25 menit transkripsi per hari",
       "freeF3": "Transkripsi, highlights & ekspor",
       "freeF4": "Semua gaya caption + unduhan transkrip (.txt/.srt/.vtt)",
-      "proName": "Pro",
-      "proTag": "Ruang berkarya lebih luas",
-      "proPrice": "$5",
-      "proPeriod": "/bulan",
-      "proIdr": "≈ Rp92.000/bulan",
-      "proTagline": "Untuk kreator yang posting setiap hari",
-      "proF1": "Semua fitur Free",
-      "proF2": "500 token setiap hari (3,3× Free)",
-      "proF3": "±83 menit transkripsi per hari",
-      "proF4": "Fitur sama — kuota jauh lebih lega untuk batch harian",
       "ctaFree": "Mulai gratis",
-      "ctaPro": "Segera hadir",
-      "note": "Harga dalam USD (US$5 ≈ Rp92.000 pada kurs ±Rp18.400/US$). Pembayaran lokal via Doku segera hadir — Pro belum ditagih hari ini.",
       "costHint": "Biaya token: transkripsi ≈ 1 token per 10 detik audio · highlights 5 + 1 per klip."
     },
     "faq": {
@@ -160,7 +148,7 @@
       "q3": "Perlu pengalaman editing?",
       "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline.",
       "q4": "Bagaimana token bekerja?",
-      "a4": "Setiap proses AI memakai token dari saldo harian Anda: 1 token per 10 detik transkripsi, plus 5 token dan 1 per klip untuk highlights. Saldo 150 token sehari (500 di Pro) dan diatur ulang pukul 00:00 UTC."
+      "a4": "Setiap proses AI memakai token dari saldo harian Anda: 1 token per 10 detik transkripsi, plus 5 token dan 1 per klip untuk highlights. Saldo harian 150 token dan diatur ulang pukul 00:00 UTC."
     },
     "cta": {
       "eyebrow": "KLIP BERIKUTNYA SUDAH ADA DI SANA",
