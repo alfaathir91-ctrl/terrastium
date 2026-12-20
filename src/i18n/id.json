@@ -506,6 +506,7 @@
     "switchGoogle": "Gunakan akun Google lain"
   },
   "studio": {
+    "quotaUnlimited": "∞",
     "nav": {
       "label": "Navigasi studio",
       "toggle": "Buka/tutup menu studio",
@@ -518,7 +519,6 @@
       "highlights": "Highlights",
       "settings": "Pengaturan",
       "quota": "Token harian",
-      "quotaUnlimited": "∞",
       "newImport": "Impor baru",
       "replaceSource": "Ganti sumber",
       "ofLimit": "dari batas {limit} token",

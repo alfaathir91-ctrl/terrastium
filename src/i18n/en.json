@@ -506,6 +506,7 @@
     "switchGoogle": "Use another Google account"
   },
   "studio": {
+    "quotaUnlimited": "∞",
     "nav": {
       "label": "Studio navigation",
       "toggle": "Toggle studio menu",
@@ -518,7 +519,6 @@
       "highlights": "Highlights",
       "settings": "Settings",
       "quota": "Daily tokens",
-      "quotaUnlimited": "∞",
       "newImport": "New import",
       "replaceSource": "Replace source",
       "ofLimit": "of {limit} tokens",
