@@ -5,7 +5,7 @@ import {
   type LayoutMode,
   type LayoutSample,
 } from "./layoutEngine";
-import { createMp4Sink, type Mp4Sink } from "./mp4Sink";
+import type { ExportFormatInfo, Mp4Sink } from "./mp4Sink";
 
 export type Cue = {
   start: number;
@@ -166,6 +166,10 @@ export type ExportOptions = {
   /** AI auto layout: decides Fill/Fit/Split/Three/Four/Screenshare/Gameplay/Bubble per scene. */
   layout?: LayoutMode;
   onLayout?: (layout: LayoutKind) => void;
+  /** Video bitrate; defaults to a resolution/fps-scaled value. */
+  videoBitrate?: number;
+  /** Reports the actual container/codecs used once the export path is chosen. */
+  onFormat?: (format: ExportFormatInfo) => void;
   offsetX?: number; // -1 (left) to 1 (right), 0 = center
   offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
   aspectRatio?: "9:16" | "1:1" | "16:9";
@@ -177,6 +181,39 @@ export type ExportOptions = {
 
 const MAX_CUE_CHARS = 42;
 const MAX_EXPORT_SECONDS = 120;
+
+export type ExportQuality = "720p" | "1080p";
+
+/** Output sizes per quality preset and aspect ratio. */
+export const QUALITY_SIZES: Record<
+  ExportQuality,
+  Record<"9:16" | "1:1" | "16:9", { width: number; height: number }>
+> = {
+  "720p": {
+    "9:16": { width: 720, height: 1280 },
+    "1:1": { width: 720, height: 720 },
+    "16:9": { width: 1280, height: 720 },
+  },
+  "1080p": {
+    "9:16": { width: 1080, height: 1920 },
+    "1:1": { width: 1080, height: 1080 },
+    "16:9": { width: 1920, height: 1080 },
+  },
+};
+
+/**
+ * Bitrate scaled to resolution and frame rate (~0.12 bits per pixel per
+ * frame). That keeps burned-in captions and fast motion crisp at 720p and
+ * 1080p without the file ballooning; clamped to 1.5–9 Mbps.
+ */
+export function exportBitrate(
+  width: number,
+  height: number,
+  fps: number = 30
+): number {
+  const bits = width * height * fps * 0.12;
+  return Math.round(Math.min(9_000_000, Math.max(1_500_000, bits)));
+}
 
 const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
   clean: {
@@ -1394,8 +1431,7 @@ export function canExportVideo() {
   );
 }
 
-function pickVideoMime(hasAudio: boolean) {
-  const candidates = hasAudio
+function pickVideoMime(hasAudio: boolean) {  const candidates = hasAudio
     ? [
         "video/webm;codecs=vp8,opus",
         "video/webm;codecs=vp9,opus",
@@ -1412,6 +1448,32 @@ function pickVideoMime(hasAudio: boolean) {
     if (MediaRecorder.isTypeSupported(candidate)) return candidate;
   }
   return "";
+}
+
+/** Honest description of what MediaRecorder actually produced. */
+function describeRecordedFormat(
+  mime: string,
+  hasAudio: boolean,
+  width: number,
+  height: number,
+  videoBitrate: number
+): ExportFormatInfo {
+  const container = mime.startsWith("video/mp4") ? "mp4" : "webm";
+  const video = mime.includes("vp9")
+    ? "VP9"
+    : mime.includes("vp8")
+      ? "VP8"
+      : container === "mp4"
+        ? "H.264"
+        : "WebM";
+  return {
+    container,
+    video,
+    audio: hasAudio ? (container === "mp4" ? "AAC" : "Opus") : null,
+    width,
+    height,
+    videoBitrate,
+  };
 }
 
 function waitForMetadata(media: HTMLMediaElement) {
@@ -3636,6 +3698,8 @@ export async function exportClip(
     splitScreen = true,
     layout: layoutMode,
     onLayout,
+    videoBitrate,
+    onFormat,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -3649,6 +3713,7 @@ export async function exportClip(
   if (end - start > MAX_EXPORT_SECONDS) {
     throw new Error("CLIP_TOO_LONG");
   }
+  const bitrate = videoBitrate ?? exportBitrate(width, height, fps);
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -3684,6 +3749,7 @@ export async function exportClip(
   let captureClock = 0;
   let lastMp4At = 0;
   let capturing = false;
+  let mime = "";
   let raf = 0;
   let syncTimer = 0;
   let currentFace: FaceBox | null = null;
@@ -3793,43 +3859,59 @@ export async function exportClip(
     }
 
     // Prefer a real MP4 (H.264 + AAC/Opus through WebCodecs) when the browser
-    // can encode it; otherwise keep the MediaRecorder (WebM/MP4) path.
-    mp4Sink = await createMp4Sink({
-      canvas,
-      width,
-      height,
-      fps,
-      videoBitrate: 3_500_000,
-      audioTrack: audioTracks[0] ?? null,
-    });
-
-    const mime = mp4Sink ? "video/mp4" : pickVideoMime(audioTracks.length > 0);
-    if (!mime) throw new Error("UNSUPPORTED_RECORDER");
-
-    if (!mp4Sink) {
-      canvasStream = canvas.captureStream(fps);
-      const tracks = [
-        ...canvasStream.getVideoTracks(),
-        ...audioTracks,
-      ];
-      const output = new MediaStream(tracks);
-
-      recorder = new MediaRecorder(output, {
-        mimeType: mime,
-        videoBitsPerSecond: 3_500_000,
-        audioBitsPerSecond: 64_000,
+    // can encode it; otherwise keep the MediaRecorder (WebM/MP4) path. The
+    // MP4 module is imported lazily so mediabunny stays out of the main bundle.
+    // Created right before playback so the audio capture origin matches the
+    // first video frame (no leading silence in the exported file).
+    const startRecording = async () => {
+      const { createMp4Sink } = await import("./mp4Sink");
+      mp4Sink = await createMp4Sink({
+        canvas,
+        width,
+        height,
+        fps,
+        videoBitrate: bitrate,
+        audioTrack: audioTracks[0] ?? null,
       });
-
-      const chunks: Blob[] = [];
-      recorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      });
-      stopped = new Promise<Blob>((resolve) => {
-        recorder!.addEventListener("stop", () => {
-          resolve(new Blob(chunks, { type: mime }));
+      if (mp4Sink) {
+        mime = "video/mp4";
+        captureClock = mp4Sink.startedAt;
+      } else {
+        mime = pickVideoMime(audioTracks.length > 0);
+        if (!mime) throw new Error("UNSUPPORTED_RECORDER");
+        canvasStream = canvas.captureStream(fps);
+        recorder = new MediaRecorder(
+          new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]),
+          {
+            mimeType: mime,
+            videoBitsPerSecond: bitrate,
+            audioBitsPerSecond: 64_000,
+          }
+        );
+        const chunks: Blob[] = [];
+        recorder.addEventListener("dataavailable", (event) => {
+          if (event.data.size > 0) chunks.push(event.data);
         });
-      });
-    }
+        stopped = new Promise<Blob>((resolve) => {
+          recorder!.addEventListener("stop", () => {
+            resolve(new Blob(chunks, { type: mime }));
+          });
+        });
+        recorder.start(500);
+      }
+      lastMp4At = 0;
+      onFormat?.(
+        mp4Sink
+          ? mp4Sink.format
+          : describeRecordedFormat(
+              mime,
+              audioTracks.length > 0,
+              width,
+              height,
+              bitrate
+            )
+      );
+    };
 
     let aborted = false;
     const onAbort = () => {
@@ -4058,12 +4140,20 @@ export async function exportClip(
       raf = window.requestAnimationFrame(loop);
     };
 
-    if (recorder) recorder.start(500);
+    await startRecording();
     loop();
 
     await new Promise<void>((resolve) => {
       const tick = window.setInterval(() => {
         const time = media.currentTime;
+        // Start the capture clock when the media actually advances, not when
+        // play() was called: play can take a few hundred ms to begin.
+        if (!capturing && time > start + 0.01) {
+          capturing = true;
+          mp4Sink?.resumeAudio();
+          captureClock = performance.now();
+          lastMp4At = 0;
+        }
         onProgress?.(
           Math.min(100, ((time - start) / (end - start)) * 100)
         );
@@ -4078,9 +4168,6 @@ export async function exportClip(
         }
       }, 100);
 
-      captureClock = performance.now();
-      lastMp4At = 0;
-      capturing = true;
       media.play().catch(() => {
         window.clearInterval(tick);
         resolve();
@@ -4164,6 +4251,10 @@ export type MultiClipOptions = {
   /** AI auto layout: decides Fill/Fit/Split/Three/Four/Screenshare/Gameplay/Bubble per scene. */
   layout?: LayoutMode;
   onLayout?: (layout: LayoutKind) => void;
+  /** Video bitrate; defaults to a resolution/fps-scaled value. */
+  videoBitrate?: number;
+  /** Reports the actual container/codecs used once the export path is chosen. */
+  onFormat?: (format: ExportFormatInfo) => void;
   offsetX?: number;
   offsetY?: number;
   onProgress?: (pct: number) => void;
@@ -4219,6 +4310,8 @@ export async function exportMultiClip(
     splitScreen = true,
     layout: layoutMode,
     onLayout,
+    videoBitrate,
+    onFormat,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -4239,6 +4332,7 @@ export async function exportMultiClip(
   if (totalDuration > MAX_EXPORT_SECONDS) throw new Error("CLIP_TOO_LONG");
 
   const size = ASPECT_SIZES[aspectRatio] ?? ASPECT_SIZES["9:16"];
+  const bitrate = videoBitrate ?? exportBitrate(size.width, size.height, fps);
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
   canvas.height = size.height;
@@ -4270,6 +4364,8 @@ export async function exportMultiClip(
   let mp4Sink: Mp4Sink | null = null;
   let captureClock = 0;
   let lastMp4At = 0;
+  let capturing = false;
+  let mime = "";
   let raf = 0;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
@@ -4350,8 +4446,6 @@ export async function exportMultiClip(
       faceTimerA = window.setInterval(tickFacesA, 220);
     }
 
-    canvasStream = canvas.captureStream(fps);
-
     const capture = mediaA as HTMLMediaElement & {
       mozCaptureStream?: () => MediaStream;
     };
@@ -4378,41 +4472,58 @@ export async function exportMultiClip(
       if (acs) audioTracks = acs.getAudioTracks();
     }
 
-    mp4Sink = await createMp4Sink({
-      canvas,
-      width: size.width,
-      height: size.height,
-      fps,
-      videoBitrate: 3_500_000,
-      audioTrack: audioTracks[0] ?? null,
-    });
-
-    const mime = mp4Sink ? "video/mp4" : pickVideoMime(audioTracks.length > 0);
-    if (!mime) throw new Error("UNSUPPORTED_RECORDER");
-
-    // One continuous recording for every clip, so the output is a single
-    // valid file and transitions are captured too.
-    if (!mp4Sink) {
-      canvasStream = canvas.captureStream(fps);
-      recorder = new MediaRecorder(
-        new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]),
-        {
-          mimeType: mime,
-          videoBitsPerSecond: 3_500_000,
-          audioBitsPerSecond: 64_000,
-        }
-      );
-
-      const chunks: Blob[] = [];
-      recorder.addEventListener("dataavailable", (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
+    // Started right before the first clip plays so the audio origin matches
+    // the first video frame. The MP4 module loads lazily on demand.
+    const startRecording = async () => {
+      const { createMp4Sink } = await import("./mp4Sink");
+      mp4Sink = await createMp4Sink({
+        canvas,
+        width: size.width,
+        height: size.height,
+        fps,
+        videoBitrate: bitrate,
+        audioTrack: audioTracks[0] ?? null,
       });
-      stopped = new Promise<Blob>((resolve) => {
-        recorder!.addEventListener("stop", () => {
-          resolve(new Blob(chunks, { type: mime }));
+      if (mp4Sink) {
+        mime = "video/mp4";
+        captureClock = mp4Sink.startedAt;
+      } else {
+        mime = pickVideoMime(audioTracks.length > 0);
+        if (!mime) throw new Error("UNSUPPORTED_RECORDER");
+        canvasStream = canvas.captureStream(fps);
+        recorder = new MediaRecorder(
+          new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]),
+          {
+            mimeType: mime,
+            videoBitsPerSecond: bitrate,
+            audioBitsPerSecond: 64_000,
+          }
+        );
+
+        const chunks: Blob[] = [];
+        recorder.addEventListener("dataavailable", (event) => {
+          if (event.data.size > 0) chunks.push(event.data);
         });
-      });
-    }
+        stopped = new Promise<Blob>((resolve) => {
+          recorder!.addEventListener("stop", () => {
+            resolve(new Blob(chunks, { type: mime }));
+          });
+        });
+        recorder.start(500);
+      }
+      lastMp4At = 0;
+      onFormat?.(
+        mp4Sink
+          ? mp4Sink.format
+          : describeRecordedFormat(
+              mime,
+              audioTracks.length > 0,
+              size.width,
+              size.height,
+              bitrate
+            )
+      );
+    };
 
     let aborted = false;
     const onAbort = () => {
@@ -4647,7 +4758,7 @@ export async function exportMultiClip(
         );
       }
 
-      if (mp4Sink) {
+      if (mp4Sink && capturing) {
         const now = (performance.now() - captureClock) / 1000;
         if (now > lastMp4At) {
           lastMp4At = now;
@@ -4667,9 +4778,7 @@ export async function exportMultiClip(
       raf = window.requestAnimationFrame(loop);
     };
 
-    captureClock = performance.now();
-    lastMp4At = 0;
-    if (recorder) recorder.start(500);
+    await startRecording();
     loop();
 
     let played = 0;
@@ -4689,6 +4798,12 @@ export async function exportMultiClip(
       await new Promise<void>((resolve) => {
         const tick = window.setInterval(() => {
           const elapsed = mediaA.currentTime - clip.start;
+          if (!capturing && elapsed > 0.01) {
+            mp4Sink?.resumeAudio();
+            captureClock = performance.now();
+            lastMp4At = 0;
+            capturing = true;
+          }
           onProgress?.(
             Math.min(
               100,

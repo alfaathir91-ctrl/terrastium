@@ -8,7 +8,23 @@ import {
   canEncodeVideo,
 } from "mediabunny";
 
+/** What the exported file actually is (shown in the UI, never faked). */
+export type ExportFormatInfo = {
+  container: "mp4" | "webm";
+  video: string;
+  audio: string | null;
+  width: number;
+  height: number;
+  videoBitrate: number;
+};
+
 export type Mp4Sink = {
+  format: ExportFormatInfo;
+  /** performance.now() when the output (and audio capture) started. */
+  startedAt: number;
+  /** Begin capturing audio; call right before playback so the audio clock
+   *  and the first video frame share an origin (no leading silence). */
+  resumeAudio(): void;
   /** Queue one canvas frame (timestamps in seconds, on the export clock). */
   addFrame(timestamp: number, duration?: number): Promise<void>;
   /** Flush both encoders and return the muxed MP4. */
@@ -23,6 +39,10 @@ export type Mp4Sink = {
  * configuration, so callers can fall back to the MediaRecorder (WebM) path.
  * Never drops audio silently: if the audio track cannot be encoded, the whole
  * MP4 path declines and the fallback keeps the audio.
+ *
+ * Capability detection uses mediabunny's canEncodeVideo/canEncodeAudio, which
+ * probe the actual WebCodecs encoders at runtime instead of guessing from the
+ * browser name.
  */
 export async function createMp4Sink(options: {
   canvas: HTMLCanvasElement;
@@ -30,9 +50,18 @@ export async function createMp4Sink(options: {
   height: number;
   fps: number;
   videoBitrate: number;
+  audioBitrate?: number;
   audioTrack?: MediaStreamTrack | null;
 }): Promise<Mp4Sink | null> {
-  const { canvas, width, height, fps, videoBitrate, audioTrack } = options;
+  const {
+    canvas,
+    width,
+    height,
+    fps,
+    videoBitrate,
+    audioBitrate = 128_000,
+    audioTrack,
+  } = options;
   try {
     const videoOk = await canEncodeVideo("avc", {
       width,
@@ -50,7 +79,7 @@ export async function createMp4Sink(options: {
         const ok = await canEncodeAudio(codec, {
           numberOfChannels,
           sampleRate,
-          bitrate: 128_000,
+          bitrate: audioBitrate,
         });
         if (ok) {
           audioCodec = codec;
@@ -73,7 +102,7 @@ export async function createMp4Sink(options: {
     if (audioTrack && audioCodec) {
       audioSource = new MediaStreamAudioTrackSource(audioTrack, {
         codec: audioCodec,
-        bitrate: 128_000,
+        bitrate: audioBitrate,
       });
       // Track teardown surfaces here; the export result is checked elsewhere.
       audioSource.errorPromise.catch(() => undefined);
@@ -89,7 +118,24 @@ export async function createMp4Sink(options: {
     }
 
     let settled = false;
+    const startedAt = performance.now();
+    // Hold audio until playback actually starts: mediabunny's synced-zero
+    // basis is the first captured audio chunk, so this makes the audio clock
+    // start with the first video frame instead of before the media plays.
+    audioSource?.pause();
     return {
+      format: {
+        container: "mp4",
+        video: "H.264",
+        audio: audioCodec === "aac" ? "AAC" : audioCodec === "opus" ? "Opus" : null,
+        width,
+        height,
+        videoBitrate,
+      },
+      startedAt,
+      resumeAudio() {
+        if (!settled) audioSource?.resume();
+      },
       addFrame(timestamp: number, duration = 0) {
         if (settled) return Promise.resolve();
         return videoSource.add(timestamp, duration);
@@ -97,6 +143,9 @@ export async function createMp4Sink(options: {
       async finish() {
         if (settled) throw new Error("MP4_CLOSED");
         settled = true;
+        // Stop live audio capture first so the file ends with the last frame
+        // instead of trailing silence while finalize() flushes.
+        audioSource?.close();
         await output.finalize();
         const buffer = (output.target as BufferTarget).buffer;
         if (!buffer || buffer.byteLength < 1000) throw new Error("EMPTY_EXPORT");

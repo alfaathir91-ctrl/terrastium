@@ -3,3 +3,5 @@ node_modules/
 dist/index.js
 .test-build/
 .dev.vars
+dist/chunks/
+dist/assets/

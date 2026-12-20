@@ -5,9 +5,12 @@ import {
   buildWordCues,
   canExportVideo,
   exportClip,
+  QUALITY_SIZES,
   type CaptionStyle,
   type EmojiMode,
+  type ExportQuality,
 } from "../lib/exportVideo";
+import type { ExportFormatInfo } from "../lib/mp4Sink";
 import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
 import {
@@ -27,12 +30,6 @@ type Props = {
   aspectRatio?: "9:16" | "1:1" | "16:9";
   initialStyle?: CaptionStyle;
   onClose: () => void;
-};
-
-const ASPECT_SIZES: Record<string, { width: number; height: number }> = {
-  "9:16": { width: 720, height: 1280 },
-  "1:1": { width: 720, height: 720 },
-  "16:9": { width: 1280, height: 720 },
 };
 
 function formatTime(totalSeconds: number) {
@@ -70,7 +67,11 @@ export default function ExportModal({
   const [pct, setPct] = React.useState(0);
   const [error, setError] = React.useState("");
   const [blobUrl, setBlobUrl] = React.useState("");
-  const [fileExt, setFileExt] = React.useState("webm");
+  const [formatInfo, setFormatInfo] = React.useState<ExportFormatInfo | null>(
+    null
+  );
+  const [quality, setQuality] = React.useState<ExportQuality>("720p");
+  const dims = QUALITY_SIZES[quality][aspectRatio] ?? QUALITY_SIZES[quality]["9:16"];
   const [done, setDone] = React.useState(false);
   const canvasHost = React.useRef<HTMLDivElement | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
@@ -155,6 +156,7 @@ export default function ExportModal({
     setPct(0);
     setError("");
     setDetectedLayout(null);
+    setFormatInfo(null);
 
     if (canvasHost.current) canvasHost.current.replaceChildren();
     if (blobUrl) {
@@ -175,7 +177,7 @@ export default function ExportModal({
         : undefined;
 
     try {
-      const { blob, mime } = await exportClip({
+      const { blob } = await exportClip({
         sourceUrl,
         audioUrl,
         kind,
@@ -191,12 +193,13 @@ export default function ExportModal({
         detectFaces: kind === "video" && tracking,
         layout: kind === "video" ? layoutMode : undefined,
         onLayout: (item) => setDetectedLayout(item),
+        onFormat: (info) => setFormatInfo(info),
         width: fast
-          ? Math.round((ASPECT_SIZES[aspectRatio]?.width ?? 720) / 4) * 2
-          : (ASPECT_SIZES[aspectRatio]?.width ?? 720),
+          ? Math.round((dims.width ?? 720) / 4) * 2
+          : dims.width,
         height: fast
-          ? Math.round((ASPECT_SIZES[aspectRatio]?.height ?? 1280) / 4) * 2
-          : (ASPECT_SIZES[aspectRatio]?.height ?? 1280),
+          ? Math.round((dims.height ?? 1280) / 4) * 2
+          : dims.height,
         onProgress: (value) => setPct(value),
         onCanvas: (canvas) => {
           const host = canvasHost.current;
@@ -214,7 +217,6 @@ export default function ExportModal({
 
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
-      setFileExt(mime.includes("mp4") ? "mp4" : "webm");
       setDone(true);
     } catch (err) {
       const message = String((err as Error)?.message || err);
@@ -457,6 +459,32 @@ export default function ExportModal({
           </details>
         )}
 
+        <div className="style-row export-field-row">
+          <label className="export-field">
+            <span className="muted tiny" id="export-quality-label">
+              {t("export.quality")}
+            </span>
+            <select
+              className="trim-input export-select"
+              value={quality}
+              onChange={(event) =>
+                setQuality(event.target.value as ExportQuality)
+              }
+              disabled={running}
+              aria-labelledby="export-quality-label"
+            >
+              <option value="720p">{t("export.quality720")}</option>
+              <option value="1080p">{t("export.quality1080")}</option>
+            </select>
+          </label>
+          <span className="muted tiny export-hint">
+            {t("export.qualityHint", {
+              w: fast ? Math.round(dims.width / 4) * 2 : dims.width,
+              h: fast ? Math.round(dims.height / 4) * 2 : dims.height,
+            })}
+          </span>
+        </div>
+
         <div className="style-row">
           <label className="rights-check">
             <input
@@ -537,6 +565,17 @@ export default function ExportModal({
           )}
         </div>
 
+        {formatInfo && (
+          <p className="muted tiny export-format">
+            {t("export.format")}:{" "}
+            <strong>{formatInfo.container.toUpperCase()}</strong> ·{" "}
+            {formatInfo.video}
+            {formatInfo.audio ? ` + ${formatInfo.audio}` : ""} ·{" "}
+            {formatInfo.width}×{formatInfo.height} ·{" "}
+            {(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps
+          </p>
+        )}
+
         {running && (
           <div className="extract">
             <div className="quota-row">
@@ -566,7 +605,7 @@ export default function ExportModal({
             <a
               className="btn ghost"
               href={blobUrl}
-              download={`terrastium-${formatTime(trimStart).replace(":", "-")}.${fileExt}`}
+              download={`terrastium-${formatTime(trimStart).replace(":", "-")}.${formatInfo?.container ?? "webm"}`}
             >
               {t("export.download")}
             </a>

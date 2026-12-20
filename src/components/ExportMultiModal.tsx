@@ -5,11 +5,14 @@ import {
   buildWordCues,
   canExportVideo,
   exportMultiClip,
+  QUALITY_SIZES,
   type CaptionStyle,
   type EmojiMode,
+  type ExportQuality,
   type MultiClipSegment,
   type TransitionType,
 } from "../lib/exportVideo";
+import type { ExportFormatInfo } from "../lib/mp4Sink";
 import StylePicker from "./StylePicker";
 import type { HighlightClip } from "./Highlights";
 import {
@@ -31,12 +34,6 @@ type Props = {
   onClose: () => void;
 };
 
-const ASPECT_SIZES: Record<string, { width: number; height: number }> = {
-  "9:16": { width: 720, height: 1280 },
-  "1:1": { width: 720, height: 720 },
-  "16:9": { width: 1280, height: 720 },
-};
-
 export default function ExportMultiModal({
   clips,
   sourceUrl,
@@ -55,7 +52,11 @@ export default function ExportMultiModal({
   const [detectedLayout, setDetectedLayout] = React.useState<LayoutKind | null>(
     null
   );
-  const [fileExt, setFileExt] = React.useState("webm");
+  const [formatInfo, setFormatInfo] = React.useState<ExportFormatInfo | null>(
+    null
+  );
+  const [quality, setQuality] = React.useState<ExportQuality>("720p");
+  const dims = QUALITY_SIZES[quality][aspectRatio] ?? QUALITY_SIZES[quality]["9:16"];
   const [offsetX, setOffsetX] = React.useState(0);
   const [transition, setTransition] = React.useState<TransitionType>("fade");
   const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
@@ -120,6 +121,7 @@ export default function ExportMultiModal({
     setPct(0);
     setError("");
     setDetectedLayout(null);
+    setFormatInfo(null);
 
     if (blobUrl) {
       URL.revokeObjectURL(blobUrl);
@@ -141,7 +143,7 @@ export default function ExportMultiModal({
     }));
 
     try {
-      const { blob, mime } = await exportMultiClip({
+      const { blob } = await exportMultiClip({
         sourceUrl,
         audioUrl,
         kind,
@@ -153,8 +155,9 @@ export default function ExportMultiModal({
         detectFaces: kind === "video" && tracking,
         layout: kind === "video" ? layoutMode : undefined,
         onLayout: (item) => setDetectedLayout(item),
-        width: ASPECT_SIZES[aspectRatio]?.width ?? 720,
-        height: ASPECT_SIZES[aspectRatio]?.height ?? 1280,
+        onFormat: (info) => setFormatInfo(info),
+        width: dims.width,
+        height: dims.height,
         onProgress: (value) => setPct(value),
         onCanvas: (canvas) => {
           const host = canvasHost.current;
@@ -172,7 +175,6 @@ export default function ExportMultiModal({
 
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
-      setFileExt(mime.includes("mp4") ? "mp4" : "webm");
       setDone(true);
     } catch (err) {
       const message = String((err as Error)?.message || err);
@@ -264,6 +266,26 @@ export default function ExportMultiModal({
               <option value="both">{t("export.emojiBoth")}</option>
             </select>
           </label>
+        </div>
+
+        <div className="style-row export-field-row">
+          <label className="export-field">
+            <span className="muted tiny">{t("export.quality")}</span>
+            <select
+              className="trim-input export-select"
+              value={quality}
+              onChange={(event) =>
+                setQuality(event.target.value as ExportQuality)
+              }
+              disabled={running}
+            >
+              <option value="720p">{t("export.quality720")}</option>
+              <option value="1080p">{t("export.quality1080")}</option>
+            </select>
+          </label>
+          <span className="muted tiny export-hint">
+            {t("export.qualityHint", { w: dims.width, h: dims.height })}
+          </span>
         </div>
 
         {kind === "video" && (
@@ -359,6 +381,17 @@ export default function ExportMultiModal({
           )}
         </div>
 
+        {formatInfo && (
+          <p className="muted tiny export-format">
+            {t("export.format")}:{" "}
+            <strong>{formatInfo.container.toUpperCase()}</strong> ·{" "}
+            {formatInfo.video}
+            {formatInfo.audio ? ` + ${formatInfo.audio}` : ""} ·{" "}
+            {formatInfo.width}×{formatInfo.height} ·{" "}
+            {(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps
+          </p>
+        )}
+
         {running && (
           <div className="extract">
             <div className="quota-row">
@@ -385,7 +418,7 @@ export default function ExportMultiModal({
             {running ? t("export.exporting") : t("export.exportAll")}
           </button>
           {blobUrl && (
-            <a className="btn ghost" href={blobUrl} download={`terrastium-multi.${fileExt}`}>
+            <a className="btn ghost" href={blobUrl} download={`terrastium-multi.${formatInfo?.container ?? "webm"}`}>
               {t("export.downloadMulti")}
             </a>
           )}
