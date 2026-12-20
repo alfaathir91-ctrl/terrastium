@@ -10,6 +10,7 @@ import Highlights from "./Highlights";
 import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
+import ClipPreviewModal from "./ClipPreviewModal";
 import type { GenSettings } from "./GenerationSettings";
 import { CAPTION_STYLES } from "../lib/exportVideo";
 import YouTubePlayer from "./YouTubePlayer";
@@ -265,6 +266,10 @@ export default function Transcribe() {
   const [exportMultiTarget, setExportMultiTarget] = React.useState<
     HighlightClip[] | null
   >(null);
+  const [previewRange, setPreviewRange] = React.useState<{
+    start: number;
+    end: number;
+  } | null>(null);
   const [genSettings, setGenSettings] =
     React.useState<GenSettings>(loadGenSettings);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
@@ -1013,45 +1018,22 @@ export default function Transcribe() {
   }
 
   function previewClip(start: number, end: number) {
-    const player = mediaRef.current;
-    if (!player) {
-      // YouTube source without a resolved stream: drive the embed player
-      // through the IFrame API instead (seek to the clip, then play).
-      const frame = () =>
-        document.querySelector<HTMLIFrameElement>(".yt-frame iframe");
-      if (!frame()) {
-        document.querySelector<HTMLButtonElement>(".yt-play")?.click();
-      }
-      const send = (func: string, args: unknown[]) => {
-        frame()?.contentWindow?.postMessage(
-          JSON.stringify({ event: "command", func, args }),
-          "*"
-        );
-      };
-      if (!frame() && !document.querySelector(".yt-play")) {
-        setError(t("transcribe.previewNeedsStream"));
-        return;
-      }
-      const videoId = source?.youtubeId;
-      for (const delay of [400, 1000, 1800, 2800]) {
-        window.setTimeout(() => {
-          // loadVideoById with startSeconds is reliable even while the
-          // player is still initializing; seekTo alone can be ignored.
-          if (videoId) {
-            send("loadVideoById", [{ videoId, startSeconds: start }]);
-          } else {
-            send("seekTo", [start, true]);
-          }
-          send("playVideo", []);
-        }, delay);
-      }
-      setPlayhead(start);
+    const hasYoutubeEmbed =
+      source?.kind === "youtube" &&
+      Boolean(source.youtubeId) &&
+      source.embeddable !== false;
+    const hasVideo = Boolean(
+      source?.kind === "youtube" ? source?.streamVideoUrl : source?.url
+    );
+    const hasAudio = Boolean(
+      source?.kind === "youtube" ? source?.streamAudioUrl : source?.url
+    );
+    if (!hasYoutubeEmbed && !hasVideo && !hasAudio) {
+      setError(t("transcribe.previewNeedsStream"));
       return;
     }
-    previewStopRef.current = end;
-    player.currentTime = start;
-    setPlayhead(start);
-    void player.play();
+    setError("");
+    setPreviewRange({ start, end });
   }
 
   function openHistory(entry: HistoryEntry) {
@@ -1756,7 +1738,9 @@ export default function Transcribe() {
                       source?.url ||
                         source?.streamVideoUrl ||
                         source?.streamAudioUrl ||
-                        (source?.kind === "youtube" && source.embeddable !== false)
+                        (source?.kind === "youtube" &&
+                          source.youtubeId &&
+                          source.embeddable !== false)
                     )}
                     onPreview={previewClip}
                     onGoImport={openNewImport}
@@ -1847,6 +1831,7 @@ export default function Transcribe() {
                           source?.streamVideoUrl ||
                           source?.streamAudioUrl ||
                           (source?.kind === "youtube" &&
+                            source.youtubeId &&
                             source.embeddable !== false)
                       )}
                       initialClips={seedClips ?? undefined}
@@ -1937,6 +1922,32 @@ export default function Transcribe() {
           aspectRatio={genSettings.aspect}
           initialStyle={genSettings.style}
           onClose={() => setExportMultiTarget(null)}
+        />
+      )}
+      {previewRange && source && (
+        <ClipPreviewModal
+          start={previewRange.start}
+          end={previewRange.end}
+          title={source.name}
+          youtubeId={
+            source.kind === "youtube" ? source.youtubeId ?? null : null
+          }
+          embeddable={source.embeddable !== false}
+          videoUrl={
+            source.kind === "youtube"
+              ? source.streamVideoUrl ?? null
+              : source.kind === "video"
+                ? source.url || null
+                : null
+          }
+          audioUrl={
+            source.kind === "youtube"
+              ? source.streamAudioUrl ?? null
+              : source.kind === "audio"
+                ? source.url || null
+                : null
+          }
+          onClose={() => setPreviewRange(null)}
         />
       )}
     </>

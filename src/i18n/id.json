@@ -344,6 +344,12 @@
       "pace": "tempo padat"
     }
   },
+  "preview": {
+    "title": "Pratinjau klip",
+    "close": "Tutup",
+    "unavailable": "Klip ini tidak punya media yang bisa diputar. Impor ulang sumbernya untuk pratinjau.",
+    "openYoutube": "Buka di YouTube"
+  },
   "export": {
     "clipButton": "Ekspor klip",
     "title": "Ekspor klip",

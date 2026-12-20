@@ -344,6 +344,12 @@
       "pace": "dense pacing"
     }
   },
+  "preview": {
+    "title": "Clip preview",
+    "close": "Close",
+    "unavailable": "This clip has no playable media. Re-import the source to preview it.",
+    "openYoutube": "Open on YouTube"
+  },
   "export": {
     "clipButton": "Export clip",
     "title": "Export clip",
