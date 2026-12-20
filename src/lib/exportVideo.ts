@@ -1605,6 +1605,20 @@ export class FaceTracker {
     return this.target?.box ?? null;
   }
 
+  /** Face box used for motion exclusion (only while facecam is active). */
+  get facecamBox(): FaceBox | null {
+    return this.facecamActive ? this.facecamTrack?.box ?? null : null;
+  }
+
+  get facecamOn(): boolean {
+    return this.facecamActive;
+  }
+
+  /** Whether the two-speaker split is currently active. */
+  get splitActiveNow(): boolean {
+    return this.splitActive;
+  }
+
   private sampleFrame(video: HTMLVideoElement): Uint8ClampedArray | null {
     const vw = video.videoWidth;
     const vh = video.videoHeight;
