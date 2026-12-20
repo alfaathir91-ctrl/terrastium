@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker from "../.test-build/worker.mjs";
+import worker, { tokenLimitFor } from "../.test-build/worker.mjs";
 import {
   signSession,
   serializeCookie,
@@ -245,7 +245,12 @@ test("quota reports per-plan daily token balances", async () => {
   const ultraBody = JSON.parse(ultra.text);
   assert.equal(ultraBody.plan, "ultra");
   assert.equal(ultraBody.tokens_limit, 500);
-  assert.equal(ultraBody.tokens_remaining, 460);
+  // Tokens are unlimited for now (UNLIMITED_TOKENS in the worker): the
+  // configured plan limit is reported as remaining and usage is still
+  // recorded. When the cap is turned back on, remaining becomes 460 here.
+  assert.equal(ultraBody.unlimited, true);
+  assert.equal(ultraBody.tokens_used, 40);
+  assert.equal(ultraBody.tokens_remaining, 500);
 
   const free = await call("/api/quota", {
     cookie,
@@ -254,6 +259,7 @@ test("quota reports per-plan daily token balances", async () => {
   const freeBody = JSON.parse(free.text);
   assert.equal(freeBody.plan, "free");
   assert.equal(freeBody.tokens_limit, 150);
+  assert.equal(freeBody.unlimited, true);
   assert.equal(freeBody.tokens_remaining, 150);
 });
 
@@ -344,7 +350,16 @@ test("a session signed before logout is rejected after the version bumps", async
   assert.equal(current.status, 200);
 });
 
-test("transcribe is blocked when the estimated token cost exceeds the plan balance", async () => {
+test("token limits: unlimited now, caps still defined for later", () => {
+  // One switch flips the whole economy back; both modes are tested here so
+  // turning the cap on later is a config change, not a rewrite.
+  assert.equal(tokenLimitFor("free", true), Infinity);
+  assert.equal(tokenLimitFor("ultra", true), Infinity);
+  assert.equal(tokenLimitFor("free", false), 150);
+  assert.equal(tokenLimitFor("ultra", false), 500);
+});
+
+test("transcribe is never quota-blocked while tokens are unlimited", async () => {
   const env = {
     ...makeEnv(),
     DB: fakeTokenDb({ plan: "ultra", tokensUsed: 490 }),
@@ -362,9 +377,7 @@ test("transcribe is blocked when the estimated token cost exceeds the plan balan
     env,
     {}
   );
-  assert.equal(res.status, 429);
-  const body = await res.json();
-  assert.equal(body.plan, "ultra");
-  assert.equal(body.tokens_limit, 500);
-  assert.equal(body.tokens_used, 490);
+  // With the cap off, the 429 quota gate must not fire (the AI stub then
+  // fails downstream, which is fine for this assertion).
+  assert.notEqual(res.status, 429);
 });

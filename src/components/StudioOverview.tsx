@@ -8,6 +8,7 @@ import type { HistoryEntry } from "../lib/projectStore";
 type Quota = {
   tokens_remaining: number;
   tokens_limit: number;
+  unlimited?: boolean;
   highlight_remaining: number;
 } | null;
 
@@ -110,11 +111,17 @@ export default function StudioOverview({
     },
     {
       label: t("studio.overview.statQuota"),
-      value: quota ? `${Math.round(quota.tokens_remaining)}` : "—",
+      value: quota
+        ? quota.unlimited
+          ? t("studio.quotaUnlimited")
+          : `${Math.round(quota.tokens_remaining)}`
+        : "—",
       meta: quota
-        ? t("studio.overview.statQuotaMeta", {
-            count: quota.tokens_remaining,
-          })
+        ? quota.unlimited
+          ? t("studio.overview.statQuotaMetaUnlimited")
+          : t("studio.overview.statQuotaMeta", {
+              count: quota.tokens_remaining,
+            })
         : t("studio.overview.statEmpty"),
     },
   ];

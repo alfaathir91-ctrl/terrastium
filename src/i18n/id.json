@@ -518,6 +518,7 @@
       "highlights": "Highlights",
       "settings": "Pengaturan",
       "quota": "Token harian",
+      "quotaUnlimited": "∞",
       "newImport": "Impor baru",
       "replaceSource": "Ganti sumber",
       "ofLimit": "dari batas {limit} token",
@@ -552,6 +553,7 @@
       "statSegmentsMeta": "tertranskripsi",
       "statClipsMeta": "siap ekspor",
       "statQuotaMeta": "{count} token tersisa",
+      "statQuotaMetaUnlimited": "Tanpa batas untuk sekarang",
       "recent": "Klip terbaru",
       "recentHint": "Pilihan teratas dari proyek ini",
       "openHighlights": "Buka highlights",
@@ -606,6 +608,7 @@
       "accountEmpty": "Pengguna yang masuk",
       "limitEmpty": "Info kuota tidak tersedia",
       "highlightsLeft": "{count} token tersisa hari ini",
+      "unlimitedHint": "Tanpa batas harian untuk sekarang.",
       "resetsAt": "Kuota diatur ulang pukul 00:00 UTC.",
       "planLabel": "Paket",
       "plan": {

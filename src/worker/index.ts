@@ -53,6 +53,19 @@ const HIGHLIGHT_DAILY_LIMIT = 15;
 // fee plus 1 token per requested clip.
 const PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 } as const;
 type Plan = keyof typeof PLAN_TOKEN_LIMITS;
+
+// One switch for the whole token economy: true = no daily cap (usage is
+// still recorded), false = enforce PLAN_TOKEN_LIMITS. Flip it back to false
+// (or change the limits above) when plans return.
+const UNLIMITED_TOKENS = true;
+
+/** Effective daily token limit; Infinity while UNLIMITED_TOKENS is on. */
+export function tokenLimitFor(
+  plan: Plan,
+  unlimited: boolean = UNLIMITED_TOKENS
+): number {
+  return unlimited ? Infinity : PLAN_TOKEN_LIMITS[plan];
+}
 const MAX_TRANSCRIPT_CHARS = 10_000_000;
 const MAX_TRANSCRIPT_SEGMENTS = 200_000;
 const MAX_SEGMENT_CHARS = 20_000;
@@ -1913,7 +1926,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const plan = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, todayUTC(), session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
-      if (usage.tokens + 1 > PLAN_TOKEN_LIMITS[plan]) {
+      if (usage.tokens + 1 > tokenLimitFor(plan)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -2557,10 +2570,15 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      const tokensRemaining = Math.max(0, tokensLimit - usage.tokens);
+      // While unlimited, report the configured limit as remaining so no
+      // client disables its actions; `unlimited` tells the UI to show ∞.
+      const tokensRemaining = UNLIMITED_TOKENS
+        ? tokensLimit
+        : Math.max(0, tokensLimit - usage.tokens);
       return json({
         day,
         plan,
+        unlimited: UNLIMITED_TOKENS,
         tokens_limit: tokensLimit,
         tokens_used: usage.tokens,
         tokens_remaining: tokensRemaining,
@@ -2610,7 +2628,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         return json({ error: "Database unavailable." }, 503);
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      if (usage.tokens + transcribeTokens(duration) > tokensLimit) {
+      if (usage.tokens + transcribeTokens(duration) > tokenLimitFor(plan)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -2769,7 +2787,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
       const cost = highlightTokens(count);
-      if (usage.tokens + cost > tokensLimit) {
+      if (usage.tokens + cost > tokenLimitFor(plan)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -3180,11 +3198,13 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         source,
         ...(clips.length ? {} : { warning: "no_valid_clips" }),
         model: modelUsed,
-        highlight_remaining: Math.max(
-          0,
-          tokensLimit - usage.tokens - cost
-        ),
-        tokens_remaining: Math.max(0, tokensLimit - usage.tokens - cost),
+        unlimited: UNLIMITED_TOKENS,
+        highlight_remaining: UNLIMITED_TOKENS
+          ? tokensLimit
+          : Math.max(0, tokensLimit - usage.tokens - cost),
+        tokens_remaining: UNLIMITED_TOKENS
+          ? tokensLimit
+          : Math.max(0, tokensLimit - usage.tokens - cost),
       });
     }
 

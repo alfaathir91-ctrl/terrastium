@@ -292,6 +292,7 @@ export default function Highlights({
   const [remaining, setRemaining] = React.useState<number | null>(
     typeof highlightRemaining === "number" ? highlightRemaining : null
   );
+  const [unlimited, setUnlimited] = React.useState(false);
   React.useEffect(() => {
     if (typeof highlightRemaining === "number") {
       setRemaining(highlightRemaining);
@@ -317,7 +318,7 @@ export default function Highlights({
     if (initialClips?.length) return;
     if (!autoRun || autoRanRef.current) return;
     autoRanRef.current = true;
-    if (remaining === 0) {
+    if (remaining === 0 && !unlimited) {
       setError(t("highlights.errorQuota"));
       return;
     }
@@ -357,7 +358,7 @@ export default function Highlights({
         return;
       }
     }
-    if (remaining === 0) {
+    if (remaining === 0 && !unlimited) {
       setError(t("highlights.errorQuota"));
       return;
     }
@@ -407,6 +408,7 @@ export default function Highlights({
       if (typeof data.highlight_remaining === "number") {
         setRemaining(data.highlight_remaining);
       }
+      if (data.unlimited === true) setUnlimited(true);
       setSource(nextSource);
       setLoaded(true);
       rememberHighlights(cacheKey, incoming, nextSource);
@@ -419,7 +421,7 @@ export default function Highlights({
 
   async function findMore() {
     if (loading || moreLoading || clips.length === 0) return;
-    if (remaining === 0) {
+    if (remaining === 0 && !unlimited) {
       setError(t("highlights.errorQuota"));
       return;
     }
@@ -459,6 +461,7 @@ export default function Highlights({
       if (typeof data.highlight_remaining === "number") {
         setRemaining(data.highlight_remaining);
       }
+      if (data.unlimited === true) setUnlimited(true);
 
       const incoming = Array.isArray(data.clips) ? (data.clips as Clip[]) : [];
       if (!incoming.length) {
@@ -531,7 +534,8 @@ export default function Highlights({
           {remaining !== null && (
             <span className="quota-pill">
               <Icon name="sparkles" size={13} />
-              {remaining} {t("highlights.quota")}
+              {unlimited ? t("studio.quotaUnlimited") : remaining}{" "}
+              {t("highlights.quota")}
             </span>
           )}
           {selectedClips.size > 0 && (
@@ -575,7 +579,7 @@ export default function Highlights({
               type="button"
               className="btn ghost"
               onClick={findMore}
-              disabled={loading || moreLoading || remaining === 0}
+              disabled={loading || moreLoading || (!unlimited && remaining === 0)}
             >
               <Icon name="plus" size={15} />
               {moreLoading ? t("highlights.findingMore") : t("highlights.more")}

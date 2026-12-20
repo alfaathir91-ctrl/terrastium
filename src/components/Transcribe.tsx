@@ -100,6 +100,7 @@ type TranscribeResult = {
 type Quota = {
   day: string;
   plan?: string;
+  unlimited?: boolean;
   tokens_limit: number;
   tokens_used: number;
   tokens_remaining: number;
@@ -1176,12 +1177,13 @@ export default function Transcribe() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [upload, busy, extracting, duration, result]);
 
-  const usedPct = quota
-    ? Math.min(
-        100,
-        Math.round((quota.seconds_used / Math.max(1, quota.seconds_limit)) * 100)
-      )
-    : 0;
+  const usedPct =
+    quota && !quota.unlimited
+      ? Math.min(
+          100,
+          Math.round((quota.seconds_used / Math.max(1, quota.seconds_limit)) * 100)
+        )
+      : 0;
 
   const ytEstimateSeconds =
     source?.kind === "youtube" && source.durationSeconds
@@ -1369,8 +1371,14 @@ export default function Transcribe() {
               {t("transcribe.quota")}
             </span>
             <span className="mono">
-              {Math.round(quota.tokens_remaining)} {t("transcribe.tokens")}{" "}
-              {t("transcribe.remaining")}
+              {quota.unlimited ? (
+                t("studio.quotaUnlimited")
+              ) : (
+                <>
+                  {Math.round(quota.tokens_remaining)} {t("transcribe.tokens")}{" "}
+                  {t("transcribe.remaining")}
+                </>
+              )}
             </span>
           </div>
           <div
@@ -1384,12 +1392,16 @@ export default function Transcribe() {
           </div>
           <div className="quota-foot">
             <span>
-              {quota.highlight_remaining} {t("highlights.quota")}
+              {quota.unlimited
+                ? t("studio.settings.unlimitedHint")
+                : `${quota.highlight_remaining} ${t("highlights.quota")}`}
             </span>
-            <span>
-              {t("transcribe.limit")} {Math.round(quota.tokens_limit)}{" "}
-              {t("transcribe.tokens")}
-            </span>
+            {!quota.unlimited && (
+              <span>
+                {t("transcribe.limit")} {Math.round(quota.tokens_limit)}{" "}
+                {t("transcribe.tokens")}
+              </span>
+            )}
           </div>
         </div>
       )}

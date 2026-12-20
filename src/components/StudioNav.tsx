@@ -5,6 +5,7 @@ import type { StudioView } from "../lib/studioTypes";
 type Quota = {
   tokens_remaining: number;
   tokens_limit: number;
+  unlimited?: boolean;
   plan?: string;
 } | null;
 
@@ -46,16 +47,17 @@ export default function StudioNav({
   className,
 }: Props) {
   const { t } = useLanguage();
-  const usedPct = quota
-    ? Math.min(
-        100,
-        Math.round(
-          ((quota.tokens_limit - quota.tokens_remaining) /
-            Math.max(1, quota.tokens_limit)) *
-            100
+  const usedPct =
+    quota && !quota.unlimited
+      ? Math.min(
+          100,
+          Math.round(
+            ((quota.tokens_limit - quota.tokens_remaining) /
+              Math.max(1, quota.tokens_limit)) *
+              100
+          )
         )
-      )
-    : 0;
+      : 0;
 
   return (
     <aside className={`studio-rail ${className || ""}`}>
@@ -116,7 +118,7 @@ export default function StudioNav({
             <div className="studio-rail-quota-row">
               <span>
                 {t("studio.nav.quota")}
-                {quota.plan
+                {quota.plan && !quota.unlimited
                   ? ` · ${
                       quota.plan === "ultra"
                         ? t("studio.settings.plan.ultra")
@@ -125,7 +127,9 @@ export default function StudioNav({
                   : ""}
               </span>
               <span className="mono">
-                {Math.round(quota.tokens_remaining)}
+                {quota.unlimited
+                  ? t("studio.quotaUnlimited")
+                  : Math.round(quota.tokens_remaining)}
               </span>
             </div>
             <div

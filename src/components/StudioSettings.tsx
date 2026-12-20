@@ -8,6 +8,7 @@ import type { GenSettings } from "./GenerationSettings";
 type Quota = {
   tokens_remaining: number;
   tokens_limit: number;
+  unlimited?: boolean;
   highlight_remaining: number;
   plan?: string;
 } | null;
@@ -106,16 +107,17 @@ export default function StudioSettings({
     window.location.replace("/login");
   }
 
-  const usedPct = quota
-    ? Math.min(
-        100,
-        Math.round(
-          ((quota.tokens_limit - quota.tokens_remaining) /
-            Math.max(1, quota.tokens_limit)) *
-            100
+  const usedPct =
+    quota && !quota.unlimited
+      ? Math.min(
+          100,
+          Math.round(
+            ((quota.tokens_limit - quota.tokens_remaining) /
+              Math.max(1, quota.tokens_limit)) *
+              100
+          )
         )
-      )
-    : 0;
+      : 0;
 
   return (
     <div className="settings-layout">
@@ -220,12 +222,16 @@ export default function StudioSettings({
           <>
             <div className="settings-quota-row">
               <strong className="mono">
-                {Math.round(quota.tokens_remaining)}
+                {quota.unlimited
+                  ? t("studio.quotaUnlimited")
+                  : Math.round(quota.tokens_remaining)}
               </strong>
               <span className="muted tiny">
-                {t("studio.settings.ofLimit", {
-                  limit: Math.round(quota.tokens_limit),
-                })}
+                {quota.unlimited
+                  ? t("studio.settings.unlimitedHint")
+                  : t("studio.settings.ofLimit", {
+                      limit: Math.round(quota.tokens_limit),
+                    })}
               </span>
             </div>
             <div
@@ -237,11 +243,13 @@ export default function StudioSettings({
             >
               <div style={{ width: `${usedPct}%` }} />
             </div>
-            <p className="muted tiny settings-hint">
-              {t("studio.settings.highlightsLeft", {
-                count: quota.tokens_remaining,
-              })}
-            </p>
+            {!quota.unlimited && (
+              <p className="muted tiny settings-hint">
+                {t("studio.settings.highlightsLeft", {
+                  count: quota.tokens_remaining,
+                })}
+              </p>
+            )}
             <p className="muted tiny settings-hint">
               {t("studio.settings.resetsAt")}
             </p>

@@ -498,6 +498,10 @@ function isDuplicateTitle(a, b) {
 var MAX_AUDIO_SECONDS = 300;
 var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 var PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 };
+var UNLIMITED_TOKENS = true;
+function tokenLimitFor(plan, unlimited = UNLIMITED_TOKENS) {
+  return unlimited ? Infinity : PLAN_TOKEN_LIMITS[plan];
+}
 var MAX_TRANSCRIPT_CHARS = 1e7;
 var MAX_TRANSCRIPT_SEGMENTS = 2e5;
 var MAX_SEGMENT_CHARS = 2e4;
@@ -1945,7 +1949,7 @@ async function handle(request, env, _ctx) {
       const plan = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, todayUTC(), session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
-      if (usage.tokens + 1 > PLAN_TOKEN_LIMITS[plan]) {
+      if (usage.tokens + 1 > tokenLimitFor(plan)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -2525,10 +2529,11 @@ async function handle(request, env, _ctx) {
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      const tokensRemaining = Math.max(0, tokensLimit - usage.tokens);
+      const tokensRemaining = UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens);
       return json({
         day,
         plan,
+        unlimited: UNLIMITED_TOKENS,
         tokens_limit: tokensLimit,
         tokens_used: usage.tokens,
         tokens_remaining: tokensRemaining,
@@ -2573,7 +2578,7 @@ async function handle(request, env, _ctx) {
         return json({ error: "Database unavailable." }, 503);
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      if (usage.tokens + transcribeTokens(duration) > tokensLimit) {
+      if (usage.tokens + transcribeTokens(duration) > tokenLimitFor(plan)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -2697,7 +2702,7 @@ async function handle(request, env, _ctx) {
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
       const cost = highlightTokens(count);
-      if (usage.tokens + cost > tokensLimit) {
+      if (usage.tokens + cost > tokenLimitFor(plan)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -2946,16 +2951,15 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
         source,
         ...clips.length ? {} : { warning: "no_valid_clips" },
         model: modelUsed,
-        highlight_remaining: Math.max(
-          0,
-          tokensLimit - usage.tokens - cost
-        ),
-        tokens_remaining: Math.max(0, tokensLimit - usage.tokens - cost)
+        unlimited: UNLIMITED_TOKENS,
+        highlight_remaining: UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost),
+        tokens_remaining: UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost)
       });
     }
     return json({ error: "Not Found" }, 404);
   }
 }
 export {
-  index_default as default
+  index_default as default,
+  tokenLimitFor
 };

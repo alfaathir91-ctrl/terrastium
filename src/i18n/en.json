@@ -518,6 +518,7 @@
       "highlights": "Highlights",
       "settings": "Settings",
       "quota": "Daily tokens",
+      "quotaUnlimited": "∞",
       "newImport": "New import",
       "replaceSource": "Replace source",
       "ofLimit": "of {limit} tokens",
@@ -552,6 +553,7 @@
       "statSegmentsMeta": "transcribed",
       "statClipsMeta": "ready to export",
       "statQuotaMeta": "{count} tokens left",
+      "statQuotaMetaUnlimited": "Unlimited for now",
       "recent": "Recent clips",
       "recentHint": "Top picks from this project",
       "openHighlights": "Open highlights",
@@ -606,6 +608,7 @@
       "accountEmpty": "Signed-in user",
       "limitEmpty": "Quota info unavailable",
       "highlightsLeft": "{count} tokens left today",
+      "unlimitedHint": "No daily limit right now.",
       "resetsAt": "Quota resets at 00:00 UTC.",
       "planLabel": "Plan",
       "plan": {
