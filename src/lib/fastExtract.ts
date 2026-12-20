@@ -78,7 +78,10 @@ export async function createFastExtractor(source: {
             audio: {
               codec: "opus",
               numberOfChannels: 1,
-              bitrate: 32_000,
+              // Quality over speed: 64 kbps mono is well above what speech
+              // transcription needs, and a 5-minute window still fits the
+              // 5 MB request limit (~2.4 MB).
+              bitrate: 64_000,
               forceTranscode: true,
             },
             showWarnings: false,
