@@ -1146,12 +1146,67 @@ function languageLabel(value: unknown) {
   return raw.slice(0, 40);
 }
 
+// Keep at most `cap` per-second samples: max per bin, spread over the whole
+// input. Returns the bin factor so peak spans can be scaled back to seconds.
+function downsampleMax(
+  values: number[],
+  cap: number
+): { values: number[]; factor: number } {
+  if (values.length <= cap) return { values, factor: 1 };
+  const factor = values.length / cap;
+  const out: number[] = [];
+  for (let i = 0; i < cap; i++) {
+    const from = Math.floor(i * factor);
+    const to = Math.min(
+      values.length,
+      Math.max(from + 1, Math.floor((i + 1) * factor))
+    );
+    let max = 0;
+    for (let j = from; j < to; j++) max = Math.max(max, values[j]);
+    out.push(max);
+  }
+  return { values: out, factor };
+}
+
+// Keep at most `cap` entries, evenly spaced over the whole list.
+function spreadEntries<T>(list: T[], cap: number): T[] {
+  if (list.length <= cap) return list;
+  const stride = Math.ceil(list.length / cap);
+  return list.filter((_, index) => index % stride === 0);
+}
+
+// Scale peak spans from downsampled bins back to seconds.
+function scaleSpans(spans: ClipSpan[], factor: number): ClipSpan[] {
+  if (factor === 1) return spans;
+  return spans.map((span) => ({
+    start: span.start * factor,
+    end: span.end * factor,
+  }));
+}
+
+// Light 3-point moving average: a single loud second should not form a peak.
+function smoothProfile(values: number[]): number[] {
+  if (values.length < 3) return values;
+  return values.map((value, index) => {
+    const prev = values[index - 1] ?? value;
+    const next = values[index + 1] ?? value;
+    return (prev + value + next) / 3;
+  });
+}
+
 const HOOK_WORDS = [
   "rahasia", "jangan", "kesalahan", "trik", "tips", "cara", "tahukah",
   "ternyata", "sebenarnya", "penting", "wajib", "hindari", "bahaya",
   "gratis", "terbukti", "stop", "hack", "mistake", "secret", "never",
   "how to", "best", "worst", "proven", "free", "truth",
 ];
+// Whole-word match so "secara" is not a "cara" hook and "biggest" not "best".
+const HOOK_WORD_RE = new RegExp(
+  `\\b(?:${HOOK_WORDS.map((word) =>
+    word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  ).join("|")})\\b`,
+  "i"
+);
 const STEP_RE = /\b(langkah|tahap|cara|tips|trik|strategi|step|steps)\b/;
 const SECOND_PERSON_RE = /\b(kamu|anda|kau|kalian|lo|lu|you|your)\b/;
 const EMOTION_RE = /\b(mengejutkan|kaget|takut|marah|sedih|senang|cinta|benci|gila|luar biasa|mantap|parah|sulit|bangga|malu|haru|shocking|crazy|amazing|hate|love|afraid|angry|sad|happy)\b/;
@@ -1211,7 +1266,7 @@ export function analyzeWindow(text: string, seconds: number) {
     tags.push("numbers");
     if (UNIT_RE.test(text)) score += 3;
   }
-  if (HOOK_WORDS.some((word) => head.includes(word))) {
+  if (HOOK_WORD_RE.test(head)) {
     score += 10;
     tags.push("hook");
   }
@@ -1291,10 +1346,11 @@ export function bestHookSentence(text: string, maxLength: number): string {
     .split(/(?<=[.!?…])\s+|\n+/)
     .map((sentence) => sentence.trim())
     .filter((sentence) => sentence.length >= 12);
+  const cased = hasCasing(text);
   let best = "";
   let bestScore = -Infinity;
   for (const sentence of sentences.slice(0, 10)) {
-    const score = hookStrength(sentence);
+    const score = hookStrength(sentence, cased);
     if (score > bestScore) {
       bestScore = score;
       best = sentence;
@@ -1350,7 +1406,7 @@ const RESULT_OPENER =
   /^(your (blood sugar|stress|sleep|energy|focus|mood|health|weight|productivity)|the (result|effect|benefit)|this (means|is why|happens)|that (means|is why|happens)|as a result|because of (this|that)|which means|it (helps|works|means)|gula darah|kadar gula|otak kita|hasilnya|alhasil|efeknya|dampaknya|itu berarti|ini berarti|itu sebabnya)\b/i;
 
 /** Rough stand-alone hook quality of a clip's opening line. */
-export function hookStrength(text: string): number {
+export function hookStrength(text: string, cased = true): number {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   const lower = trimmed.toLowerCase();
@@ -1361,19 +1417,25 @@ export function hookStrength(text: string): number {
   if (SECOND_PERSON_RE.test(lower)) score += 4;
   if (STEP_RE.test(lower) || startsNewTopic(trimmed)) score += 3;
   if (EMOTION_RE.test(lower)) score += 3;
-  if (HOOK_WORDS.some((word) => head.includes(word))) score += 4;
+  if (HOOK_WORD_RE.test(head)) score += 4;
   if (STAKES_RE.test(lower)) score += 3;
   if (PAYOFF_RE.test(lower)) score += 2;
-  if (opensMidThought(trimmed)) score -= 10;
+  if (opensMidThought(trimmed, cased)) score -= 10;
   if (OUTRO_START.test(trimmed)) score -= 8;
   return score;
 }
 
-function opensMidThought(text: string) {
+// All-lowercase ASR output: a leading lowercase letter says nothing about
+// starting mid-thought, so callers turn the casing check off.
+function hasCasing(text: string) {
+  return /\p{Lu}/u.test(text);
+}
+
+function opensMidThought(text: string, cased = true) {
   const trimmed = text.trim();
   if (!trimmed) return false;
   const core = trimmed.replace(/^[^\p{L}\p{N}]+/u, "");
-  if (/^\p{Ll}/u.test(core)) return true;
+  if (cased && /^\p{Ll}/u.test(core)) return true;
   return CONTINUATION_START.test(trimmed);
 }
 
@@ -1404,7 +1466,8 @@ function fitWindow(
   startIndex: number,
   endIndex: number,
   duration: number,
-  range: ClipRange
+  range: ClipRange,
+  cased = true
 ) {
   let startIdx = startIndex;
   let endIdx = Math.min(endIndex, segments.length - 1);
@@ -1428,7 +1491,7 @@ function fitWindow(
 
   // Pull in up to two setup lines when the window would open mid-thought.
   let contextLines = 0;
-  while (startIdx > 0 && contextLines < 2 && opensMidThought(segments[startIdx].text)) {
+  while (startIdx > 0 && contextLines < 2 && opensMidThought(segments[startIdx].text, cased)) {
     const prevStart = segments[startIdx - 1].start;
     if (end - prevStart > range.max) break;
     startIdx--;
@@ -1546,9 +1609,10 @@ export function rankClips(
   // Prefer clips whose first spoken line works as a stand-alone hook.
   const hookBonus = new Map<ClipCandidate, number>();
   if (segments?.length) {
+    const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
       const line = segments.find((segment) => segment.end > clip.start);
-      hookBonus.set(clip, hookStrength(line?.text || ""));
+      hookBonus.set(clip, hookStrength(line?.text || "", cased));
     }
   }
   const effectiveScore = (clip: ClipCandidate) =>
@@ -1564,6 +1628,37 @@ export function rankClips(
     kept.some((other) => clip.start < other.end && clip.end > other.start);
 
   const kept: ClipCandidate[] = [];
+  const keptWords: Set<string>[] = [];
+  const keptTexts: string[] = [];
+  const textOf = (clip: ClipCandidate) =>
+    (segments || [])
+      .filter((segment) => segment.end > clip.start && segment.start < clip.end)
+      .map((segment) => segment.text)
+      .join(" ");
+  const isDuplicate = (clip: ClipCandidate) => {
+    const words = segments ? clipWordSet(clip, segments) : new Set<string>();
+    if (
+      words.size >= 4 &&
+      keptWords.some(
+        (w) =>
+          jaccardSimilarity(words, w) >= 0.55 || overlapCoefficient(words, w) >= 0.8
+      )
+    ) {
+      return true;
+    }
+    const clipText = textOf(clip);
+    if (keptTexts.some((text) => trigramSimilarity(text, clipText) >= 0.65)) {
+      return true;
+    }
+    return kept.some((other) => isDuplicateTitle(other.title, clip.title));
+  };
+  const remember = (clip: ClipCandidate) => {
+    kept.push(clip);
+    if (segments) {
+      keptWords.push(clipWordSet(clip, segments));
+      keptTexts.push(textOf(clip));
+    }
+  };
   // Spread across the timeline: a long video should not return five clips
   // from the same three-minute stretch. The fill pass below ignores this, so
   // short videos still get every requested clip.
@@ -1574,8 +1669,6 @@ export function rankClips(
   // drop near-duplicates — the same moment retold at another timestamp, or
   // the same clip under a new title.
   if (segments?.length) {
-    const keptWords: Set<string>[] = [];
-    const keptTexts: string[] = [];
     for (const clip of sorted) {
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
@@ -1588,38 +1681,36 @@ export function rankClips(
       ) {
         continue;
       }
-      const words = clipWordSet(clip, segments);
-      if (
-        words.size >= 4 &&
-        keptWords.some(
-          (w) =>
-            jaccardSimilarity(words, w) >= 0.55 || overlapCoefficient(words, w) >= 0.8
-        )
-      ) {
-        continue;
-      }
-      const clipText = segments
-        .filter((segment) => segment.end > clip.start && segment.start < clip.end)
-        .map((segment) => segment.text)
-        .join(" ");
-      if (keptTexts.some((text) => trigramSimilarity(text, clipText) >= 0.65)) {
-        continue;
-      }
-      if (kept.some((other) => isDuplicateTitle(other.title, clip.title))) {
-        continue;
-      }
-      kept.push(clip);
-      keptWords.push(words);
-      keptTexts.push(clipText);
+      if (isDuplicate(clip)) continue;
+      remember(clip);
       buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
     }
   }
-  // Fill any remaining slots with the best-ranked leftovers.
-  for (const clip of sorted) {
-    if (kept.length >= count) break;
-    if (kept.includes(clip)) continue;
-    if (unusable(clip, kept)) continue;
-    kept.push(clip);
+  // Fill pass with the same gates (slightly looser speech density). The
+  // ungated fill below only runs when nothing survived these gates.
+  let gatedFill = 0;
+  if (segments?.length) {
+    for (const clip of sorted) {
+      if (kept.length >= count) break;
+      if (kept.includes(clip)) continue;
+      if (unusable(clip, kept)) continue;
+      if (speechDensity(clip.start, clip.end, segments) < 0.35) continue;
+      if (badVisual.length && badVisualFraction(clip, badVisual) > 0.5) {
+        continue;
+      }
+      if (isDuplicate(clip)) continue;
+      remember(clip);
+      gatedFill++;
+    }
+  }
+  // Last resort: fill any remaining slots with the best-ranked leftovers.
+  if (gatedFill === 0) {
+    for (const clip of sorted) {
+      if (kept.length >= count) break;
+      if (kept.includes(clip)) continue;
+      if (unusable(clip, kept)) continue;
+      kept.push(clip);
+    }
   }
   return kept;
 }
@@ -1653,6 +1744,9 @@ export function normalizeClips(
     .map((segment) => segment.text)
     .join(" ")
     .toLowerCase();
+  const cased = segments.some((segment) => hasCasing(segment.text));
+  // Real word timings, when the transcript provides them.
+  const words: WordTiming[] = segments.flatMap((segment) => segment.words ?? []);
 
   for (const [itemIndex, item] of list.entries()) {
     const meta =
@@ -1669,9 +1763,22 @@ export function normalizeClips(
       Number.isFinite(rawEnd) &&
       rawEnd > rawStart
     ) {
-      // Preferred schema: seconds, then snap to the transcript's segment boundaries.
-      startIndex = indexFromSeconds(segments, rawStart);
-      endIndex = endIndexFromSeconds(segments, rawEnd);
+      // Preferred schema: seconds. Snap to real word boundaries when the
+      // transcript has them, otherwise to segment boundaries.
+      let startAt = rawStart;
+      let endAt = rawEnd;
+      if (words.length) {
+        const startWord =
+          words.find((w) => w.end > rawStart) ?? words[words.length - 1];
+        const endWord =
+          [...words].reverse().find((w) => w.start < rawEnd) ?? words[0];
+        startAt = startWord.start;
+        endAt = endWord.end;
+      }
+      startAt = Math.max(0, Math.min(startAt, duration));
+      endAt = Math.max(startAt, Math.min(endAt, duration));
+      startIndex = indexFromSeconds(segments, startAt);
+      endIndex = endIndexFromSeconds(segments, endAt);
     } else {
       startIndex = Number(item?.start_index);
       endIndex = Number(item?.end_index);
@@ -1682,7 +1789,7 @@ export function normalizeClips(
       continue;
     }
 
-    let window = fitWindow(segments, startIndex, endIndex, duration, range);
+    let window = fitWindow(segments, startIndex, endIndex, duration, range, cased);
     if (!window) continue;
     if (scenes.length) {
       const adjusted = adjustWindowForScenes(
@@ -1701,7 +1808,8 @@ export function normalizeClips(
             adjusted.startIndex,
             adjusted.endIndex,
             duration,
-            range
+            range,
+            cased
           ) || window;
       }
     }
@@ -1722,7 +1830,8 @@ export function normalizeClips(
             adjusted.startIndex,
             adjusted.endIndex,
             duration,
-            range
+            range,
+            cased
           ) || window;
       }
     }
@@ -1731,14 +1840,15 @@ export function normalizeClips(
     // mid-sentence (fitWindow keeps the result inside the duration range).
     if (
       window.startIndex > 0 &&
-      opensMidThought(segments[window.startIndex].text)
+      opensMidThought(segments[window.startIndex].text, cased)
     ) {
       const shifted = fitWindow(
         segments,
         window.startIndex - 1,
         window.endIndex,
         duration,
-        range
+        range,
+        cased
       );
       if (shifted) window = shifted;
     }
@@ -1751,7 +1861,8 @@ export function normalizeClips(
         window.startIndex,
         window.endIndex + 1,
         duration,
-        range
+        range,
+        cased
       );
       if (shifted) window = shifted;
     }
@@ -1833,6 +1944,15 @@ export function normalizeClips(
       new Set([...matchedKeywords, ...topKeywords(text, 5)])
     ).slice(0, 5);
 
+    // Keep the model's hook only when it really appears in the clip text;
+    // otherwise buildCandidate falls back to the best sentence.
+    const modelHook = cleanText(item?.hook ?? meta?.hook, 500);
+    const hook =
+      modelHook &&
+      text.toLowerCase().includes(modelHook.slice(0, 24).toLowerCase())
+        ? modelHook
+        : undefined;
+
     clips.push(
       buildCandidate({
         text,
@@ -1842,7 +1962,7 @@ export function normalizeClips(
         tags: signal.tags,
         origin: "ai",
         title: item?.title ?? meta?.title,
-        hook: item?.hook ?? meta?.hook,
+        hook,
         reason: item?.reason ?? meta?.reason,
         emoji: item?.emoji ?? meta?.emoji,
         keywords,
@@ -1980,6 +2100,7 @@ export function heuristicClips(
 ) {
   const candidates: ClipCandidate[] = [];
   const seen = new Set<string>();
+  const cased = segments.some((segment) => hasCasing(segment.text));
   const target = Math.min(
     range.max,
     range.min + Math.round((range.max - range.min) * 0.2)
@@ -2052,7 +2173,7 @@ export function heuristicClips(
 
     const signal = analyzeWindow(text, seconds);
     let score = signal.score;
-    if (i > 0 && opensMidThought(segments[i].text)) score -= 10;
+    if (i > 0 && opensMidThought(segments[i].text, cased)) score -= 10;
     if (endsMidSentence(segments[endIdx].text)) score -= 6;
     candidates.push(
       buildCandidate({
@@ -3121,17 +3242,19 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
             item.end > item.start
         );
       // Scene cuts detected in the browser during extraction (optional).
-      const scenes: number[] = (Array.isArray(body?.scenes) ? body.scenes : [])
-        .map((value: any) => Number(value))
-        .filter(
-          (value: number) => Number.isFinite(value) && value >= 0 && value <= duration
-        )
-        .sort((a: number, b: number) => a - b)
-        .filter(
-          (value: number, index: number, arr: number[]) =>
-            index === 0 || value - arr[index - 1] > 0.25
-        )
-        .slice(0, 500);
+      const scenes: number[] = spreadEntries(
+        (Array.isArray(body?.scenes) ? body.scenes : [])
+          .map((value: any) => Number(value))
+          .filter(
+            (value: number) => Number.isFinite(value) && value >= 0 && value <= duration
+          )
+          .sort((a: number, b: number) => a - b)
+          .filter(
+            (value: number, index: number, arr: number[]) =>
+              index === 0 || value - arr[index - 1] > 0.25
+          ),
+        500
+      );
       const silences = computeSilenceRanges(segments);
       const silenceGuidance = silences.length
         ? `Long pauses/silences (>0.8s) occur at: ${silences
@@ -3147,58 +3270,68 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         : "";
       // Visual-quality ranges and per-second audio energy from the browser
       // extraction (optional; empty for audio-only sources).
-      const badVisual: BadVisualRange[] = (
-        Array.isArray(body?.badVisual) ? body.badVisual : []
-      )
-        .map((item: any) => ({
-          start: Number(item?.start),
-          end: Number(item?.end),
-          reason: (item?.reason === "blurry" ? "blurry" : "dark") as
-            | "dark"
-            | "blurry",
-        }))
-        .filter(
-          (r: BadVisualRange) =>
-            Number.isFinite(r.start) &&
-            Number.isFinite(r.end) &&
-            r.start >= 0 &&
-            r.end > r.start &&
-            r.end <= duration
-        )
-        .sort((a: BadVisualRange, b: BadVisualRange) => a.start - b.start)
-        .slice(0, 200);
-      const energyProfile: number[] = (
-        Array.isArray(body?.energy) ? body.energy : []
-      )
-        .slice(0, 1800)
-        .map((value: any) => {
-          const n = Number(value);
-          return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-        });
-      const energyPeaks = findEnergyPeaks(energyProfile);
-      const poseProfile: number[] = (
-        Array.isArray(body?.pose) ? body.pose : []
-      )
-        .slice(0, 1800)
-        .map((value: any) => {
-          const n = Number(value);
-          return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-        });
-      const posePeaks = findEnergyPeaks(poseProfile);
-      const objectRanges = summarizeObjectRanges(
-        (Array.isArray(body?.objects) ? body.objects : [])
-          .slice(0, 1800)
+      const badVisual: BadVisualRange[] = spreadEntries(
+        (Array.isArray(body?.badVisual) ? body.badVisual : [])
           .map((item: any) => ({
-            t: Number(item?.t),
-            objects: (Array.isArray(item?.objects) ? item.objects : [])
-              .slice(0, 3)
-              .map((label: any) => String(label || "").trim().slice(0, 24))
-              .filter(Boolean),
+            start: Number(item?.start),
+            end: Number(item?.end),
+            reason: (item?.reason === "blurry" ? "blurry" : "dark") as
+              | "dark"
+              | "blurry",
           }))
           .filter(
-            (entry: ObjectProfileEntry) =>
-              Number.isFinite(entry.t) && entry.t >= 0 && entry.t <= duration
+            (r: BadVisualRange) =>
+              Number.isFinite(r.start) &&
+              Number.isFinite(r.end) &&
+              r.start >= 0 &&
+              r.end > r.start &&
+              r.end <= duration
           )
+          .sort((a: BadVisualRange, b: BadVisualRange) => a.start - b.start),
+        200
+      );
+      const energy = downsampleMax(
+        (Array.isArray(body?.energy) ? body.energy : []).map((value: any) => {
+          const n = Number(value);
+          return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+        }),
+        1800
+      );
+      const energyPeaks = scaleSpans(
+        findEnergyPeaks(
+          energy.factor > 1 ? smoothProfile(energy.values) : energy.values
+        ),
+        energy.factor
+      );
+      const pose = downsampleMax(
+        (Array.isArray(body?.pose) ? body.pose : []).map((value: any) => {
+          const n = Number(value);
+          return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+        }),
+        1800
+      );
+      const posePeaks = scaleSpans(
+        findEnergyPeaks(
+          pose.factor > 1 ? smoothProfile(pose.values) : pose.values
+        ),
+        pose.factor
+      );
+      const objectRanges = summarizeObjectRanges(
+        spreadEntries(
+          (Array.isArray(body?.objects) ? body.objects : [])
+            .map((item: any) => ({
+              t: Number(item?.t),
+              objects: (Array.isArray(item?.objects) ? item.objects : [])
+                .slice(0, 3)
+                .map((label: any) => String(label || "").trim().slice(0, 24))
+                .filter(Boolean),
+            }))
+            .filter(
+              (entry: ObjectProfileEntry) =>
+                Number.isFinite(entry.t) && entry.t >= 0 && entry.t <= duration
+            ),
+          1800
+        )
       );
       const poseGuidance = posePeaks.length
         ? `Strong body-motion activity peaks around: ${posePeaks

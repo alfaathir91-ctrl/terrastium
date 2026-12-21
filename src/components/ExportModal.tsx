@@ -121,11 +121,12 @@ export default function ExportModal({
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (running) return;
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, running]);
 
   // Closing the tab stops the render (browsers cannot continue it), so warn
   // instead of silently losing the export.
@@ -270,93 +271,6 @@ export default function ExportModal({
 
         <p className="muted">{t("export.subtitle")}</p>
 
-        <div className="trim-block">
-          <span className="muted tiny" id="export-trim-label">
-            {t("export.trimTitle")}
-          </span>
-          <div className="trim-track" aria-hidden="true">
-            <span
-              className="trim-selection"
-              style={{
-                left: `${(trimStart / trimMax) * 100}%`,
-                width: `${((trimEnd - trimStart) / trimMax) * 100}%`,
-              }}
-            />
-          </div>
-          <div className="trim-sliders">
-            <label className="trim-slider">
-              <span>{t("export.trimStart")}</span>
-              <input
-                type="range"
-                min={0}
-                max={trimMax}
-                step={0.1}
-                value={trimStart}
-                disabled={running}
-                onChange={(event) => onTrimStart(Number(event.target.value))}
-                aria-label={t("export.trimStart")}
-              />
-              <input
-                className="trim-number mono"
-                type="number"
-                min={0}
-                max={trimMax}
-                step={0.1}
-                value={trimStart.toFixed(1)}
-                disabled={running}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  if (Number.isFinite(next)) onTrimStart(next);
-                }}
-                aria-label={t("export.trimStart")}
-              />
-            </label>
-            <label className="trim-slider">
-              <span>{t("export.trimEnd")}</span>
-              <input
-                type="range"
-                min={0}
-                max={trimMax}
-                step={0.1}
-                value={trimEnd}
-                disabled={running}
-                onChange={(event) => onTrimEnd(Number(event.target.value))}
-                aria-label={t("export.trimEnd")}
-              />
-              <input
-                className="trim-number mono"
-                type="number"
-                min={0}
-                max={trimMax}
-                step={0.1}
-                value={trimEnd.toFixed(1)}
-                disabled={running}
-                onChange={(event) => {
-                  const next = Number(event.target.value);
-                  if (Number.isFinite(next)) onTrimEnd(next);
-                }}
-                aria-label={t("export.trimEnd")}
-              />
-            </label>
-          </div>
-          <div className="trim-foot">
-            <span className="muted tiny">
-              {t("export.trimDuration", {
-                seconds: (trimEnd - trimStart).toFixed(1),
-                total: trimMax.toFixed(1),
-              })}
-            </span>
-            <button
-              type="button"
-              className="btn ghost trim-reset"
-              onClick={resetTrim}
-              disabled={running}
-            >
-              {t("export.trimReset")}
-            </button>
-          </div>
-        </div>
-
         <div className="style-row">
           <span className="muted tiny" id="export-style-label">
             {t("export.style")}
@@ -369,99 +283,221 @@ export default function ExportModal({
           />
         </div>
 
-        <div className="style-row export-field-row">
-          <label className="export-field">
-            <span className="muted tiny">{t("export.headline")}</span>
-            <input
-              className="trim-input"
-              value={headline}
-              maxLength={90}
-              onChange={(event) => setHeadline(event.target.value)}
-              disabled={running}
-              placeholder={t("export.headlinePlaceholder")}
-            />
-          </label>
-        </div>
+        <details className="export-advanced">
+          <summary>
+            <span>{t("export.advanced")}</span>
+            <span className="muted tiny">{t("export.advancedHint")}</span>
+          </summary>
 
-        <div className="style-row export-field-row">
-          <label className="export-field">
-            <span className="muted tiny">{t("export.emoji")}</span>
-            <select
-              className="trim-input export-select"
-              value={emojiMode}
-              onChange={(event) =>
-                setEmojiMode(event.target.value as "" | EmojiMode)
-              }
-              disabled={running}
-            >
-              <option value="">{t("export.emojiDefault")}</option>
-              <option value="none">{t("export.emojiNone")}</option>
-              <option value="auto">{t("export.emojiAuto")}</option>
-              <option value="start">{t("export.emojiStart")}</option>
-              <option value="end">{t("export.emojiEnd")}</option>
-              <option value="both">{t("export.emojiBoth")}</option>
-            </select>
-          </label>
-        </div>
-
-        {kind === "video" && (
-          <div className="style-row export-field-row">
-            <span className="muted tiny">{t("export.reframe")}</span>
-            <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
-              {(
-                [
-                  [-0.55, "export.reframeLeft", "left"],
-                  [0, "export.reframeCenter", "center"],
-                  [0.55, "export.reframeRight", "right"],
-                ] as const
-              ).map(([value, key, id]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
-                  aria-pressed={offsetX === value}
-                  onClick={() => setOffsetX(value)}
+          <div className="trim-block">
+            <span className="muted tiny" id="export-trim-label">
+              {t("export.trimTitle")}
+            </span>
+            <div className="trim-track" aria-hidden="true">
+              <span
+                className="trim-selection"
+                style={{
+                  left: `${(trimStart / trimMax) * 100}%`,
+                  width: `${((trimEnd - trimStart) / trimMax) * 100}%`,
+                }}
+              />
+            </div>
+            <div className="trim-sliders">
+              <label className="trim-slider">
+                <span>{t("export.trimStart")}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={trimMax}
+                  step={0.1}
+                  value={trimStart}
                   disabled={running}
-                >
-                  {t(key)}
-                </button>
-              ))}
+                  onChange={(event) => onTrimStart(Number(event.target.value))}
+                  aria-label={t("export.trimStart")}
+                />
+                <input
+                  className="trim-number mono"
+                  type="number"
+                  min={0}
+                  max={trimMax}
+                  step={0.1}
+                  value={trimStart.toFixed(1)}
+                  disabled={running}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (Number.isFinite(next)) onTrimStart(next);
+                  }}
+                  aria-label={t("export.trimStart")}
+                />
+              </label>
+              <label className="trim-slider">
+                <span>{t("export.trimEnd")}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={trimMax}
+                  step={0.1}
+                  value={trimEnd}
+                  disabled={running}
+                  onChange={(event) => onTrimEnd(Number(event.target.value))}
+                  aria-label={t("export.trimEnd")}
+                />
+                <input
+                  className="trim-number mono"
+                  type="number"
+                  min={0}
+                  max={trimMax}
+                  step={0.1}
+                  value={trimEnd.toFixed(1)}
+                  disabled={running}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (Number.isFinite(next)) onTrimEnd(next);
+                  }}
+                  aria-label={t("export.trimEnd")}
+                />
+              </label>
+            </div>
+            <div className="trim-foot">
+              <span className="muted tiny">
+                {t("export.trimDuration", {
+                  seconds: (trimEnd - trimStart).toFixed(1),
+                  total: trimMax.toFixed(1),
+                })}
+              </span>
+              <button
+                type="button"
+                className="btn ghost trim-reset"
+                onClick={resetTrim}
+                disabled={running}
+              >
+                {t("export.trimReset")}
+              </button>
             </div>
           </div>
-        )}
 
-        {baseCues.length > 0 && (
-          <details className="caption-edit">
-            <summary>
-              <span>{t("export.captionsEdit")}</span>
-              <span className="muted tiny">{t("export.captionsHint")}</span>
-            </summary>
-            <div className="caption-edit-list">
-              {baseCues.map((cue, index) => (
-                <label className="caption-edit-row" key={`${cue.start}-${index}`}>
-                  <span className="mono muted tiny">
-                    {formatTime(cue.start)}–{formatTime(cue.end)}
-                  </span>
-                  <input
-                    className="trim-input"
-                    value={cueTexts?.[index] ?? cue.text}
-                    onChange={(event) => {
-                      const value = event.target.value;
-                      setCueTexts((prev) => {
-                        const next = baseCues.map(
-                          (item, j) => prev?.[j] ?? item.text
-                        );
-                        next[index] = value;
-                        return next;
-                      });
-                    }}
+          <div className="style-row export-field-row">
+            <label className="export-field">
+              <span className="muted tiny">{t("export.headline")}</span>
+              <input
+                className="trim-input"
+                value={headline}
+                maxLength={90}
+                onChange={(event) => setHeadline(event.target.value)}
+                disabled={running}
+                placeholder={t("export.headlinePlaceholder")}
+              />
+            </label>
+          </div>
+
+          <div className="style-row export-field-row">
+            <label className="export-field">
+              <span className="muted tiny">{t("export.emoji")}</span>
+              <select
+                className="trim-input export-select"
+                value={emojiMode}
+                onChange={(event) =>
+                  setEmojiMode(event.target.value as "" | EmojiMode)
+                }
+                disabled={running}
+              >
+                <option value="">{t("export.emojiDefault")}</option>
+                <option value="none">{t("export.emojiNone")}</option>
+                <option value="auto">{t("export.emojiAuto")}</option>
+                <option value="start">{t("export.emojiStart")}</option>
+                <option value="end">{t("export.emojiEnd")}</option>
+                <option value="both">{t("export.emojiBoth")}</option>
+              </select>
+            </label>
+          </div>
+
+          {kind === "video" && (
+            <div className="style-row export-field-row">
+              <span className="muted tiny">{t("export.reframe")}</span>
+              <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
+                {(
+                  [
+                    [-0.55, "export.reframeLeft", "left"],
+                    [0, "export.reframeCenter", "center"],
+                    [0.55, "export.reframeRight", "right"],
+                  ] as const
+                ).map(([value, key, id]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
+                    aria-pressed={offsetX === value}
+                    onClick={() => setOffsetX(value)}
                     disabled={running}
-                  />
-                </label>
-              ))}
+                  >
+                    {t(key)}
+                  </button>
+                ))}
+              </div>
             </div>
-          </details>
-        )}
+          )}
+
+          {baseCues.length > 0 && (
+            <details className="caption-edit">
+              <summary>
+                <span>{t("export.captionsEdit")}</span>
+                <span className="muted tiny">{t("export.captionsHint")}</span>
+              </summary>
+              <div className="caption-edit-list">
+                {baseCues.map((cue, index) => (
+                  <label className="caption-edit-row" key={`${cue.start}-${index}`}>
+                    <span className="mono muted tiny">
+                      {formatTime(cue.start)}–{formatTime(cue.end)}
+                    </span>
+                    <input
+                      className="trim-input"
+                      value={cueTexts?.[index] ?? cue.text}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setCueTexts((prev) => {
+                          const next = baseCues.map(
+                            (item, j) => prev?.[j] ?? item.text
+                          );
+                          next[index] = value;
+                          return next;
+                        });
+                      }}
+                      disabled={running}
+                    />
+                  </label>
+                ))}
+              </div>
+            </details>
+          )}
+
+          <div className="style-row">
+            <label className="rights-check">
+              <input
+                type="checkbox"
+                checked={fast}
+                onChange={(event) => setFast(event.target.checked)}
+                disabled={running}
+              />
+              <span>{t("export.fast")}</span>
+            </label>
+            <span className="muted tiny">{t("export.fastHint")}</span>
+          </div>
+
+          {kind === "video" && (
+            <div className="style-row">
+              <label className="rights-check">
+                <input
+                  type="checkbox"
+                  checked={tracking}
+                  onChange={(event) => setTracking(event.target.checked)}
+                  disabled={running}
+                />
+                <span>{t("export.tracking")}</span>
+              </label>
+              <span className="muted tiny">{t("export.trackingHint")}</span>
+            </div>
+          )}
+        </details>
 
         <div className="style-row export-field-row">
           <label className="export-field">
@@ -488,34 +524,6 @@ export default function ExportModal({
             })}
           </span>
         </div>
-
-        <div className="style-row">
-          <label className="rights-check">
-            <input
-              type="checkbox"
-              checked={fast}
-              onChange={(event) => setFast(event.target.checked)}
-              disabled={running}
-            />
-            <span>{t("export.fast")}</span>
-          </label>
-          <span className="muted tiny">{t("export.fastHint")}</span>
-        </div>
-
-        {kind === "video" && (
-          <div className="style-row">
-            <label className="rights-check">
-              <input
-                type="checkbox"
-                checked={tracking}
-                onChange={(event) => setTracking(event.target.checked)}
-                disabled={running}
-              />
-              <span>{t("export.tracking")}</span>
-            </label>
-            <span className="muted tiny">{t("export.trackingHint")}</span>
-          </div>
-        )}
 
         {kind === "video" && (
           <div className="style-row export-field-row">

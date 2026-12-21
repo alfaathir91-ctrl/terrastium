@@ -262,6 +262,23 @@ export class LayoutPlanner {
 }
 
 /**
+ * Gameplay + facecam framing for an output size. Vertical output stacks the
+ * gameplay panel (58% of the available height) above the facecam with a small
+ * gap; landscape output keeps them side by side. `seamY` is the height
+ * fraction of the divider, where a caption reads without covering a face.
+ */
+export function gameplayLayout(
+  width: number,
+  height: number
+): { vertical: boolean; seamY: number } {
+  const vertical = height >= width;
+  const gap = Math.max(4, Math.round(Math.min(width, height) * 0.014));
+  if (!vertical) return { vertical, seamY: 0.5 };
+  const gameH = Math.round((height - gap) * 0.58);
+  return { vertical, seamY: (gameH + gap / 2) / height };
+}
+
+/**
  * Caption baseline for a layout. Multi-panel layouts put the caption on the
  * seam between panels; single-panel layouts keep the style's own position.
  */
@@ -274,13 +291,17 @@ export function layoutCaptionY(
   const vertical = height >= width;
   switch (layout) {
     case "split":
-      return 0.5;
+      // Landscape split is side by side, so the middle of the frame crosses
+      // both speakers' faces; only stacked (vertical) panels meet at 0.5.
+      return vertical ? 0.5 : baseY;
     case "three":
       return 0.5;
     case "four":
       return 0.5;
-    case "gameplay":
-      return vertical ? 0.56 : baseY;
+    case "gameplay": {
+      const gameplay = gameplayLayout(width, height);
+      return gameplay.vertical ? gameplay.seamY : baseY;
+    }
     default:
       return baseY;
   }

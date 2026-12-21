@@ -313,15 +313,33 @@ function computeSilenceRanges(segments, minGapSeconds = 0.8) {
   }
   return ranges;
 }
+function unionCoverage(start, end, ranges) {
+  const clipped = [];
+  for (const r of ranges) {
+    const a = Math.max(r.start, start);
+    const b = Math.min(r.end, end);
+    if (b > a) clipped.push({ start: a, end: b });
+  }
+  if (!clipped.length) return 0;
+  clipped.sort((x, y) => x.start - y.start);
+  let covered = 0;
+  let runStart = clipped[0].start;
+  let runEnd = clipped[0].end;
+  for (let i = 1; i < clipped.length; i++) {
+    const r = clipped[i];
+    if (r.start <= runEnd) {
+      if (r.end > runEnd) runEnd = r.end;
+    } else {
+      covered += runEnd - runStart;
+      runStart = r.start;
+      runEnd = r.end;
+    }
+  }
+  return covered + runEnd - runStart;
+}
 function speechDensity(start, end, segments) {
   if (end <= start) return 0;
-  let covered = 0;
-  for (const segment of segments) {
-    const a = Math.max(segment.start, start);
-    const b = Math.min(segment.end, end);
-    if (b > a) covered += b - a;
-  }
-  return Math.min(1, covered / (end - start));
+  return Math.min(1, unionCoverage(start, end, segments) / (end - start));
 }
 function adjustWindowForScenes(segments, startIndex, endIndex, scenes, guardSeconds = 0.7) {
   let s = startIndex;
@@ -333,7 +351,9 @@ function adjustWindowForScenes(segments, startIndex, endIndex, scenes, guardSeco
     const beforeE = e;
     const startTime = segments[s].start;
     for (const cut of scenes) {
-      if (startTime > cut && startTime < cut + guardSeconds) {
+      const afterCut = startTime > cut && startTime < cut + guardSeconds;
+      const beforeCut = startTime >= cut - guardSeconds && startTime < cut;
+      if (afterCut || beforeCut) {
         let j = s + 1;
         while (j <= e && segments[j].start < cut + guardSeconds) j++;
         if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
@@ -342,7 +362,9 @@ function adjustWindowForScenes(segments, startIndex, endIndex, scenes, guardSeco
     }
     const endTime = segments[e].end;
     for (const cut of scenes) {
-      if (endTime > cut - guardSeconds && endTime <= cut) {
+      const beforeCut = endTime > cut - guardSeconds && endTime <= cut;
+      const afterCut = endTime > cut && endTime <= cut + guardSeconds;
+      if (beforeCut || afterCut) {
         let j = e - 1;
         while (j >= s && segments[j].end > cut - guardSeconds) j--;
         if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
@@ -416,13 +438,7 @@ function adjustWindowForBadVisuals(segments, startIndex, endIndex, bad) {
 }
 function rangeCoverageFraction(start, end, ranges) {
   if (end <= start || !ranges?.length) return 0;
-  let covered = 0;
-  for (const r of ranges) {
-    const a = Math.max(r.start, start);
-    const b = Math.min(r.end, end);
-    if (b > a) covered += b - a;
-  }
-  return Math.min(1, covered / (end - start));
+  return Math.min(1, unionCoverage(start, end, ranges) / (end - start));
 }
 function badVisualFraction(clip, bad) {
   return rangeCoverageFraction(clip.start, clip.end, bad);
@@ -493,6 +509,7 @@ function isDuplicateTitle(a, b) {
   if (!x || !y) return false;
   return x === y || x.length > 8 && y.includes(x) || y.length > 8 && x.includes(y);
 }
+var MIN_SHARED_TRIGRAMS = 12;
 function trigramSimilarity(a, b) {
   const grams = (value) => {
     const clean = ` ${value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim()} `;
@@ -505,6 +522,7 @@ function trigramSimilarity(a, b) {
   if (!x.size || !y.size) return 0;
   let shared = 0;
   for (const gram of x) if (y.has(gram)) shared += 1;
+  if (shared < MIN_SHARED_TRIGRAMS) return 0;
   return shared / Math.min(x.size, y.size);
 }
 
@@ -1270,6 +1288,42 @@ function languageLabel(value) {
   if (raw === "su" || raw.startsWith("sund")) return "Sundanese";
   return raw.slice(0, 40);
 }
+function downsampleMax(values, cap) {
+  if (values.length <= cap) return { values, factor: 1 };
+  const factor = values.length / cap;
+  const out = [];
+  for (let i = 0; i < cap; i++) {
+    const from = Math.floor(i * factor);
+    const to = Math.min(
+      values.length,
+      Math.max(from + 1, Math.floor((i + 1) * factor))
+    );
+    let max = 0;
+    for (let j = from; j < to; j++) max = Math.max(max, values[j]);
+    out.push(max);
+  }
+  return { values: out, factor };
+}
+function spreadEntries(list, cap) {
+  if (list.length <= cap) return list;
+  const stride = Math.ceil(list.length / cap);
+  return list.filter((_, index) => index % stride === 0);
+}
+function scaleSpans(spans, factor) {
+  if (factor === 1) return spans;
+  return spans.map((span) => ({
+    start: span.start * factor,
+    end: span.end * factor
+  }));
+}
+function smoothProfile(values) {
+  if (values.length < 3) return values;
+  return values.map((value, index) => {
+    const prev = values[index - 1] ?? value;
+    const next = values[index + 1] ?? value;
+    return (prev + value + next) / 3;
+  });
+}
 var HOOK_WORDS = [
   "rahasia",
   "jangan",
@@ -1298,6 +1352,12 @@ var HOOK_WORDS = [
   "free",
   "truth"
 ];
+var HOOK_WORD_RE = new RegExp(
+  `\\b(?:${HOOK_WORDS.map(
+    (word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  ).join("|")})\\b`,
+  "i"
+);
 var STEP_RE = /\b(langkah|tahap|cara|tips|trik|strategi|step|steps)\b/;
 var SECOND_PERSON_RE = /\b(kamu|anda|kau|kalian|lo|lu|you|your)\b/;
 var EMOTION_RE = /\b(mengejutkan|kaget|takut|marah|sedih|senang|cinta|benci|gila|luar biasa|mantap|parah|sulit|bangga|malu|haru|shocking|crazy|amazing|hate|love|afraid|angry|sad|happy)\b/;
@@ -1449,7 +1509,7 @@ function analyzeWindow(text, seconds) {
     tags.push("numbers");
     if (UNIT_RE.test(text)) score += 3;
   }
-  if (HOOK_WORDS.some((word) => head.includes(word))) {
+  if (HOOK_WORD_RE.test(head)) {
     score += 10;
     tags.push("hook");
   }
@@ -1503,10 +1563,11 @@ function truncateAtWord(text, maxLength) {
 }
 function bestHookSentence(text, maxLength) {
   const sentences = text.split(/(?<=[.!?…])\s+|\n+/).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12);
+  const cased = hasCasing(text);
   let best = "";
   let bestScore = -Infinity;
   for (const sentence of sentences.slice(0, 10)) {
-    const score = hookStrength(sentence);
+    const score = hookStrength(sentence, cased);
     if (score > bestScore) {
       bestScore = score;
       best = sentence;
@@ -1539,7 +1600,7 @@ var OUTRO_START = /^(kalau video ini|jika video ini|jangan lupa (like|subscribe|
 var GREETING_START = /^(halo|hai|hey|hi|hello|selamat datang|welcome back|apa kabar|good morning|good evening|assalamualaikum)\b/i;
 var OUTRO_ANYWHERE = /\b(jangan lupa|don'?t forget to)\s+(like|subscribe|follow|share|comment)|like (and|&) subscribe|subscribe (to|for) (my|our|the)|terima kasih sudah menonton|sampai jumpa|see you (next|in)|thanks for watching\b/i;
 var RESULT_OPENER = /^(your (blood sugar|stress|sleep|energy|focus|mood|health|weight|productivity)|the (result|effect|benefit)|this (means|is why|happens)|that (means|is why|happens)|as a result|because of (this|that)|which means|it (helps|works|means)|gula darah|kadar gula|otak kita|hasilnya|alhasil|efeknya|dampaknya|itu berarti|ini berarti|itu sebabnya)\b/i;
-function hookStrength(text) {
+function hookStrength(text, cased = true) {
   const trimmed = text.trim();
   if (!trimmed) return 0;
   const lower = trimmed.toLowerCase();
@@ -1550,18 +1611,21 @@ function hookStrength(text) {
   if (SECOND_PERSON_RE.test(lower)) score += 4;
   if (STEP_RE.test(lower) || startsNewTopic(trimmed)) score += 3;
   if (EMOTION_RE.test(lower)) score += 3;
-  if (HOOK_WORDS.some((word) => head.includes(word))) score += 4;
+  if (HOOK_WORD_RE.test(head)) score += 4;
   if (STAKES_RE.test(lower)) score += 3;
   if (PAYOFF_RE.test(lower)) score += 2;
-  if (opensMidThought(trimmed)) score -= 10;
+  if (opensMidThought(trimmed, cased)) score -= 10;
   if (OUTRO_START.test(trimmed)) score -= 8;
   return score;
 }
-function opensMidThought(text) {
+function hasCasing(text) {
+  return /\p{Lu}/u.test(text);
+}
+function opensMidThought(text, cased = true) {
   const trimmed = text.trim();
   if (!trimmed) return false;
   const core = trimmed.replace(/^[^\p{L}\p{N}]+/u, "");
-  if (/^\p{Ll}/u.test(core)) return true;
+  if (cased && /^\p{Ll}/u.test(core)) return true;
   return CONTINUATION_START.test(trimmed);
 }
 function startsNewTopic(text) {
@@ -1581,7 +1645,7 @@ function endsMidSentence(text) {
   if (!trimmed) return false;
   return !/[.!?…]["'”’)\]]?$/.test(trimmed);
 }
-function fitWindow(segments, startIndex, endIndex, duration, range) {
+function fitWindow(segments, startIndex, endIndex, duration, range, cased = true) {
   let startIdx = startIndex;
   let endIdx = Math.min(endIndex, segments.length - 1);
   if (startIdx > endIdx) return null;
@@ -1597,7 +1661,7 @@ function fitWindow(segments, startIndex, endIndex, duration, range) {
     end = Math.min(segments[endIdx].end, duration);
   }
   let contextLines = 0;
-  while (startIdx > 0 && contextLines < 2 && opensMidThought(segments[startIdx].text)) {
+  while (startIdx > 0 && contextLines < 2 && opensMidThought(segments[startIdx].text, cased)) {
     const prevStart = segments[startIdx - 1].start;
     if (end - prevStart > range.max) break;
     startIdx--;
@@ -1668,9 +1732,10 @@ function buildCandidate(params) {
 function rankClips(list, count, blocked = [], segments, badVisual = [], energyPeaks = [], posePeaks = []) {
   const hookBonus = /* @__PURE__ */ new Map();
   if (segments?.length) {
+    const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
       const line = segments.find((segment) => segment.end > clip.start);
-      hookBonus.set(clip, hookStrength(line?.text || ""));
+      hookBonus.set(clip, hookStrength(line?.text || "", cased));
     }
   }
   const effectiveScore = (clip) => clip.virality + (hookBonus.get(clip) ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0);
@@ -1679,12 +1744,33 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
   );
   const unusable = (clip, kept2) => overlapsAny(clip.start, clip.end, blocked) || kept2.some((other) => clip.start < other.end && clip.end > other.start);
   const kept = [];
+  const keptWords = [];
+  const keptTexts = [];
+  const textOf = (clip) => (segments || []).filter((segment) => segment.end > clip.start && segment.start < clip.end).map((segment) => segment.text).join(" ");
+  const isDuplicate = (clip) => {
+    const words = segments ? clipWordSet(clip, segments) : /* @__PURE__ */ new Set();
+    if (words.size >= 4 && keptWords.some(
+      (w) => jaccardSimilarity(words, w) >= 0.55 || overlapCoefficient(words, w) >= 0.8
+    )) {
+      return true;
+    }
+    const clipText = textOf(clip);
+    if (keptTexts.some((text) => trigramSimilarity(text, clipText) >= 0.65)) {
+      return true;
+    }
+    return kept.some((other) => isDuplicateTitle(other.title, clip.title));
+  };
+  const remember = (clip) => {
+    kept.push(clip);
+    if (segments) {
+      keptWords.push(clipWordSet(clip, segments));
+      keptTexts.push(textOf(clip));
+    }
+  };
   const bucketSeconds = 150;
   const bucketCap = Math.max(2, Math.ceil(count / 3));
   const buckets = /* @__PURE__ */ new Map();
   if (segments?.length) {
-    const keptWords = [];
-    const keptTexts = [];
     for (const clip of sorted) {
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
@@ -1694,30 +1780,33 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
       if (badVisual.length && badVisualFraction(clip, badVisual) > 0.5) {
         continue;
       }
-      const words = clipWordSet(clip, segments);
-      if (words.size >= 4 && keptWords.some(
-        (w) => jaccardSimilarity(words, w) >= 0.55 || overlapCoefficient(words, w) >= 0.8
-      )) {
-        continue;
-      }
-      const clipText = segments.filter((segment) => segment.end > clip.start && segment.start < clip.end).map((segment) => segment.text).join(" ");
-      if (keptTexts.some((text) => trigramSimilarity(text, clipText) >= 0.65)) {
-        continue;
-      }
-      if (kept.some((other) => isDuplicateTitle(other.title, clip.title))) {
-        continue;
-      }
-      kept.push(clip);
-      keptWords.push(words);
-      keptTexts.push(clipText);
+      if (isDuplicate(clip)) continue;
+      remember(clip);
       buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
     }
   }
-  for (const clip of sorted) {
-    if (kept.length >= count) break;
-    if (kept.includes(clip)) continue;
-    if (unusable(clip, kept)) continue;
-    kept.push(clip);
+  let gatedFill = 0;
+  if (segments?.length) {
+    for (const clip of sorted) {
+      if (kept.length >= count) break;
+      if (kept.includes(clip)) continue;
+      if (unusable(clip, kept)) continue;
+      if (speechDensity(clip.start, clip.end, segments) < 0.35) continue;
+      if (badVisual.length && badVisualFraction(clip, badVisual) > 0.5) {
+        continue;
+      }
+      if (isDuplicate(clip)) continue;
+      remember(clip);
+      gatedFill++;
+    }
+  }
+  if (gatedFill === 0) {
+    for (const clip of sorted) {
+      if (kept.length >= count) break;
+      if (kept.includes(clip)) continue;
+      if (unusable(clip, kept)) continue;
+      kept.push(clip);
+    }
   }
   return kept;
 }
@@ -1728,6 +1817,8 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
   const list = parent ? parent.clips : extracted.length ? extracted : Array.isArray(parsed) ? parsed : [];
   const clips = [];
   const transcriptLower = segments.map((segment) => segment.text).join(" ").toLowerCase();
+  const cased = segments.some((segment) => hasCasing(segment.text));
+  const words = segments.flatMap((segment) => segment.words ?? []);
   for (const [itemIndex, item] of list.entries()) {
     const meta = parent && itemIndex === 0 && !item?.title && !item?.hook ? parent : null;
     let startIndex;
@@ -1737,8 +1828,18 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
     );
     const rawEnd = Number(item?.end ?? item?.end_time ?? item?.end_seconds);
     if (Number.isFinite(rawStart) && Number.isFinite(rawEnd) && rawEnd > rawStart) {
-      startIndex = indexFromSeconds(segments, rawStart);
-      endIndex = endIndexFromSeconds(segments, rawEnd);
+      let startAt = rawStart;
+      let endAt = rawEnd;
+      if (words.length) {
+        const startWord = words.find((w) => w.end > rawStart) ?? words[words.length - 1];
+        const endWord = [...words].reverse().find((w) => w.start < rawEnd) ?? words[0];
+        startAt = startWord.start;
+        endAt = endWord.end;
+      }
+      startAt = Math.max(0, Math.min(startAt, duration));
+      endAt = Math.max(startAt, Math.min(endAt, duration));
+      startIndex = indexFromSeconds(segments, startAt);
+      endIndex = endIndexFromSeconds(segments, endAt);
     } else {
       startIndex = Number(item?.start_index);
       endIndex = Number(item?.end_index);
@@ -1747,7 +1848,7 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
     if (startIndex < 0 || endIndex < startIndex || endIndex >= segments.length) {
       continue;
     }
-    let window = fitWindow(segments, startIndex, endIndex, duration, range);
+    let window = fitWindow(segments, startIndex, endIndex, duration, range, cased);
     if (!window) continue;
     if (scenes.length) {
       const adjusted = adjustWindowForScenes(
@@ -1762,7 +1863,8 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
           adjusted.startIndex,
           adjusted.endIndex,
           duration,
-          range
+          range,
+          cased
         ) || window;
       }
     }
@@ -1779,17 +1881,19 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
           adjusted.startIndex,
           adjusted.endIndex,
           duration,
-          range
+          range,
+          cased
         ) || window;
       }
     }
-    if (window.startIndex > 0 && opensMidThought(segments[window.startIndex].text)) {
+    if (window.startIndex > 0 && opensMidThought(segments[window.startIndex].text, cased)) {
       const shifted = fitWindow(
         segments,
         window.startIndex - 1,
         window.endIndex,
         duration,
-        range
+        range,
+        cased
       );
       if (shifted) window = shifted;
     }
@@ -1799,7 +1903,8 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
         window.startIndex,
         window.endIndex + 1,
         duration,
-        range
+        range,
+        cased
       );
       if (shifted) window = shifted;
     }
@@ -1848,6 +1953,8 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
     const keywords = Array.from(
       /* @__PURE__ */ new Set([...matchedKeywords, ...topKeywords(text, 5)])
     ).slice(0, 5);
+    const modelHook = cleanText(item?.hook ?? meta?.hook, 500);
+    const hook = modelHook && text.toLowerCase().includes(modelHook.slice(0, 24).toLowerCase()) ? modelHook : void 0;
     clips.push(
       buildCandidate({
         text,
@@ -1857,7 +1964,7 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
         tags: signal.tags,
         origin: "ai",
         title: item?.title ?? meta?.title,
-        hook: item?.hook ?? meta?.hook,
+        hook,
         reason: item?.reason ?? meta?.reason,
         emoji: item?.emoji ?? meta?.emoji,
         keywords
@@ -1938,6 +2045,7 @@ Keep at most ${count} clips. Return {clips:[{i, keep, score, why}]} for every ca
 function heuristicClips(segments, duration, count, range, blocked = [], badVisual = [], energyPeaks = [], posePeaks = [], scenes = []) {
   const candidates = [];
   const seen = /* @__PURE__ */ new Set();
+  const cased = segments.some((segment) => hasCasing(segment.text));
   const target = Math.min(
     range.max,
     range.min + Math.round((range.max - range.min) * 0.2)
@@ -1995,7 +2103,7 @@ function heuristicClips(segments, duration, count, range, blocked = [], badVisua
     seen.add(key);
     const signal = analyzeWindow(text, seconds);
     let score = signal.score;
-    if (i > 0 && opensMidThought(segments[i].text)) score -= 10;
+    if (i > 0 && opensMidThought(segments[i].text, cased)) score -= 10;
     if (endsMidSentence(segments[endIdx].text)) score -= 6;
     candidates.push(
       buildCandidate({
@@ -2914,37 +3022,62 @@ async function handle(request, env, _ctx) {
       })).filter(
         (item) => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end > item.start
       );
-      const scenes = (Array.isArray(body?.scenes) ? body.scenes : []).map((value) => Number(value)).filter(
-        (value) => Number.isFinite(value) && value >= 0 && value <= duration
-      ).sort((a, b) => a - b).filter(
-        (value, index, arr) => index === 0 || value - arr[index - 1] > 0.25
-      ).slice(0, 500);
+      const scenes = spreadEntries(
+        (Array.isArray(body?.scenes) ? body.scenes : []).map((value) => Number(value)).filter(
+          (value) => Number.isFinite(value) && value >= 0 && value <= duration
+        ).sort((a, b) => a - b).filter(
+          (value, index, arr) => index === 0 || value - arr[index - 1] > 0.25
+        ),
+        500
+      );
       const silences = computeSilenceRanges(segments);
       const silenceGuidance = silences.length ? `Long pauses/silences (>0.8s) occur at: ${silences.slice(0, 25).map((r) => `${r.start.toFixed(1)}-${r.end.toFixed(1)}s`).join(", ")}${silences.length > 25 ? ` and ${silences.length - 25} more` : ""}. Never start or end a clip inside a pause: start at the first spoken line after a pause and end at the last spoken line before one. Prefer clips with dense speech and little dead air. ` : "";
       const sceneGuidance = scenes.length ? `Camera scene cuts occur at: ${scenes.slice(0, 30).map((c) => `${c.toFixed(1)}s`).join(", ")}${scenes.length > 30 ? ` and ${scenes.length - 30} more` : ""}. Do not start a clip within 0.7s after a scene cut or end within 0.7s before one; prefer clips that stay within one scene when the moment allows. ` : "";
-      const badVisual = (Array.isArray(body?.badVisual) ? body.badVisual : []).map((item) => ({
-        start: Number(item?.start),
-        end: Number(item?.end),
-        reason: item?.reason === "blurry" ? "blurry" : "dark"
-      })).filter(
-        (r) => Number.isFinite(r.start) && Number.isFinite(r.end) && r.start >= 0 && r.end > r.start && r.end <= duration
-      ).sort((a, b) => a.start - b.start).slice(0, 200);
-      const energyProfile = (Array.isArray(body?.energy) ? body.energy : []).slice(0, 1800).map((value) => {
-        const n = Number(value);
-        return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-      });
-      const energyPeaks = findEnergyPeaks(energyProfile);
-      const poseProfile = (Array.isArray(body?.pose) ? body.pose : []).slice(0, 1800).map((value) => {
-        const n = Number(value);
-        return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
-      });
-      const posePeaks = findEnergyPeaks(poseProfile);
-      const objectRanges = summarizeObjectRanges(
-        (Array.isArray(body?.objects) ? body.objects : []).slice(0, 1800).map((item) => ({
-          t: Number(item?.t),
-          objects: (Array.isArray(item?.objects) ? item.objects : []).slice(0, 3).map((label) => String(label || "").trim().slice(0, 24)).filter(Boolean)
+      const badVisual = spreadEntries(
+        (Array.isArray(body?.badVisual) ? body.badVisual : []).map((item) => ({
+          start: Number(item?.start),
+          end: Number(item?.end),
+          reason: item?.reason === "blurry" ? "blurry" : "dark"
         })).filter(
-          (entry) => Number.isFinite(entry.t) && entry.t >= 0 && entry.t <= duration
+          (r) => Number.isFinite(r.start) && Number.isFinite(r.end) && r.start >= 0 && r.end > r.start && r.end <= duration
+        ).sort((a, b) => a.start - b.start),
+        200
+      );
+      const energy = downsampleMax(
+        (Array.isArray(body?.energy) ? body.energy : []).map((value) => {
+          const n = Number(value);
+          return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+        }),
+        1800
+      );
+      const energyPeaks = scaleSpans(
+        findEnergyPeaks(
+          energy.factor > 1 ? smoothProfile(energy.values) : energy.values
+        ),
+        energy.factor
+      );
+      const pose = downsampleMax(
+        (Array.isArray(body?.pose) ? body.pose : []).map((value) => {
+          const n = Number(value);
+          return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
+        }),
+        1800
+      );
+      const posePeaks = scaleSpans(
+        findEnergyPeaks(
+          pose.factor > 1 ? smoothProfile(pose.values) : pose.values
+        ),
+        pose.factor
+      );
+      const objectRanges = summarizeObjectRanges(
+        spreadEntries(
+          (Array.isArray(body?.objects) ? body.objects : []).map((item) => ({
+            t: Number(item?.t),
+            objects: (Array.isArray(item?.objects) ? item.objects : []).slice(0, 3).map((label) => String(label || "").trim().slice(0, 24)).filter(Boolean)
+          })).filter(
+            (entry) => Number.isFinite(entry.t) && entry.t >= 0 && entry.t <= duration
+          ),
+          1800
         )
       );
       const poseGuidance = posePeaks.length ? `Strong body-motion activity peaks around: ${posePeaks.slice(0, 12).map((r) => `${r.start.toFixed(0)}-${r.end.toFixed(0)}s`).join(", ")}. Clips overlapping active movement can work well for sports, tutorials, and physical moments. ` : "";

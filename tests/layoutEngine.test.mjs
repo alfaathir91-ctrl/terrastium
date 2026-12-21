@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   decideLayout,
+  gameplayLayout,
   layoutCaptionY,
   LayoutPlanner,
 } from "../.test-build/layoutEngine.mjs";
@@ -123,7 +124,34 @@ test("transition eases from the previous layout", () => {
 test("caption sits on the seam for multi-panel layouts", () => {
   assert.equal(layoutCaptionY("split", 0.82, 720, 1280), 0.5);
   assert.equal(layoutCaptionY("four", 0.8, 720, 1280), 0.5);
-  assert.equal(layoutCaptionY("gameplay", 0.82, 720, 1280), 0.56);
+  assert.equal(
+    layoutCaptionY("gameplay", 0.82, 720, 1280),
+    gameplayLayout(720, 1280).seamY
+  );
   assert.equal(layoutCaptionY("fill", 0.82, 720, 1280), 0.82);
-  assert.equal(layoutCaptionY("split", 0.82, 1280, 720), 0.5);
+});
+
+test("landscape split keeps the caption off the speakers' faces", () => {
+  // Side-by-side panels are full height, so 0.5 would cross both faces.
+  assert.equal(layoutCaptionY("split", 0.82, 1280, 720), 0.82);
+  assert.equal(layoutCaptionY("gameplay", 0.82, 1280, 720), 0.82);
+});
+
+test("gameplay seam sits between the panels for vertical output", () => {
+  const seam = gameplayLayout(720, 1280).seamY;
+  assert.ok(seam > 0.5 && seam < 0.65, `seam ${seam} outside 0.5..0.65`);
+  assert.equal(layoutCaptionY("gameplay", 0.82, 720, 1280), seam);
+});
+
+test("finalize is idempotent and reset clears the plan and layout", () => {
+  const p = new LayoutPlanner({ minHold: 1, pendingHold: 0.4 });
+  for (let t = 0; t < 3; t += 0.1) p.update({ ...base, t, faces: 1, speaking: 1 });
+  for (let t = 3; t < 6; t += 0.1) p.update({ ...base, t, faces: 2, speaking: 2 });
+  const first = p.finalize(6);
+  const second = p.finalize(6);
+  assert.deepEqual(second, first);
+  assert.equal(first.length, 2);
+  p.reset();
+  assert.deepEqual(p.plan, []);
+  assert.equal(p.layout, "fill");
 });

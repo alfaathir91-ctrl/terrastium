@@ -23,6 +23,32 @@ export function computeSilenceRanges(
   return ranges;
 }
 
+/** Length of [start, end] covered by `ranges`, counting overlaps once. */
+function unionCoverage(start: number, end: number, ranges: ClipSpan[]): number {
+  const clipped: ClipSpan[] = [];
+  for (const r of ranges) {
+    const a = Math.max(r.start, start);
+    const b = Math.min(r.end, end);
+    if (b > a) clipped.push({ start: a, end: b });
+  }
+  if (!clipped.length) return 0;
+  clipped.sort((x, y) => x.start - y.start);
+  let covered = 0;
+  let runStart = clipped[0].start;
+  let runEnd = clipped[0].end;
+  for (let i = 1; i < clipped.length; i++) {
+    const r = clipped[i];
+    if (r.start <= runEnd) {
+      if (r.end > runEnd) runEnd = r.end;
+    } else {
+      covered += runEnd - runStart;
+      runStart = r.start;
+      runEnd = r.end;
+    }
+  }
+  return covered + runEnd - runStart;
+}
+
 /** Fraction of [start, end] covered by actual speech segments (0-1). */
 export function speechDensity(
   start: number,
@@ -30,19 +56,13 @@ export function speechDensity(
   segments: IntelligenceSegment[]
 ): number {
   if (end <= start) return 0;
-  let covered = 0;
-  for (const segment of segments) {
-    const a = Math.max(segment.start, start);
-    const b = Math.min(segment.end, end);
-    if (b > a) covered += b - a;
-  }
-  return Math.min(1, covered / (end - start));
+  return Math.min(1, unionCoverage(start, end, segments) / (end - start));
 }
 
 /**
- * Move a segment window off scene cuts: a clip should not begin in the
- * first `guardSeconds` after a cut, nor end in the last `guardSeconds`
- * before one. Only adjusts when the remaining window stays >= 5s.
+ * Move a segment window off scene cuts: a clip should not begin or end
+ * inside the guard zone on either side of a cut. Only adjusts when the
+ * remaining window stays >= 5s.
  */
 export function adjustWindowForScenes(
   segments: IntelligenceSegment[],
@@ -64,7 +84,9 @@ export function adjustWindowForScenes(
     const beforeE = e;
     const startTime = segments[s].start;
     for (const cut of scenes) {
-      if (startTime > cut && startTime < cut + guardSeconds) {
+      const afterCut = startTime > cut && startTime < cut + guardSeconds;
+      const beforeCut = startTime >= cut - guardSeconds && startTime < cut;
+      if (afterCut || beforeCut) {
         let j = s + 1;
         while (j <= e && segments[j].start < cut + guardSeconds) j++;
         if (j <= e && segments[e].end - segments[j].start >= 5) s = j;
@@ -73,7 +95,9 @@ export function adjustWindowForScenes(
     }
     const endTime = segments[e].end;
     for (const cut of scenes) {
-      if (endTime > cut - guardSeconds && endTime <= cut) {
+      const beforeCut = endTime > cut - guardSeconds && endTime <= cut;
+      const afterCut = endTime > cut && endTime <= cut + guardSeconds;
+      if (beforeCut || afterCut) {
         let j = e - 1;
         while (j >= s && segments[j].end > cut - guardSeconds) j--;
         if (j >= s && segments[j].end - segments[s].start >= 5) e = j;
@@ -227,13 +251,7 @@ export function rangeCoverageFraction(
   ranges: ClipSpan[]
 ): number {
   if (end <= start || !ranges?.length) return 0;
-  let covered = 0;
-  for (const r of ranges) {
-    const a = Math.max(r.start, start);
-    const b = Math.min(r.end, end);
-    if (b > a) covered += b - a;
-  }
-  return Math.min(1, covered / (end - start));
+  return Math.min(1, unionCoverage(start, end, ranges) / (end - start));
 }
 
 export function badVisualFraction(clip: ClipSpan, bad: BadVisualRange[]): number {
@@ -336,10 +354,14 @@ export function isDuplicateTitle(a: string, b: string): boolean {
   return x === y || (x.length > 8 && y.includes(x)) || (y.length > 8 && x.includes(y));
 }
 
+/** Shared trigrams needed before the ratio is trusted on short texts. */
+const MIN_SHARED_TRIGRAMS = 12;
+
 /**
  * Character-trigram similarity (0..1). Unlike word-set overlap this still
  * recognises the same moment retold with slightly different wording or
- * inflections, which is how duplicate clips usually sneak in.
+ * inflections, which is how duplicate clips usually sneak in. Very short
+ * texts share too few grams to be a reliable duplicate signal.
  */
 export function trigramSimilarity(a: string, b: string): number {
   const grams = (value: string) => {
@@ -357,5 +379,6 @@ export function trigramSimilarity(a: string, b: string): number {
   if (!x.size || !y.size) return 0;
   let shared = 0;
   for (const gram of x) if (y.has(gram)) shared += 1;
+  if (shared < MIN_SHARED_TRIGRAMS) return 0;
   return shared / Math.min(x.size, y.size);
 }

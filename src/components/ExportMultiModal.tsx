@@ -82,11 +82,12 @@ export default function ExportMultiModal({
 
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (running) return;
       if (event.key === "Escape") onClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, running]);
 
   React.useEffect(() => {
     if (!running) return;
@@ -206,7 +207,7 @@ export default function ExportMultiModal({
           <div>
             <h3>{t("export.multiTitle")}</h3>
             <span className="muted mono">
-              {clips.length} {t("export.clipButton")}
+              {t("export.clipCount", { n: clips.length })}
             </span>
           </div>
           <button
@@ -251,27 +252,6 @@ export default function ExportMultiModal({
             </select>
           </label>
           <label className="export-field">
-            <span className="muted tiny">{t("export.emoji")}</span>
-            <select
-              className="trim-input export-select"
-              value={emojiMode}
-              onChange={(event) =>
-                setEmojiMode(event.target.value as "" | EmojiMode)
-              }
-              disabled={running}
-            >
-              <option value="">{t("export.emojiDefault")}</option>
-              <option value="none">{t("export.emojiNone")}</option>
-              <option value="auto">{t("export.emojiAuto")}</option>
-              <option value="start">{t("export.emojiStart")}</option>
-              <option value="end">{t("export.emojiEnd")}</option>
-              <option value="both">{t("export.emojiBoth")}</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="style-row export-field-row">
-          <label className="export-field">
             <span className="muted tiny">{t("export.quality")}</span>
             <select
               className="trim-input export-select"
@@ -289,47 +269,6 @@ export default function ExportMultiModal({
             {t("export.qualityHint", { w: dims.width, h: dims.height })}
           </span>
         </div>
-
-        {kind === "video" && (
-          <div className="style-row export-field-row">
-            <span className="muted tiny">{t("export.reframe")}</span>
-            <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
-              {(
-                [
-                  [-0.55, "export.reframeLeft", "left"],
-                  [0, "export.reframeCenter", "center"],
-                  [0.55, "export.reframeRight", "right"],
-                ] as const
-              ).map(([value, key, id]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
-                  aria-pressed={offsetX === value}
-                  onClick={() => setOffsetX(value)}
-                  disabled={running}
-                >
-                  {t(key)}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {kind === "video" && (
-          <div className="style-row">
-            <label className="rights-check">
-              <input
-                type="checkbox"
-                checked={tracking}
-                onChange={(event) => setTracking(event.target.checked)}
-                disabled={running}
-              />
-              <span>{t("export.tracking")}</span>
-            </label>
-            <span className="muted tiny">{t("export.trackingHint")}</span>
-          </div>
-        )}
 
         {kind === "video" && (
           <div className="style-row export-field-row">
@@ -361,6 +300,75 @@ export default function ExportMultiModal({
             </span>
           </div>
         )}
+
+        <details className="export-advanced">
+          <summary>
+            <span>{t("export.advanced")}</span>
+            <span className="muted tiny">{t("export.advancedHint")}</span>
+          </summary>
+
+          <div className="style-row export-field-row">
+            <label className="export-field">
+              <span className="muted tiny">{t("export.emoji")}</span>
+              <select
+                className="trim-input export-select"
+                value={emojiMode}
+                onChange={(event) =>
+                  setEmojiMode(event.target.value as "" | EmojiMode)
+                }
+                disabled={running}
+              >
+                <option value="">{t("export.emojiDefault")}</option>
+                <option value="none">{t("export.emojiNone")}</option>
+                <option value="auto">{t("export.emojiAuto")}</option>
+                <option value="start">{t("export.emojiStart")}</option>
+                <option value="end">{t("export.emojiEnd")}</option>
+                <option value="both">{t("export.emojiBoth")}</option>
+              </select>
+            </label>
+          </div>
+
+          {kind === "video" && (
+            <div className="style-row export-field-row">
+              <span className="muted tiny">{t("export.reframe")}</span>
+              <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
+                {(
+                  [
+                    [-0.55, "export.reframeLeft", "left"],
+                    [0, "export.reframeCenter", "center"],
+                    [0.55, "export.reframeRight", "right"],
+                  ] as const
+                ).map(([value, key, id]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
+                    aria-pressed={offsetX === value}
+                    onClick={() => setOffsetX(value)}
+                    disabled={running}
+                  >
+                    {t(key)}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {kind === "video" && (
+            <div className="style-row">
+              <label className="rights-check">
+                <input
+                  type="checkbox"
+                  checked={tracking}
+                  onChange={(event) => setTracking(event.target.checked)}
+                  disabled={running}
+                />
+                <span>{t("export.tracking")}</span>
+              </label>
+              <span className="muted tiny">{t("export.trackingHint")}</span>
+            </div>
+          )}
+        </details>
 
         <div className="preview-box">
           {!running && !done && (
@@ -417,7 +425,9 @@ export default function ExportMultiModal({
             onClick={start}
             disabled={running || !supported || clips.length === 0}
           >
-            {running ? t("export.exporting") : t("export.exportAll")}
+            {running
+              ? t("export.exporting")
+              : t("export.exportN", { n: clips.length })}
           </button>
           {blobUrl && (
             <a className="btn ghost" href={blobUrl} download={`terrastium-multi.${formatInfo?.container ?? "webm"}`}>

@@ -1349,7 +1349,13 @@ const WORD_WINDOW: Partial<Record<CaptionStyle, number>> = {
 function getCaptionOptions(style: CaptionStyle, custom?: Partial<CaptionOptions>): CaptionOptions {
   const base = DEFAULT_CAPTION_OPTIONS[style] || DEFAULT_CAPTION_OPTIONS.clean;
   const window = WORD_WINDOW[style];
-  return { ...base, ...(window ? { wordWindow: window } : {}), ...custom };
+  // A partial override must never wipe a preset default with undefined.
+  const overrides = custom
+    ? (Object.fromEntries(
+        Object.entries(custom).filter(([, value]) => value !== undefined)
+      ) as Partial<CaptionOptions>)
+    : {};
+  return { ...base, ...(window ? { wordWindow: window } : {}), ...overrides };
 }
 
 export type CaptionToken = { text: string; start: number; end: number };
@@ -1569,19 +1575,35 @@ function roundRect(
 function wrapLines(
   ctx: CanvasRenderingContext2D,
   text: string,
-  maxWidth: number
+  maxWidth: number,
+  measure: (text: string) => number = (value) => ctx.measureText(value).width
 ) {
   const words = text.split(" ");
   const lines: string[] = [];
   let current = "";
 
   for (const word of words) {
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width > maxWidth && current) {
-      lines.push(current);
-      current = word;
-    } else {
-      current = candidate;
+    let rest = word;
+    while (rest) {
+      const candidate = current ? `${current} ${rest}` : rest;
+      if (measure(candidate) <= maxWidth) {
+        current = candidate;
+        break;
+      }
+      if (current) {
+        lines.push(current);
+        current = "";
+        continue;
+      }
+      // A single word wider than the line: break it at character level.
+      if (rest.length <= 1) {
+        current = rest;
+        break;
+      }
+      let cut = rest.length - 1;
+      while (cut > 1 && measure(rest.slice(0, cut)) > maxWidth) cut -= 1;
+      lines.push(rest.slice(0, cut));
+      rest = rest.slice(cut);
     }
   }
   if (current) lines.push(current);
@@ -1600,11 +1622,32 @@ function faceIoU(a: FaceBox, b: FaceBox): number {
   return union > 0 ? inter / union : 0;
 }
 
-/** Merge detections from both BlazeFace ranges, dropping duplicates. */
+/** Intersection over the smaller box: ~1 when one box sits inside another. */
+function faceOverlap(a: FaceBox, b: FaceBox): number {
+  const x1 = Math.max(a.x, b.x);
+  const y1 = Math.max(a.y, b.y);
+  const x2 = Math.min(a.x + a.w, b.x + b.w);
+  const y2 = Math.min(a.y + a.h, b.y + b.h);
+  const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+  const minArea = Math.min(a.w * a.h, b.w * b.h);
+  return minArea > 0 ? inter / minArea : 0;
+}
+
+/**
+ * Merge detections from both BlazeFace ranges, dropping duplicates. The
+ * short-range model often returns a tight box nested inside the full-range
+ * one for the same face, so heavy containment counts as a duplicate too.
+ */
 function mergeFaceBoxes(boxes: FaceBox[]): FaceBox[] {
   const merged: FaceBox[] = [];
   for (const box of [...boxes].sort((a, b) => b.w * b.h - a.w * a.h)) {
-    if (!merged.some((kept) => faceIoU(kept, box) > 0.4)) merged.push(box);
+    if (
+      !merged.some(
+        (kept) => faceIoU(kept, box) > 0.4 || faceOverlap(kept, box) > 0.6
+      )
+    ) {
+      merged.push(box);
+    }
   }
   return merged;
 }
@@ -1753,6 +1796,33 @@ export class FaceTracker {
 
   resetMotion() {
     this.prevSample = null;
+  }
+
+  /** Clears all tracking state so a new clip starts from a clean slate. */
+  reset() {
+    this.tracks = [];
+    this.target = null;
+    this.smoothed = null;
+    this.candidate = null;
+    this.candidateStreak = 0;
+    this.splitActive = false;
+    this.splitTicks = 0;
+    this.splitMissing = 0;
+    this.splitPair = [];
+    this.splitWeight = 0;
+    this.splitA = null;
+    this.splitB = null;
+    this.facecamTrack = null;
+    this.facecamTicks = 0;
+    this.facecamMisses = 99;
+    this.facecamActive = false;
+    this.facecamWeight = 0;
+    this.facecamSmooth = null;
+    this.gameTarget = null;
+    this.gameSmooth = null;
+    this.frameDiff = 0;
+    this.screenScore = 0;
+    this.sceneCutFlag = false;
   }
 
   get activeBox(): FaceBox | null {
@@ -1931,13 +2001,12 @@ export class FaceTracker {
     if (!video || video.readyState < 2 || !video.videoWidth) return;
     this.inFlight = true;
     try {
-      const detector = await loadFaceDetector();
-      if (!detector) return;
-      const faces = await detector.detect(video);
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       this.frameW = vw;
       this.frameH = vh;
+      const detector = await loadFaceDetector();
+      const faces = detector ? await detector.detect(video) : [];
       const cur = this.sampleFrame(video);
       const prev = this.prevSample;
       if (cur) this.analyzeVisual(cur, prev && prev.length === cur.length ? prev : null);
@@ -2017,15 +2086,26 @@ export class FaceTracker {
     }
     let best: FaceTrack | null = null;
     let bestScore = -1;
-    for (const t of this.tracks) {
-      if (t.misses > 2) continue;
+    const live = this.tracks.filter((t) => t.misses <= 2);
+    const largest = live.reduce((max, t) => Math.max(max, t.box.w), 0);
+    for (const t of live) {
       const cx = (t.box.x + t.box.w / 2) / vw;
       const cy = (t.box.y + t.box.h / 2) / vh;
       const fw = t.box.w / vw;
       const fh = t.box.h / vh;
+      // A real corner, not just an off-centre face.
       const corner =
-        cx < 0.38 || cx > 0.62 || cy < 0.36 || cy > 0.64;
-      if (!corner || fw < 0.02 || fw > 0.24 || fh < 0.03 || fh > 0.34) {
+        (cx < 0.3 || cx > 0.7) && (cy < 0.3 || cy > 0.7);
+      // The facecam is the small overlay face, never the main speaker.
+      const small = live.length < 2 || t.box.w <= 0.6 * largest;
+      if (
+        !corner ||
+        !small ||
+        fw < 0.02 ||
+        fw > 0.24 ||
+        fh < 0.03 ||
+        fh > 0.34
+      ) {
         continue;
       }
       if (t.score > bestScore) {
@@ -2220,11 +2300,16 @@ export class FaceTracker {
     }
     const live = this.tracks.filter((t) => t.misses <= 2);
     const ranked = [...live].sort((a, b) => b.score - a.score);
+    const first = ranked[0];
     const second = ranked[1];
+    // Nested boxes are the same face, not a conversation: both faces must be
+    // spatially distinct before they can count as interacting.
     const interacting =
-      live.length >= 2 &&
-      (ranked[0]?.score ?? 0) >= 0.45 &&
-      (second?.score ?? 0) >= 0.2;
+      !!first &&
+      !!second &&
+      first.score >= 0.45 &&
+      second.score >= 0.2 &&
+      faceIoU(first.box, second.box) < 0.25;
     if (interacting) {
       this.splitTicks += 1;
       this.splitMissing = 0;
@@ -2250,7 +2335,10 @@ export class FaceTracker {
       if (!pair.includes(t)) pair.push(t);
     }
     this.splitPair = pair;
-    if (this.splitMissing >= 6 || this.splitPair.length < 2) {
+    const [pairA, pairB] = pair;
+    const distinct =
+      !!pairA && !!pairB && faceIoU(pairA.box, pairB.box) < 0.25;
+    if (!distinct || this.splitMissing >= 6 || this.splitPair.length < 2) {
       this.splitActive = false;
       this.splitTicks = 0;
       this.splitMissing = 0;
@@ -2277,8 +2365,17 @@ export class FaceTracker {
       return { weight: 0, boxes: null };
     }
     if (this.splitActive && this.splitWeight > 0.99) this.splitWeight = 1;
-    if (this.splitPair.length < 2) {
-      return { weight: this.splitWeight, boxes: null };
+    const [pairA, pairB] = this.splitPair;
+    const distinct =
+      !!pairA && !!pairB && faceIoU(pairA.box, pairB.box) < 0.25;
+    if (!distinct) {
+      // Pair member lost (or the boxes collapsed onto one face): hold the
+      // last boxes while the weight fades so the split never hard-cuts.
+      const boxes: [FaceBox, FaceBox] | null =
+        this.splitWeight > 0.01 && this.splitA && this.splitB
+          ? [this.splitA, this.splitB]
+          : null;
+      return { weight: this.splitWeight, boxes };
     }
     const ordered = [...this.splitPair].sort(
       (a, b) =>
@@ -2310,8 +2407,11 @@ export class FaceTracker {
       this.candidateStreak = 0;
       return;
     }
-    let candidate = this.tracks[0];
-    for (const t of this.tracks) {
+    // Only currently visible tracks can become the target.
+    const live = this.tracks.filter((t) => t.misses <= 2);
+    if (!live.length) return;
+    let candidate = live[0];
+    for (const t of live) {
       if (t.score > candidate.score) candidate = t;
     }
     if (!this.target || !this.tracks.includes(this.target)) {
@@ -2321,6 +2421,13 @@ export class FaceTracker {
       return;
     }
     if (candidate === this.target) {
+      this.candidate = null;
+      this.candidateStreak = 0;
+      return;
+    }
+    if (this.target.misses > 2) {
+      // Stale target: any live face beats an unseen one, no score gate.
+      this.target = candidate;
       this.candidate = null;
       this.candidateStreak = 0;
       return;
@@ -2856,16 +2963,28 @@ function drawPanels(
   ctx.fillRect(0, 0, width, height);
   for (let i = 0; i < rects.length; i++) {
     const rect = rects[i];
-    const face = boxes[i] ?? boxes[0] ?? null;
+    const face = boxes[i] ?? null;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    if (!face) {
+      // No speaker for this panel: a dark blurred backdrop instead of
+      // repeating the first face across every empty panel.
+      const bg = computeFramedCrop(vw, vh, rect.w, rect.h, null, 0, 0);
+      ctx.filter = "blur(22px) brightness(0.45)";
+      ctx.drawImage(video, bg.sx, bg.sy, bg.sw, bg.sh, rect.x, rect.y, rect.w, rect.h);
+      ctx.filter = "none";
+      ctx.fillStyle = "rgba(4, 6, 12, 0.45)";
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.restore();
+      continue;
+    }
     const crop = computeFramedCrop(vw, vh, rect.w, rect.h, face, 0, 0);
     const dirX = rect.x + rect.w / 2 < width / 2 ? -1 : 1;
     const dirY = rect.y + rect.h / 2 < height / 2 ? -1 : 1;
     const dx = (vertical ? 0 : dirX) * width * 0.05 * (1 - ease);
     const dy = (vertical ? dirY : 0) * height * 0.04 * (1 - ease);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(rect.x, rect.y, rect.w, rect.h);
-    ctx.clip();
     ctx.drawImage(
       video,
       crop.sx,
@@ -3490,24 +3609,27 @@ function drawCaptionLine(
   const highlightColor = options.highlightColor;
   const wordBoxColor = options.wordBoxColor;
   const animation = options.animation;
+  // Fade animation: ramp the line alpha (the flag used to do nothing).
+  const fadeAlpha =
+    animation === "fade" ? clamp(0.55 + 0.45 * Math.sin(time * 2), 0, 1) : 1;
   const uppercase = options.uppercase;
   const letterSpacing = options.letterSpacing;
   const drawY = y;
 
-  const words = decorateWords(
-    line.split(/\s+/).filter(Boolean),
-    options.emojiMode
-  );
+  // Lines arrive already emoji-decorated from drawCaption; a word and its
+  // emoji are joined by a non-breaking space so they stay one token.
+  const words = line.split(" ").filter(Boolean);
   // Measure the text that is actually drawn: uppercase glyphs are wider than
   // lowercase ones, so measuring the raw word would overlap the next word.
   const displays = words.map((word) => (uppercase ? word.toUpperCase() : word));
 
-  // Measure total width with letter spacing
-  const spaceWidth = ctx.measureText(" ").width + letterSpacing;
+  // Let the canvas apply letter spacing so measuring and drawing agree.
+  ctx.letterSpacing = `${letterSpacing}px`;
+  const spaceWidth = ctx.measureText(" ").width;
   let totalWidth = 0;
   const wordWidths: number[] = [];
   displays.forEach((display) => {
-    const w = ctx.measureText(display).width + letterSpacing * display.length;
+    const w = ctx.measureText(display).width;
     wordWidths.push(w);
     totalWidth += w + spaceWidth;
   });
@@ -3561,7 +3683,7 @@ function drawCaptionLine(
     // progressive caption reveal.
     const upcoming =
       activeWordIndex !== null && activeWordIndex >= 0 && wi > activeWordIndex;
-    const wordAlpha = upcoming ? 0.55 : 1;
+    const wordAlpha = (upcoming ? 0.55 : 1) * fadeAlpha;
     // The base caption sits on the line background; only the active or
     // keyword word gets an emphasis box on top of it.
     const boxed = wordBox && (key || active);
@@ -3623,16 +3745,16 @@ function drawCaptionLine(
     if (boxed) {
       ctx.shadowColor = "transparent";
       ctx.shadowBlur = 0;
-    } else if (shadow) {
-      ctx.shadowColor = options.shadowColor;
-      ctx.shadowBlur = options.shadowBlur;
-      ctx.shadowOffsetX = options.shadowOffsetX;
-      ctx.shadowOffsetY = options.shadowOffsetY;
     } else if (glow) {
       ctx.shadowColor = options.glowColor;
       ctx.shadowBlur = 15;
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
+    } else if (shadow) {
+      ctx.shadowColor = options.shadowColor;
+      ctx.shadowBlur = options.shadowBlur;
+      ctx.shadowOffsetX = options.shadowOffsetX;
+      ctx.shadowOffsetY = options.shadowOffsetY;
     } else {
       ctx.shadowColor = "transparent";
       ctx.shadowBlur = 0;
@@ -3657,6 +3779,7 @@ function drawCaptionLine(
     x += wordWidth + spaceWidth;
   });
 
+  ctx.letterSpacing = "0px";
   return words.length;
 }
 
@@ -3718,15 +3841,52 @@ function drawCaption(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
 
-  const lines = wrapLines(ctx, captionText, width * 0.88);
-  const limitedLines = lines.slice(0, options.maxLines);
+  // Emojis are added once per caption, not once per wrapped line. The
+  // non-breaking space keeps a word and its emoji on the same token.
+  const decoratedText = decorateWords(
+    captionText.split(/\s+/).filter(Boolean),
+    options.emojiMode
+  )
+    .map((word) => word.replace(/ /g, "\u00A0"))
+    .join(" ");
+
+  // Wrap with the font actually drawn: uppercase and letter spacing change
+  // the glyph widths.
+  ctx.letterSpacing = `${options.letterSpacing}px`;
+  const lines = wrapLines(
+    ctx,
+    decoratedText,
+    width * 0.88,
+    (value) =>
+      ctx.measureText(options.uppercase ? value.toUpperCase() : value).width
+  );
+  ctx.letterSpacing = "0px";
+
   const lineHeight = fs * options.lineHeight;
+  const countWords = (line: string) => line.split(" ").filter(Boolean).length;
+  // When the caption needs more lines than allowed, keep the window of lines
+  // that contains the active word instead of always the first ones.
+  let firstLine = 0;
+  if (lines.length > options.maxLines && activeIndex !== null && activeIndex >= 0) {
+    let seen = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const count = countWords(lines[i]);
+      if (activeIndex < seen + count) {
+        firstLine = Math.min(i, lines.length - options.maxLines);
+        break;
+      }
+      seen += count;
+    }
+  }
+  const limitedLines = lines.slice(firstLine, firstLine + options.maxLines);
   const totalHeight = limitedLines.length * lineHeight;
   const centerStart = height * options.yPosition - totalHeight / 2;
 
   // The active word index comes from the whole clip's word list, so shift it
-  // by the words already drawn on earlier lines.
-  let wordOffset = 0;
+  // by the words on dropped lines and on earlier drawn lines.
+  let wordOffset = lines
+    .slice(0, firstLine)
+    .reduce((sum, line) => sum + countWords(line), 0);
   limitedLines.forEach((line, index) => {
     const y = centerStart + index * lineHeight + lineHeight / 2;
     const drawn = drawCaptionLine(
@@ -3786,10 +3946,28 @@ export function drawCaptionPreview(
   ctx.fillStyle = shade;
   ctx.fillRect(0, h * 0.35, w, h * 0.65);
 
+  // Scale the preset's pixel metrics to the preview font size, keeping its
+  // own maxLines and yPosition so the sample matches the real style.
+  const preset = DEFAULT_CAPTION_OPTIONS[style] || DEFAULT_CAPTION_OPTIONS.clean;
+  const previewFontSize = 26;
+  const scale = previewFontSize / preset.fontSize;
   drawCaption(ctx, text, style, w, h, 0, keywords, {
-    fontSize: 26,
-    maxLines: 2,
-    yPosition: 0.62,
+    fontSize: previewFontSize,
+    strokeWidth: preset.strokeWidth * scale,
+    letterSpacing: preset.letterSpacing * scale,
+    shadowBlur: preset.shadowBlur * scale,
+    shadowOffsetX: preset.shadowOffsetX * scale,
+    shadowOffsetY: preset.shadowOffsetY * scale,
+    wordBoxPadding: preset.wordBoxPadding * scale,
+    wordBoxRadius: preset.wordBoxRadius * scale,
+    lineBackgroundPadding:
+      preset.lineBackgroundPadding === undefined
+        ? undefined
+        : preset.lineBackgroundPadding * scale,
+    lineBackgroundRadius:
+      preset.lineBackgroundRadius === undefined
+        ? undefined
+        : preset.lineBackgroundRadius * scale,
   });
 }
 
@@ -4941,6 +5119,7 @@ export async function exportMultiClip(
 
       await seekTo(mediaA, clip.start);
       faceTrackerA?.resetMotion();
+      faceTrackerA?.reset();
       layoutPlannerA?.reset();
       lastLayoutReportedA = null;
       if (audioA) await seekTo(audioA, clip.start);

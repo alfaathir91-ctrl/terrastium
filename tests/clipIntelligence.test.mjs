@@ -11,6 +11,7 @@ import {
   adjustWindowForBadVisuals,
   badVisualFraction,
   peakOverlapFraction,
+  rangeCoverageFraction,
   findEnergyPeaks,
   summarizeObjectRanges,
   overlapCoefficient,
@@ -38,6 +39,22 @@ test("speechDensity measures covered speech fraction", () => {
   assert.ok(Math.abs(speechDensity(0, 4, segments) - 0.95) < 1e-9);
   assert.ok(speechDensity(4, 6, segments) < 0.1);
   assert.ok(speechDensity(2.2, 12, segments) > 0.75);
+});
+
+test("speechDensity counts overlapping segments once", () => {
+  const overlapping = [
+    { start: 0, end: 3.5, text: "satu" },
+    { start: 2, end: 5.5, text: "dua" },
+  ];
+  // Union covers 5.5s of the 10s window; double counting would report 0.7.
+  assert.ok(Math.abs(speechDensity(0, 10, overlapping) - 0.55) < 1e-9);
+  assert.equal(
+    speechDensity(0, 4, [
+      { start: 0, end: 4, text: "a" },
+      { start: 1, end: 3, text: "a" },
+    ]),
+    1
+  );
 });
 
 test("adjustWindowForScenes moves start off a fresh cut", () => {
@@ -70,6 +87,17 @@ test("adjustWindowForScenes moves end off an approaching cut", () => {
   const shifted = adjustWindowForScenes(segments, 0, 3, [12.4]);
   assert.equal(shifted.endIndex, 2);
   assert.equal(shifted.startIndex, 0);
+});
+
+test("adjustWindowForScenes guards both sides of a cut", () => {
+  // Start 2.2 sits just BEFORE cut 2.4 (inside [1.7, 2.4)) -> moves forward.
+  assert.equal(adjustWindowForScenes(segments, 1, 4, [2.4]).startIndex, 2);
+  // End 12 sits just AFTER cut 11.9 (inside (11.9, 12.6]) -> moves back.
+  const backed = adjustWindowForScenes(segments, 0, 3, [11.9]);
+  assert.equal(backed.endIndex, 2);
+  assert.equal(backed.startIndex, 0);
+  // Under 5s would remain: the guard is not applied.
+  assert.equal(adjustWindowForScenes(segments, 1, 1, [2.4]).startIndex, 1);
 });
 
 test("clipWordSet and jaccard detect retold moments", () => {
@@ -136,6 +164,23 @@ test("badVisualFraction and peakOverlapFraction measure coverage", () => {
   assert.equal(peakOverlapFraction({ start: 0, end: 5 }, []), 0);
 });
 
+test("rangeCoverageFraction counts overlapping ranges once", () => {
+  assert.equal(
+    rangeCoverageFraction(0, 10, [
+      { start: 0, end: 3 },
+      { start: 2, end: 5 },
+    ]),
+    0.5
+  );
+  assert.equal(
+    rangeCoverageFraction(0, 4, [
+      { start: 0, end: 4 },
+      { start: 1, end: 2 },
+    ]),
+    1
+  );
+});
+
 test("findEnergyPeaks groups loud seconds and merges 1s dips", () => {
   assert.deepEqual(findEnergyPeaks([0.1, 0.9, 0.95, 0.2, 0.85, 0.1]), [
     { start: 1, end: 5 },
@@ -179,7 +224,10 @@ test("isDuplicateTitle catches retitled clips", () => {
 });
 
 test("trigramSimilarity catches retold duplicates", () => {
-  assert.equal(trigramSimilarity("hello world", "hello world"), 1);
+  assert.equal(
+    trigramSimilarity("resep kopi susu hangat untuk pagi", "resep kopi susu hangat untuk pagi"),
+    1
+  );
   assert.ok(
     trigramSimilarity(
       "bisnis kecil sering mati karena kas habis",
@@ -188,4 +236,10 @@ test("trigramSimilarity catches retold duplicates", () => {
   );
   assert.ok(trigramSimilarity("resep kopi susu", "cara investasi saham") < 0.2);
   assert.equal(trigramSimilarity("", "apa"), 0);
+});
+
+test("trigramSimilarity ignores texts with too few shared grams", () => {
+  // "hello world" has only 11 trigrams: identical, but too short to trust.
+  assert.equal(trigramSimilarity("hello world", "hello world"), 0);
+  assert.equal(trigramSimilarity("kopi enak", "kopi enak"), 0);
 });
