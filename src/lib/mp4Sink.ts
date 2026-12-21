@@ -1,12 +1,36 @@
 import {
+  AudioSampleSink,
+  AudioSampleSource,
+  BlobSource,
   BufferTarget,
   CanvasSource,
+  FLAC,
+  Input,
+  MATROSKA,
+  MP3,
+  MP4,
   MediaStreamAudioTrackSource,
   Mp4OutputFormat,
+  OGG,
   Output,
+  QTFF,
+  VideoSampleSink,
+  WAVE,
+  WEBM,
   canEncodeAudio,
   canEncodeVideo,
+  type AudioSample,
+  type VideoSample,
 } from "mediabunny";
+import {
+  cutDurationBefore,
+  isTimeInRanges,
+  mergeCutRanges,
+  planFrames,
+  snapCutRanges,
+  subtractRanges,
+  type TimeRange,
+} from "./offlineRender";
 
 /** What the exported file actually is (shown in the UI, never faked). */
 export type ExportFormatInfo = {
@@ -168,5 +192,327 @@ export async function createMp4Sink(options: {
     };
   } catch {
     return null;
+  }
+}
+
+/** Input formats the offline renderer can demux (same set as fastExtract). */
+const OFFLINE_INPUT_FORMATS = [MP4, QTFF, WEBM, MATROSKA, WAVE, OGG, MP3, FLAC];
+
+export type OfflineMp4Options = {
+  /** Original media file. It is decoded locally and never leaves the device. */
+  source: Blob;
+  canvas: HTMLCanvasElement;
+  width: number;
+  height: number;
+  fps: number;
+  videoBitrate: number;
+  audioBitrate?: number;
+  /** Clip window in source seconds. */
+  start: number;
+  end: number;
+  /** Source-time ranges to drop (rough cuts); snapped to whole frames. */
+  cutRanges?: TimeRange[];
+  /**
+   * Draws one output frame at `mediaTime`. `image` is the decoded frame
+   * exposed as a video-like canvas (videoWidth/videoHeight/readyState), so the
+   * existing drawing code can be reused unchanged.
+   */
+  drawFrame: (
+    mediaTime: number,
+    image: HTMLVideoElement
+  ) => void | Promise<void>;
+  onFormat?: (format: ExportFormatInfo) => void;
+  onProgress?: (pct: number) => void;
+  onWarning?: (code: string) => void;
+  signal?: AbortSignal;
+};
+
+/**
+ * Offline MP4 export: decode the original file with WebCodecs through
+ * mediabunny, draw every output frame at its exact timestamp and encode it
+ * with H.264 + AAC/Opus into a fresh MP4. No media element playback and no
+ * wall clock are involved, so it runs faster than realtime and always writes
+ * `fps` frames per second.
+ *
+ * Returns null when the browser cannot encode the requested configuration
+ * (the caller keeps its realtime recorder path); throws on real failures,
+ * abort and when audio would otherwise be lost, so the caller can fall back.
+ */
+export async function renderMp4Offline(
+  options: OfflineMp4Options
+): Promise<{ blob: Blob; mime: string } | null> {
+  const {
+    source,
+    canvas,
+    width,
+    height,
+    fps,
+    videoBitrate,
+    audioBitrate = 128_000,
+    start,
+    end,
+    cutRanges = [],
+    drawFrame,
+    onFormat,
+    onProgress,
+    onWarning,
+    signal,
+  } = options;
+
+  if (signal?.aborted) throw new Error("ABORTED");
+  if (!(end > start)) return null;
+  const rate = Math.max(1, Math.min(60, Number.isFinite(fps) ? fps : 30));
+  if (!(await canEncodeVideo("avc", { width, height, bitrate: videoBitrate }))) {
+    return null;
+  }
+
+  let input: Input | null = null;
+  let output: Output | null = null;
+  try {
+    input = new Input({
+      source: new BlobSource(source),
+      formats: OFFLINE_INPUT_FORMATS,
+    });
+    const videoTrack = await input.getPrimaryVideoTrack();
+    if (!videoTrack || !(await videoTrack.canDecode())) return null;
+    const displayWidth = await videoTrack.getDisplayWidth();
+    const displayHeight = await videoTrack.getDisplayHeight();
+
+    // Audio is negotiated before the output starts. Any case where the file
+    // has audio we could not encode falls back to the realtime path instead of
+    // silently exporting a mute file.
+    const audioTrack = await input.getPrimaryAudioTrack();
+    let audioCodec: "aac" | "opus" | null = null;
+    let audioTransform: { sampleRate?: number; numberOfChannels?: number } | undefined;
+    if (audioTrack) {
+      if (!(await audioTrack.canDecode())) return null;
+      const sampleRate = await audioTrack.getSampleRate();
+      const channels = await audioTrack.getNumberOfChannels();
+      for (const codec of ["aac", "opus"] as const) {
+        if (
+          await canEncodeAudio(codec, {
+            numberOfChannels: channels,
+            sampleRate,
+            bitrate: audioBitrate,
+          })
+        ) {
+          audioCodec = codec;
+          break;
+        }
+      }
+      if (!audioCodec) {
+        // Native rate unsupported: resample to the WebCodecs standard.
+        const resampled = { sampleRate: 48_000, numberOfChannels: Math.min(2, channels) };
+        for (const codec of ["aac", "opus"] as const) {
+          if (
+            await canEncodeAudio(codec, {
+              ...resampled,
+              bitrate: audioBitrate,
+            })
+          ) {
+            audioCodec = codec;
+            audioTransform = resampled;
+            break;
+          }
+        }
+      }
+      if (!audioCodec) return null;
+    }
+
+    output = new Output({
+      format: new Mp4OutputFormat(),
+      target: new BufferTarget(),
+    });
+    const videoSource = new CanvasSource(canvas, {
+      codec: "avc",
+      bitrate: videoBitrate,
+    });
+    output.addVideoTrack(videoSource, { frameRate: rate });
+    const audioSource = audioCodec
+      ? new AudioSampleSource({
+          codec: audioCodec,
+          bitrate: audioBitrate,
+          ...(audioTransform ? { transform: audioTransform } : {}),
+        })
+      : null;
+    if (audioSource) output.addAudioTrack(audioSource);
+    await output.start();
+    if (!audioTrack) onWarning?.("no_audio");
+    onFormat?.({
+      container: "mp4",
+      video: "H.264",
+      audio:
+        audioCodec === "aac" ? "AAC" : audioCodec === "opus" ? "Opus" : null,
+      width,
+      height,
+      videoBitrate,
+    });
+
+    const cuts = snapCutRanges(mergeCutRanges(cutRanges), {
+      start,
+      end,
+      fps: rate,
+    });
+
+    // Audio first: encoded audio packets are small, while encoding video first
+    // would make the muxer hold the whole video in memory waiting to interleave.
+    if (audioSource && audioTrack) {
+      const audioSink = new AudioSampleSink(audioTrack);
+      // Start one second early so a sample overlapping the clip start is
+      // decoded too; addOfflineAudioSample trims it back to the window.
+      for await (const sample of audioSink.samples(
+        Math.max(0, start - 1),
+        end
+      )) {
+        try {
+          if (signal?.aborted) throw new Error("ABORTED");
+          await addOfflineAudioSample(sample, audioSource, {
+            start,
+            end,
+            cuts,
+          });
+        } finally {
+          sample.close();
+        }
+      }
+    }
+
+    // The decoded frame is exposed as a canvas with video-like fields, which
+    // is what every drawing helper (drawCover, drawAutoLayout, drawCaption,
+    // FaceTracker, ...) consumes.
+    const frameCanvas = document.createElement("canvas");
+    const frameCtx = frameCanvas.getContext("2d");
+    if (!frameCtx) throw new Error("NO_CANVAS");
+    const image = frameCanvas as HTMLCanvasElement & {
+      videoWidth: number;
+      videoHeight: number;
+      readyState: number;
+    };
+    image.readyState = 2;
+    image.videoWidth = displayWidth;
+    image.videoHeight = displayHeight;
+
+    const planned = planFrames({ start, end, fps: rate });
+    const videoSink = new VideoSampleSink(videoTrack);
+    const iterator = videoSink.samples(Math.max(0, start - 1), end);
+    let current: VideoSample | null = null;
+    let pending = await iterator.next();
+    let kept = 0;
+    try {
+      for (const frame of planned) {
+        if (signal?.aborted) throw new Error("ABORTED");
+        if (isTimeInRanges(frame.mediaTime, cuts)) continue;
+        // Hold the last sample whose timestamp is <= mediaTime: one decode per
+        // packet, exactly one output frame per planned frame.
+        while (!pending.done) {
+          const next = pending.value;
+          if (next.timestamp > frame.mediaTime + 1e-6) break;
+          current?.close();
+          current = next;
+          pending = await iterator.next();
+        }
+        const w =
+          (current ? current.displayWidth : displayWidth) || displayWidth || 2;
+        const h =
+          (current ? current.displayHeight : displayHeight) ||
+          displayHeight ||
+          2;
+        if (frameCanvas.width !== w || frameCanvas.height !== h) {
+          frameCanvas.width = w;
+          frameCanvas.height = h;
+        }
+        image.videoWidth = w;
+        image.videoHeight = h;
+        if (current) {
+          current.draw(frameCtx, 0, 0, w, h);
+        } else {
+          // No decoded frame yet (clip starts before the first sample):
+          // still emit a frame so the output timeline has no holes.
+          frameCtx.fillStyle = "#000000";
+          frameCtx.fillRect(0, 0, w, h);
+        }
+        await drawFrame(frame.mediaTime, image as unknown as HTMLVideoElement);
+        await videoSource.add(kept / rate, 1 / rate);
+        kept += 1;
+        onProgress?.(
+          Math.min(
+            100,
+            Math.max(0, ((frame.mediaTime - start) / (end - start)) * 100)
+          )
+        );
+      }
+    } finally {
+      current?.close();
+      if (!pending.done) pending.value.close();
+      await iterator.return(undefined).catch(() => undefined);
+    }
+
+    // Every planned frame fell into a cut: nothing to encode, let the caller
+    // fall back instead of writing an empty file.
+    if (kept === 0) throw new Error("EMPTY_EXPORT");
+
+    await output.finalize();
+    const buffer = (output.target as BufferTarget).buffer;
+    if (!buffer || buffer.byteLength < 1000) throw new Error("EMPTY_EXPORT");
+    return {
+      blob: new Blob([buffer], { type: "video/mp4" }),
+      mime: "video/mp4",
+    };
+  } catch (error) {
+    try {
+      if (output && output.state !== "finalized" && output.state !== "canceled") {
+        await output.cancel();
+      }
+    } catch {
+      // The original error is the one worth reporting.
+    }
+    throw error;
+  } finally {
+    try {
+      input?.dispose();
+    } catch {
+      // Already released.
+    }
+  }
+}
+
+/**
+ * Trims one decoded audio sample to the clip window, removes the rough-cut
+ * ranges and re-times the kept pieces onto the export clock.
+ */
+async function addOfflineAudioSample(
+  sample: AudioSample,
+  source: AudioSampleSource,
+  { start, end, cuts }: { start: number; end: number; cuts: TimeRange[] }
+) {
+  const sampleRate = sample.sampleRate;
+  const from = Math.max(sample.timestamp, start);
+  const to = Math.min(sample.timestamp + sample.duration, end);
+  if (!(to > from)) return;
+  for (const piece of subtractRanges({ start: from, end: to }, cuts)) {
+    const first = Math.max(
+      0,
+      Math.min(
+        sample.numberOfFrames,
+        Math.round((piece.start - sample.timestamp) * sampleRate)
+      )
+    );
+    const last = Math.max(
+      0,
+      Math.min(
+        sample.numberOfFrames,
+        Math.round((piece.end - sample.timestamp) * sampleRate)
+      )
+    );
+    if (last <= first) continue;
+    const trimmed = sample.trim(first, last);
+    try {
+      trimmed.setTimestamp(
+        Math.max(0, piece.start - start - cutDurationBefore(piece.start, cuts))
+      );
+      await source.add(trimmed);
+    } finally {
+      trimmed.close();
+    }
   }
 }

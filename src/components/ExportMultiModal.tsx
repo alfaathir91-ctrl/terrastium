@@ -48,6 +48,8 @@ function viralityBand(score: number) {
 type Props = {
   clips: HighlightClip[];
   sourceUrl: string;
+  /** Original file, when available; reserved for the offline multi-clip path. */
+  sourceBlob?: Blob;
   audioUrl?: string;
   kind: "audio" | "video";
   segments: Segment[];
@@ -59,6 +61,7 @@ type Props = {
 export default function ExportMultiModal({
   clips,
   sourceUrl,
+  sourceBlob,
   audioUrl,
   kind,
   segments,
@@ -165,6 +168,7 @@ export default function ExportMultiModal({
     try {
       const { blob } = await exportMultiClip({
         sourceUrl,
+        sourceBlob,
         audioUrl,
         kind,
         clips: multiClips,

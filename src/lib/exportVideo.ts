@@ -8,6 +8,7 @@ import {
 } from "./layoutEngine";
 import type { ExportFormatInfo, Mp4Sink } from "./mp4Sink";
 import { findTightenCuts, type CutRange } from "./tightenCuts";
+import { maskProfanity, normalizeCaptionText } from "./captionText";
 
 export type Cue = {
   start: number;
@@ -140,6 +141,7 @@ export interface CaptionOptions {
   lineBackgroundBorder?: string;  // hairline border for glass pills
   wordUnderline?: string;     // accent bar under the active word (Popline preset)
   wordWindow?: number;        // show at most this many words around the active one
+  profanityMask?: boolean;    // mask profane words in captions (default off)
 }
 
 type Segment = {
@@ -152,6 +154,12 @@ type Segment = {
 
 export type ExportOptions = {
   sourceUrl: string;
+  /**
+   * Original media file when the caller still has it. With an MP4-capable
+   * browser this enables the offline (faster-than-realtime) export path;
+   * without it the realtime recorder path is used unchanged.
+   */
+  sourceBlob?: Blob;
   /** Separate audio stream (e.g. YouTube adaptive audio) mixed into the export. */
   audioUrl?: string;
   kind: "audio" | "video";
@@ -4013,12 +4021,26 @@ function drawCaption(
           lineBackgroundRadius: (baseOptions.lineBackgroundRadius ?? 0) * k,
         };
 
+  // Tidy the cue text (spacing, punctuation, capitalization) and optionally
+  // mask profanity. Both steps keep the word count identical, so the active
+  // word index stays aligned with the cue's word list.
+  const countTokens = (value: string) => value.split(" ").filter(Boolean).length;
+  const normalized = normalizeCaptionText(text);
+  let captionText =
+    countTokens(normalized) === countTokens(text) ? normalized : text;
+  if (options.profanityMask) {
+    // Per word, so nothing outside a profane word is touched.
+    captionText = captionText
+      .split(" ")
+      .map((word) => maskProfanity(word))
+      .join(" ");
+  }
+
   // Keep only a few words around the active one, like OpusClip.
-  let captionText = text;
   let activeIndex = activeWordIndex;
   const windowSize = options.wordWindow ?? 0;
   if (windowSize > 0 && activeWordIndex !== null && activeWordIndex >= 0) {
-    const words = text.split(/\s+/).filter(Boolean);
+    const words = captionText.split(/\s+/).filter(Boolean);
     if (words.length > windowSize) {
       // Fixed pages of words instead of a sliding window, so the caption does
       // not reflow on every single word.
@@ -4174,6 +4196,7 @@ export async function exportClip(
 ): Promise<{ blob: Blob; mime: string }> {
   const {
     sourceUrl,
+    sourceBlob,
     audioUrl,
     kind,
     start,
@@ -4263,9 +4286,12 @@ export async function exportClip(
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
   let lastFrameAt = performance.now();
+  // Set by the offline renderer while it draws a decoded frame: the drawing
+  // code and the face tracker then read that frame instead of the live media.
+  let virtualFrame: { time: number; video: HTMLVideoElement } | null = null;
   const faceTracker =
     kind === "video" && detectFaces
-      ? new FaceTracker(() => media as HTMLVideoElement)
+      ? new FaceTracker(() => virtualFrame?.video ?? (media as HTMLVideoElement))
       : null;
   const layoutPlanner =
     kind === "video" && layoutMode
@@ -4438,7 +4464,12 @@ export async function exportClip(
     };
 
     const drawFrame = async () => {
-      const time = media.currentTime;
+      // The offline renderer sets virtualFrame: draw the decoded frame at its
+      // exact media time instead of whatever the live element shows.
+      const time = virtualFrame ? virtualFrame.time : media.currentTime;
+      const videoSource = virtualFrame
+        ? virtualFrame.video
+        : (media as HTMLVideoElement);
 
       // Rough cut: inside a cut range, pause the MP4 audio capture, seek past
       // the range and queue no video frames. The seek is dead air, so its
@@ -4474,12 +4505,17 @@ export async function exportClip(
 
       if (faceTracker) {
         faceDetectFrame += 1;
-        if (faceDetectFrame % 10 === 0) void faceTracker.update();
+        // Offline, the frame under the tracker must not change while the
+        // detector runs, so await it; live playback keeps it in the background.
+        if (faceDetectFrame % 10 === 0) {
+          if (virtualFrame) await faceTracker.update();
+          else void faceTracker.update();
+        }
         const nowMs = performance.now();
-        dt = Math.min(
-          0.1,
-          Math.max(0.001, (nowMs - lastFrameAt) / 1000)
-        );
+        // Offline frames are spaced by the output fps, not by wall time.
+        dt = virtualFrame
+          ? frameInterval
+          : Math.min(0.1, Math.max(0.001, (nowMs - lastFrameAt) / 1000));
         lastFrameAt = nowMs;
         currentFace = faceTracker.getBox(dt);
         if (!layoutPlanner && splitScreen) {
@@ -4498,8 +4534,8 @@ export async function exportClip(
           const active = faceTracker.activeBox;
           onFace?.(
             !!active,
-            active ? active.x / (media as HTMLVideoElement).videoWidth : 0,
-            active ? active.y / (media as HTMLVideoElement).videoHeight : 0
+            active ? active.x / videoSource.videoWidth : 0,
+            active ? active.y / videoSource.videoHeight : 0
           );
         }
       } else {
@@ -4507,7 +4543,7 @@ export async function exportClip(
       }
 
       if (layoutPlanner) {
-        const source = media as HTMLVideoElement;
+        const source = videoSource;
         const sample: LayoutSample = faceTracker
           ? faceTracker.getLayoutSample(time)
           : {
@@ -4549,7 +4585,7 @@ export async function exportClip(
         if (autoState) {
           drawAutoLayout(
             ctx,
-            media as HTMLVideoElement,
+            videoSource,
             width,
             height,
             autoState
@@ -4557,7 +4593,7 @@ export async function exportClip(
         } else {
           drawCover(
             ctx,
-            media as HTMLVideoElement,
+            videoSource,
             width,
             height,
             currentFace,
@@ -4578,7 +4614,7 @@ export async function exportClip(
           if (splitBoxes && splitWeight > 0.005) {
             drawSplitScreen(
               ctx,
-              media as HTMLVideoElement,
+              videoSource,
               width,
               height,
               splitBoxes,
@@ -4587,7 +4623,7 @@ export async function exportClip(
           } else if (gameBoxes && gameWeight > 0.005) {
             drawGameplaySplit(
               ctx,
-              media as HTMLVideoElement,
+              videoSource,
               width,
               height,
               gameBoxes.focus,
@@ -4696,6 +4732,61 @@ export async function exportClip(
         }
       }
     };
+
+    // Faster-than-realtime path: with the original file, an MP4-capable
+    // browser and no separate audio stream, decode the source directly and
+    // encode frame-exactly instead of recording playback. Any failure falls
+    // through to the realtime path below, which stays fully intact.
+    if (sourceBlob && kind === "video" && !audioUrl) {
+      try {
+        const { renderMp4Offline } = await import("./mp4Sink");
+        const offline = await renderMp4Offline({
+          source: sourceBlob,
+          canvas,
+          width,
+          height,
+          fps,
+          videoBitrate: bitrate,
+          start,
+          end,
+          cutRanges,
+          onFormat,
+          onWarning,
+          onProgress,
+          signal,
+          drawFrame: async (mediaTime, image) => {
+            virtualFrame = { time: mediaTime, video: image };
+            try {
+              await drawFrame();
+            } finally {
+              virtualFrame = null;
+            }
+          },
+        });
+        if (offline) {
+          onProgress?.(100);
+          return { blob: offline.blob, mime: offline.mime };
+        }
+      } catch (err) {
+        if (
+          aborted ||
+          signal?.aborted ||
+          (err as Error)?.message === "ABORTED"
+        ) {
+          throw new Error("ABORTED");
+        }
+        // Never fail the export because the offline path stumbled: reset the
+        // tracking state it may have touched and record in real time instead.
+        console.warn(
+          "[terrastium] offline export unavailable, falling back to realtime:",
+          err
+        );
+        faceTracker?.reset();
+        layoutPlanner?.reset();
+        lastLayoutReported = null;
+        lastFacecamBox = null;
+      }
+    }
 
     let frameBusy = false;
     let drawError: unknown = null;
@@ -4850,6 +4941,12 @@ export type MultiClipSegment = {
 
 export type MultiClipOptions = {
   sourceUrl: string;
+  /**
+   * Original media file, when the caller still has it. Reserved for the
+   * offline multi-clip path; the multi-clip export currently always records
+   * in real time, so it is accepted but not used yet.
+   */
+  sourceBlob?: Blob;
   audioUrl?: string;
   kind: "audio" | "video";
   clips: MultiClipSegment[];

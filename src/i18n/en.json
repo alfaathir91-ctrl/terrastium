@@ -417,6 +417,7 @@
     "emojiStart": "At start of line",
     "emojiEnd": "At end of line",
     "emojiBoth": "Both ends",
+    "censor": "Mask profanity",
     "captionsEdit": "Edit caption text",
     "captionsHint": "Changes apply to this export only.",
     "transition": "Clip transition",

@@ -30,6 +30,8 @@ type Segment = {
 type Props = {
   clip: HighlightClip;
   sourceUrl: string;
+  /** Original file, when available: enables the offline export path. */
+  sourceBlob?: Blob;
   audioUrl?: string;
   kind: "audio" | "video";
   segments: Segment[];
@@ -51,6 +53,7 @@ function formatTime(totalSeconds: number) {
 export default function ExportModal({
   clip,
   sourceUrl,
+  sourceBlob,
   audioUrl,
   kind,
   segments,
@@ -71,6 +74,7 @@ export default function ExportModal({
   );
   const [offsetX, setOffsetX] = React.useState(0);
   const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
+  const [censor, setCensor] = React.useState(false);
   const [headline, setHeadline] = React.useState(clip.title || "");
   const [cueTexts, setCueTexts] = React.useState<string[] | null>(null);
   const [running, setRunning] = React.useState(false);
@@ -179,14 +183,16 @@ export default function ExportModal({
       const edited = cueTexts?.[index];
       return edited !== undefined ? { ...cue, text: edited } : cue;
     });
-    const customCaptionOptions = emojiMode
-      ? { emojiMode: emojiMode as EmojiMode }
-      : undefined;
+    const customCaptionOptions = {
+      ...(emojiMode ? { emojiMode: emojiMode as EmojiMode } : {}),
+      profanityMask: censor,
+    };
     const wordCues = buildWordCues(segments, trimStart, trimEnd);
 
     try {
       const { blob } = await exportClip({
         sourceUrl,
+        sourceBlob,
         audioUrl,
         kind,
         start: trimStart,
@@ -600,6 +606,18 @@ export default function ExportModal({
               <span className="export-toggle-copy">
                 <strong>{t("export.roughCut")}</strong>
                 <span className="muted tiny">{t("export.roughCutHint")}</span>
+              </span>
+            </label>
+
+            <label className="export-toggle">
+              <input
+                type="checkbox"
+                checked={censor}
+                onChange={(event) => setCensor(event.target.checked)}
+                disabled={running}
+              />
+              <span className="export-toggle-copy">
+                <strong>{t("export.censor")}</strong>
               </span>
             </label>
           </div>

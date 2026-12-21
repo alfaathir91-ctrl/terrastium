@@ -2287,6 +2287,7 @@ export default function Transcribe() {
         <ExportModal
           clip={exportTarget}
           sourceUrl={exportSourceUrl}
+          sourceBlob={sourceFileRef.current ?? undefined}
           audioUrl={exportAudioUrl}
           kind={exportKind}
           segments={result?.segments ?? []}
@@ -2305,6 +2306,7 @@ export default function Transcribe() {
         <ExportMultiModal
           clips={exportMultiTarget}
           sourceUrl={exportSourceUrl}
+          sourceBlob={sourceFileRef.current ?? undefined}
           audioUrl={exportAudioUrl}
           kind={exportKind}
           segments={result?.segments ?? []}
