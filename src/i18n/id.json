@@ -16,7 +16,7 @@
     "videoLink": "Link video",
     "videoLinkPlaceholder": "Tempel link YouTube…",
     "import": "Impor video",
-    "freeSignup": "FREE SIGN UP!",
+    "freeSignup": "Mulai gratis",
     "skip": "Lewati ke konten"
   },
   "hero": {
@@ -31,7 +31,8 @@
     "tagline": "Ubah rekaman panjang menjadi klip pendek yang siap menyebar.",
     "product": "Produk",
     "studio": "Studio",
-    "rights": "Hak cipta dilindungi."
+    "rights": "Hak cipta dilindungi.",
+    "backToTop": "Kembali ke atas"
   },
   "dashboard": {
     "kicker": "TERRASTIUM STUDIO",
@@ -40,6 +41,7 @@
   },
   "landing": {
     "hero": {
+      "eyebrow": "Studio klip AI",
       "titleA": "Satu video panjang.",
       "titleB": "Sebulan konten pendek.",
       "subtitle": "Terrastium menemukan momen yang benar-benar ditonton, memotongnya ke 9:16, dan menyiapkannya untuk posting.",
@@ -58,7 +60,7 @@
       "demoPrivate": "Diproses di browser Anda",
       "linkPlaceholder": "Tempel link YouTube untuk mulai…",
       "linkCta": "Buat klip",
-      "micro": "Tanpa kartu kredit · Klip pertama dalam ±1 menit",
+      "micro": "Gratis selama akses awal · Tanpa kartu kredit",
       "stickyText": "Klip berikutnya sudah ada di rekaman Anda.",
       "stickyClose": "Tutup"
     },
@@ -89,6 +91,7 @@
       "eyebrow": "PERANGKAT",
       "title": "Semua yang perlu. Tanpa yang tidak.",
       "body": "Studio fokus untuk mengubah satu rekaman menjadi konten pendek selama seminggu.",
+      "core": "INTI",
       "momentsTitle": "AI menemukan hook",
       "momentsBody": "Batas potongan sadar konteks menjaga setup, payoff, dan ending tetap menyatu.",
       "verticalTitle": "Vertikal sejak awal",
@@ -124,17 +127,19 @@
     },
     "pricing": {
       "eyebrow": "HARGA",
-      "title": "Semuanya gratis untuk sekarang.",
-      "body": "Seluruh studio gratis selama masa awal. Tanpa paket, tanpa kartu, tanpa checkout.",
+      "title": "Satu paket. Seluruh studio.",
+      "body": "Terrastium gratis selama akses awal. Tanpa kartu, tanpa checkout, tanpa tingkatan yang harus dibandingkan.",
       "freeName": "Free",
       "freePrice": "$0",
-      "freePeriod": "selamanya",
+      "freePeriod": "selama akses awal",
+      "freeBadge": "Akses awal",
       "freeTagline": "Studio lengkap untuk semua kreator",
       "freeF1": "150 token setiap hari",
       "freeF2": "±25 menit transkripsi per hari",
       "freeF3": "Transkripsi, highlights & ekspor",
       "freeF4": "Semua gaya caption + unduhan transkrip (.txt/.srt/.vtt)",
       "ctaFree": "Mulai gratis",
+      "noCard": "Tanpa kartu",
       "costHint": "Biaya token: transkripsi ≈ 1 token per 10 detik audio · highlights 5 + 1 per klip."
     },
     "faq": {
@@ -372,6 +377,12 @@
     "clipCount": "{n} klip",
     "title": "Ekspor klip",
     "subtitle": "Dirender langsung di browser Anda.",
+    "output": "Hasil",
+    "preview": "Pratinjau",
+    "included": "Klip disertakan",
+    "ready": "Siap",
+    "complete": "Selesai",
+    "failed": "Gagal",
     "advanced": "Lanjutan",
     "advancedHint": "Potong, caption, reframe dan pelacakan.",
     "trimTitle": "Potong klip",
@@ -516,6 +527,10 @@
   },
   "studio": {
     "quotaUnlimited": "∞",
+    "clipDetails": "Detail",
+    "clipDetailsHint": "Alasan, tag & caption",
+    "clipsReady": "{count} klip siap",
+    "dismiss": "Tutup",
     "nav": {
       "label": "Navigasi studio",
       "toggle": "Buka/tutup menu studio",
@@ -630,6 +645,8 @@
         "free": "Free",
         "pro": "Pro",
         "role": "admin",
+        "loading": "Memuat akun…",
+        "empty": "Belum ada akun dimuat.",
         "saved": "Paket diperbarui untuk {email}.",
         "error": "Gagal memperbarui paket."
       },

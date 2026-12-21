@@ -702,6 +702,7 @@ function standaloneScore(segments, startIndex, endIndex, cased = true) {
 // src/worker/index.ts
 var MAX_AUDIO_SECONDS = 300;
 var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
+var MIN_CLIP_SCORE = 35;
 var PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 };
 var UNLIMITED_TOKENS = true;
 function tokenLimitFor(plan, unlimited = UNLIMITED_TOKENS) {
@@ -1815,6 +1816,31 @@ function hookStrength(text, cased = true) {
   if (OUTRO_START.test(trimmed)) score -= 8;
   return score;
 }
+function openingHookScore(segments, start, end, cased = true) {
+  if (!segments.length || end <= start) return 0;
+  const first = segments.findIndex((segment) => segment.end > start);
+  if (first < 0 || segments[first].start >= end) return 0;
+  const opening = [];
+  for (let i = first; i < segments.length; i++) {
+    const segment = segments[i];
+    if (segment.start >= end) break;
+    if (i > first && segment.start - start >= 3) break;
+    opening.push(segment.text);
+    if (/[.!?…]["'”’)\]]?$/.test(segment.text.trim())) break;
+  }
+  const text = opening.join(" ").trim();
+  if (!text) return 0;
+  let score = hookStrength(text, cased);
+  if (opensMidThought(segments[first].text, cased)) score -= 6;
+  if (isOutro(segments[first].text) || isGreeting(segments[first].text)) {
+    score -= 4;
+  }
+  const lower = text.toLowerCase();
+  if (text.includes("?") || QUESTION_START_RE.test(lower) || /\d/.test(text) || SECOND_PERSON_RE.test(lower)) {
+    score += 4;
+  }
+  return score;
+}
 function hasCasing(text) {
   return /\p{Lu}/u.test(text);
 }
@@ -1898,6 +1924,31 @@ function fitWindow(segments, startIndex, endIndex, duration, range, cased = true
   if (end - start > range.max) end = Math.min(end, start + range.max);
   return { start, end, startIndex: startIdx, endIndex: endIdx };
 }
+function anchorStartToHook(segments, startIndex, endIndex, end, range, cased, scenes = [], badVisual = []) {
+  if (endIndex <= startIndex) return startIndex;
+  const start = segments[startIndex].start;
+  const limit = start + (end - start) * 0.4;
+  let best = startIndex;
+  let bestScore = hookStrength(segments[startIndex].text, cased);
+  for (let i = startIndex + 1; i <= endIndex && segments[i].start <= limit; i++) {
+    if (isOutro(segments[i].text) || isGreeting(segments[i].text)) continue;
+    const score = hookStrength(segments[i].text, cased);
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  if (best === startIndex) return startIndex;
+  const newStart = segments[best].start;
+  if (end - newStart < range.min) return startIndex;
+  if (badVisual.some((r) => newStart >= r.start && newStart < r.end)) {
+    return startIndex;
+  }
+  if (scenes.some((cut) => newStart > cut - 0.7 && newStart < cut + 0.7)) {
+    return startIndex;
+  }
+  return best;
+}
 function indexFromSeconds(segments, value) {
   for (let i = 0; i < segments.length; i++) {
     if (segments[i].end > value + 0.01) return i;
@@ -1937,12 +1988,17 @@ function topicSpanBonus(blocks, start, end) {
 }
 function rankClips(list, count, blocked = [], segments, badVisual = [], energyPeaks = [], posePeaks = []) {
   const hookBonus = /* @__PURE__ */ new Map();
+  const openingHook = /* @__PURE__ */ new Map();
   const standalone = /* @__PURE__ */ new Map();
   if (segments?.length) {
     const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
       const line = segments.find((segment) => segment.end > clip.start);
       hookBonus.set(clip, hookStrength(line?.text || "", cased));
+      openingHook.set(
+        clip,
+        openingHookScore(segments, clip.start, clip.end, cased)
+      );
       standalone.set(
         clip,
         standaloneScore(
@@ -1954,8 +2010,9 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
       );
     }
   }
+  const openingTerm = (clip) => 10 * Math.max(-1, Math.min(1, (openingHook.get(clip) ?? 0) / 20));
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
-  const effectiveScore = (clip) => clip.virality + (hookBonus.get(clip) ?? 0) + 8 * (standalone.get(clip)?.score ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) + topicSpanBonus(topicBlocks, clip.start, clip.end);
+  const effectiveScore = (clip) => clip.virality + (hookBonus.get(clip) ?? 0) + openingTerm(clip) + 8 * (standalone.get(clip)?.score ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) + topicSpanBonus(topicBlocks, clip.start, clip.end);
   const sorted = [...list].sort(
     (a, b) => effectiveScore(b) - effectiveScore(a)
   );
@@ -1992,6 +2049,7 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
       if ((standalone.get(clip)?.score ?? 1) < 0.15) continue;
+      if ((openingHook.get(clip) ?? 0) < -2) continue;
       const bucket = Math.floor(clip.start / bucketSeconds);
       if ((buckets.get(bucket) ?? 0) >= bucketCap) continue;
       if (speechDensity(clip.start, clip.end, segments) < 0.5) continue;
@@ -2159,6 +2217,23 @@ function normalizeClips(raw, segments, duration, count, range, blocked = [], sce
       if (window.end - segments[startIndex2].start < 5) break;
       window = { ...window, startIndex: startIndex2, start: segments[startIndex2].start };
     }
+    const hookStart = anchorStartToHook(
+      segments,
+      window.startIndex,
+      window.endIndex,
+      window.end,
+      range,
+      cased,
+      scenes,
+      badVisual
+    );
+    if (hookStart !== window.startIndex) {
+      window = {
+        ...window,
+        startIndex: hookStart,
+        start: segments[hookStart].start
+      };
+    }
     const text = segments.slice(window.startIndex, window.endIndex + 1).map((segment) => segment.text).join(" ");
     const signal = analyzeWindow(text, window.end - window.start);
     const rawScore = Number(item?.virality_score ?? meta?.virality_score);
@@ -2212,6 +2287,12 @@ function applyRerank(clips, verdicts, count) {
   );
   const kept = survivors.length >= keepFloor ? survivors : scored;
   return kept.map((item) => item.clip).sort((a, b) => b.virality - a.virality);
+}
+function applyQualityFloor(clips) {
+  if (clips.length <= 1) return clips;
+  const strong = clips.filter((clip) => clip.virality >= MIN_CLIP_SCORE);
+  if (strong.length) return strong;
+  return [[...clips].sort((a, b) => b.virality - a.virality)[0]];
 }
 async function refineClips(env, clips, segments, count) {
   if (!env?.AI || clips.length < 3) return { clips, applied: false };
@@ -2316,6 +2397,20 @@ function heuristicClips(segments, duration, count, range, blocked = [], badVisua
         start = segments[i].start;
         end = Math.min(segments[endIdx].end, duration);
       }
+    }
+    const hookStart = anchorStartToHook(
+      segments,
+      i,
+      endIdx,
+      end,
+      range,
+      cased,
+      scenes,
+      badVisual
+    );
+    if (hookStart !== i) {
+      i = hookStart;
+      start = segments[i].start;
     }
     const seconds = end - start;
     if (seconds < Math.min(range.min, 8) || seconds > range.max) continue;
@@ -3596,6 +3691,7 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
           clips.push(candidate);
         }
       }
+      clips = applyQualityFloor(clips);
       const hasHeuristic = clips.some((clip) => clip.origin === "heuristic");
       const hasAi = clips.some((clip) => clip.origin !== "heuristic");
       const source = clips.length === 0 ? "" : hasHeuristic ? hasAi ? "mixed" : "heuristic" : "ai";
@@ -3620,12 +3716,14 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
 }
 export {
   analyzeWindow,
+  applyQualityFloor,
   applyRerank,
   bestHookSentence,
   index_default as default,
   heuristicClips,
   hookStrength,
   normalizeClips,
+  openingHookScore,
   rankClips,
   tokenLimitFor,
   topicSpanBonus

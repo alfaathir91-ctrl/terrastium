@@ -6,51 +6,7 @@ import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
 import HeroDotGrid from "./HeroDotGrid";
 import CursorRing from "./CursorRing";
-import { TiltedGridHero, type TiltedGridImage } from "./ui/tilted-grid-hero";
 import { queueVideoImport } from "../lib/importQueue";
-
-const SHOWCASE_IMAGES: TiltedGridImage[] = [
-  {
-    src: "https://images.unsplash.com/photo-1590602847861-f357a9332bbc?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Close-up of a microphone on a boom arm",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Music studio with guitars, a mixing console, and purple lighting",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1589903308904-1010c2294adc?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Podcast microphone and headphones beside an editing timeline",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Stage microphone lit by warm concert lights",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Photographer on a mountain peak above the clouds",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Video editing timeline on a monitor",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Film clapperboard held up in a desert",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Performer with a microphone in stage smoke",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1524253482453-3fed8d2fe12b?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Concert crowd filming with phones",
-  },
-  {
-    src: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&crop=faces&w=720&h=405&q=70",
-    alt: "Portrait of a man against a dark background",
-  },
-];
 
 function HeroDemo() {
   const { t } = useLanguage();
@@ -243,7 +199,7 @@ function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
           <span />
         </div>
         <span className="export-ready">
-          <Icon name="check" size={13} /> clip-ready.webm
+          <Icon name="check" size={13} /> clip_01.mp4
         </span>
       </div>
     );
@@ -364,6 +320,7 @@ function ProcessSection() {
                   stepRefs.current[i] = node;
                 }}
                 data-step={i}
+                aria-current={active === i ? "step" : undefined}
                 className={`process-step ${active === i ? "active" : ""}`}
               >
                 <span className="process-step-num">
@@ -385,8 +342,8 @@ function PricingSection({ studioHref }: { studioHref: string }) {
   const { t } = useLanguage();
   const freeFeatures = [1, 2, 3, 4].map((n) => t(`landing.pricing.freeF${n}`));
 
-  const list = (items: string[]) => (
-    <ul className="check-list">
+  const list = (items: string[], className = "") => (
+    <ul className={`check-list ${className}`.trim()}>
       {items.map((item) => (
         <li key={item}>
           <span className="check-icon">
@@ -401,7 +358,7 @@ function PricingSection({ studioHref }: { studioHref: string }) {
   return (
     <section className="section pricing-section" id="pricing" aria-labelledby="pricing-title">
       <div className="shell">
-        <Reveal className="section-head">
+        <Reveal className="section-head pricing-head">
           <span className="eyebrow">
             <span className="eyebrow-dot" />
             {t("landing.pricing.eyebrow")}
@@ -411,18 +368,33 @@ function PricingSection({ studioHref }: { studioHref: string }) {
         </Reveal>
 
         <div className="pricing-grid pricing-grid-single">
-          <Reveal as="article" className="pricing-card">
-            <h3>{t("landing.pricing.freeName")}</h3>
-            <p className="muted tiny">{t("landing.pricing.freeTagline")}</p>
-            <div className="pricing-price">
-              <span>{t("landing.pricing.freePrice")}</span>
-              <small>{t("landing.pricing.freePeriod")}</small>
+          <Reveal as="article" className="pricing-card pricing-card-free">
+            <div className="pricing-card-head">
+              <div className="pricing-card-title">
+                <span className="pricing-badge mono">
+                  {t("landing.pricing.freeBadge")}
+                </span>
+                <h3>{t("landing.pricing.freeName")}</h3>
+                <p className="muted tiny">{t("landing.pricing.freeTagline")}</p>
+              </div>
+              <div className="pricing-price">
+                <span>{t("landing.pricing.freePrice")}</span>
+                <small>{t("landing.pricing.freePeriod")}</small>
+              </div>
             </div>
-            {list(freeFeatures)}
-            <a className="btn btn-glass btn-lg pricing-cta" href={studioHref}>
-              {t("landing.pricing.ctaFree")}
-              <Icon name="arrow" size={16} />
-            </a>
+
+            {list(freeFeatures, "pricing-features")}
+
+            <div className="pricing-foot">
+              <a className="btn btn-primary btn-lg pricing-cta" href={studioHref}>
+                {t("landing.pricing.ctaFree")}
+                <Icon name="arrow" size={16} />
+              </a>
+              <span className="pricing-no-card">
+                <Icon name="shield" size={14} />
+                {t("landing.pricing.noCard")}
+              </span>
+            </div>
           </Reveal>
         </div>
 
@@ -431,53 +403,6 @@ function PricingSection({ studioHref }: { studioHref: string }) {
             {t("landing.pricing.costHint")}
           </p>
         </Reveal>
-      </div>
-    </section>
-  );
-}
-
-function ShowcaseSection() {
-  const { t } = useLanguage();
-  const { user } = useAuth();
-  const studioHref = user ? "/dashboard" : "/login?mode=signup";
-
-  return (
-    <section className="showcase-section" aria-labelledby="showcase-title">
-      <div className="shell showcase-head">
-        <Reveal>
-          <span className="eyebrow">
-            <span className="eyebrow-dot" />
-            {t("landing.showcase.eyebrow")}
-          </span>
-          <h2 id="showcase-title">{t("landing.showcase.title")}</h2>
-          <p className="section-sub">{t("landing.showcase.body")}</p>
-        </Reveal>
-      </div>
-
-      <div className="showcase-stage">
-        <TiltedGridHero
-          images={SHOWCASE_IMAGES}
-          speed={6.5}
-          tileHeight={34}
-          axis={52}
-          gap={6}
-          curve={76}
-          fade={11}
-          className="showcase-band"
-        />
-      </div>
-
-      <div className="shell showcase-foot">
-        <a className="btn btn-glass btn-lg" href={studioHref}>
-          {t("landing.showcase.cta")}
-          <Icon name="arrow" size={17} />
-        </a>
-        <span className="showcase-credit">
-          {t("landing.showcase.credit")}{" "}
-          <a href="https://unsplash.com" target="_blank" rel="noreferrer noopener">
-            Unsplash
-          </a>
-        </span>
       </div>
     </section>
   );
@@ -505,6 +430,9 @@ function HeroLinkForm() {
         onChange={(event) => setValue(event.target.value)}
         placeholder={t("landing.hero.linkPlaceholder")}
         aria-label={t("nav.videoLink")}
+        autoComplete="off"
+        inputMode="url"
+        spellCheck={false}
       />
       <button className="btn btn-primary" type="submit" disabled={!value.trim()}>
         {t("landing.hero.linkCta")}
@@ -654,17 +582,24 @@ export default function Landing() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  // Hide the sticky bar while the final CTA section is on screen so the
-  // bar never covers the closing call-to-action.
-  const [finalVisible, setFinalVisible] = React.useState(false);
+  // Hide the sticky bar while the pricing or final CTA section is on screen
+  // so it never covers the real call-to-action.
+  const [ctaVisible, setCtaVisible] = React.useState(false);
   React.useEffect(() => {
-    const target = document.querySelector(".final-section");
-    if (!target) return;
+    const targets = document.querySelectorAll(".pricing-section, .final-section");
+    if (!targets.length) return;
+    const visible = new Set<Element>();
     const observer = new IntersectionObserver(
-      (entries) => setFinalVisible(entries[0]?.isIntersecting ?? false),
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) visible.add(entry.target);
+          else visible.delete(entry.target);
+        }
+        setCtaVisible(visible.size > 0);
+      },
       { threshold: 0.12 }
     );
-    observer.observe(target);
+    targets.forEach((target) => observer.observe(target));
     return () => observer.disconnect();
   }, []);
 
@@ -710,6 +645,10 @@ export default function Landing() {
 
         <div className="shell hero-shell">
           <Reveal className="hero-copy">
+            <span className="eyebrow hero-eyebrow">
+              <span className="eyebrow-dot" />
+              {t("landing.hero.eyebrow")}
+            </span>
             <h1>
               {t("landing.hero.titleA")}
               <br />
@@ -842,7 +781,10 @@ export default function Landing() {
                   <span className="bento-icon">
                     <Icon name={feature.icon} size={18} />
                   </span>
-                  {feature.wide && <span className="bento-kicker">CORE</span>}
+                  <span className="bento-kicker mono">
+                    {String(i + 1).padStart(2, "0")}
+                    {feature.wide ? ` · ${t("landing.features.core")}` : ""}
+                  </span>
                 </div>
                 <h3>{t(`landing.features.${feature.kind}Title`)}</h3>
                 <p>{t(`landing.features.${feature.kind}Body`)}</p>
@@ -853,15 +795,13 @@ export default function Landing() {
         </div>
       </section>
 
-      <PricingSection studioHref={studioHref} />
-
       <ProcessSection />
 
       <TrackingSection />
 
       <ClipWallSection />
 
-      <ShowcaseSection />
+      <PricingSection studioHref={studioHref} />
 
       <section className="section faq-section" id="faq">
         <div className="shell faq-grid">
@@ -876,7 +816,8 @@ export default function Landing() {
               <Reveal delay={i * 45} key={n}>
                 <details className="faq-item" open={i === 0}>
                   <summary>
-                    <span>{t(`landing.faq.q${n}`)}</span>
+                    <span className="faq-index mono">0{n}</span>
+                    <span className="faq-question">{t(`landing.faq.q${n}`)}</span>
                     <span className="faq-icon">
                       <Icon name="plus" size={16} />
                     </span>
@@ -905,7 +846,7 @@ export default function Landing() {
         </div>
       </section>
 
-      {!authLoading && !user && stickyVisible && !stickyDismissed && !finalVisible && (
+      {!authLoading && !user && stickyVisible && !stickyDismissed && !ctaVisible && (
         <div className="sticky-cta" role="region" aria-label={t("landing.hero.stickyText")}>
           <p>{t("landing.hero.stickyText")}</p>
           <a className="btn btn-primary" href={studioHref}>

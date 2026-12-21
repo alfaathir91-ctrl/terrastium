@@ -1099,6 +1099,21 @@ h1, h2, h3 {
   color: #0b0f12;
 }
 
+.caption-chip.caption-box {
+  background: var(--warm);
+  color: #231b12;
+}
+
+.caption-chip.caption-karaoke {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+:root[data-theme="light"] .caption-chip.caption-karaoke {
+  background: linear-gradient(180deg, #3f4851, #171c21);
+  color: #f2f4f6;
+}
+
 /* --------------------------------- process -------------------------------- */
 
 .process-panel {
@@ -3451,5 +3466,770 @@ select:focus,
   }
   .admin-plan-actions .btn {
     flex: 1;
+  }
+}
+
+/* ==========================================================================
+   Landing + navigation polish
+   Tightens the hero hierarchy, section rhythm, pricing card, nav states,
+   mobile menu and footer. Scoped to landing/nav/footer so the studio UI is
+   untouched.
+   ========================================================================== */
+
+/* ----------------------------------- nav ---------------------------------- */
+
+.nav {
+  background: transparent;
+  border-bottom-color: transparent;
+  backdrop-filter: none;
+  transition:
+    background-color 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease;
+}
+
+.nav.is-scrolled,
+.nav.is-open {
+  background: var(--nav-bg);
+  border-bottom-color: var(--border);
+  backdrop-filter: blur(20px) saturate(0.6);
+  box-shadow: 0 18px 40px -34px rgba(0, 0, 0, 0.8);
+}
+
+.nav-app {
+  background: var(--nav-bg);
+  border-bottom-color: var(--border);
+  backdrop-filter: blur(20px) saturate(0.6);
+}
+
+.nav-inner {
+  gap: clamp(1rem, 2.4vw, 2rem);
+}
+
+.nav-links {
+  gap: 0.1rem;
+}
+
+.nav-links a {
+  position: relative;
+  padding: 0.48rem 0.8rem;
+  border-radius: 7px;
+  font-size: 0.84rem;
+  letter-spacing: -0.005em;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.nav-links a::after {
+  left: 0.8rem;
+  right: 0.8rem;
+  bottom: 0.22rem;
+  height: 1px;
+  opacity: 0;
+}
+
+.nav-links a:hover::after,
+.nav-links a.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.nav-links a.is-active {
+  color: var(--text);
+  background: var(--surface-tint);
+}
+
+.nav-links a.is-active::after {
+  background: linear-gradient(90deg, transparent, var(--text-soft), transparent);
+}
+
+.nav-cta {
+  min-height: 36px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.78rem;
+}
+
+.lang-switch {
+  border-radius: 7px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.14));
+}
+
+.lang-switch button {
+  border-radius: 5px;
+}
+
+:root[data-theme="light"] .lang-switch button.active {
+  background: linear-gradient(180deg, #3f4851, #171c21);
+  color: #f2f4f6;
+}
+
+/* Mobile menu: same metal, calmer rows, visible active section. */
+
+.mobile-menu {
+  gap: 2px;
+  max-height: calc(100svh - var(--nav-height));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.8rem 28px calc(1.4rem + env(safe-area-inset-bottom, 0px));
+  backdrop-filter: blur(22px) saturate(0.7);
+  animation: mobile-menu-in 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes mobile-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.mobile-menu a {
+  padding: 0.72rem 0.8rem;
+  border-bottom: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-soft);
+  font-size: 0.9rem;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.mobile-menu a:hover,
+.mobile-menu a.is-active {
+  background: var(--surface-tint);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.mobile-menu a.is-active svg {
+  color: var(--accent);
+}
+
+.mobile-menu a.mobile-menu-cta {
+  margin-top: 0.75rem;
+  border-radius: 9px;
+}
+
+.mobile-menu a.mobile-menu-cta.btn.ghost {
+  color: var(--text-soft) !important;
+}
+
+.mobile-menu a.mobile-menu-cta.btn.ghost:hover {
+  color: var(--text) !important;
+}
+
+.mobile-menu .nav-import-mobile {
+  margin-bottom: 0.6rem;
+}
+
+/* ----------------------------------- hero --------------------------------- */
+
+.hero {
+  padding-top: calc(var(--nav-height) + clamp(36px, 6vw, 80px));
+  padding-bottom: clamp(56px, 8vw, 104px);
+}
+
+.hero-shell {
+  gap: clamp(2rem, 4.5vw, 3.6rem);
+}
+
+.hero-copy {
+  gap: clamp(0.95rem, 1.8vw, 1.35rem);
+  max-width: min(900px, 100%);
+}
+
+.hero-eyebrow {
+  padding: 0.36rem 0.72rem 0.36rem 0.58rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0) 60%),
+    var(--surface-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  color: var(--muted-strong);
+  font-size: 0.62rem;
+  letter-spacing: 0.22em;
+}
+
+.hero-eyebrow .eyebrow-dot {
+  width: 6px;
+  height: 6px;
+  box-shadow: none;
+}
+
+.hero-copy h1 {
+  font-size: clamp(2.9rem, 7vw, 5.6rem);
+  line-height: 0.94;
+  letter-spacing: -0.055em;
+}
+
+.hero-sub {
+  max-width: 54ch;
+  color: var(--muted);
+  font-size: clamp(1rem, 1.25vw, 1.12rem);
+  line-height: 1.62;
+}
+
+.hero-import {
+  width: min(600px, 100%);
+  margin: 0.3rem 0 0;
+  border-radius: 10px;
+}
+
+.hero-import .btn {
+  border-radius: 7px;
+}
+
+.hero-actions {
+  gap: 0.55rem;
+  margin-top: 0.05rem;
+}
+
+.hero-actions .btn {
+  min-height: 46px;
+  padding: 0.72rem 1.2rem;
+  font-size: 0.88rem;
+}
+
+.hero-actions .btn-glass {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--muted-strong);
+}
+
+.hero-actions .btn-glass:hover:not(:disabled) {
+  background: var(--surface-tint);
+  border-color: var(--border);
+  color: var(--text);
+}
+
+.hero-micro {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.hero-grid {
+  opacity: 0.42;
+}
+
+.hero-dot-grid {
+  opacity: 0.6;
+}
+
+.hero-stage-wrap {
+  width: min(840px, 100%);
+}
+
+.hero-demo {
+  min-height: clamp(430px, 54vw, 580px);
+}
+
+.demo-card-main {
+  width: min(340px, 88%);
+  transform: rotate(-0.8deg);
+}
+
+.stage-ring-one {
+  opacity: 0.7;
+}
+
+.stage-ring-two {
+  opacity: 0.45;
+}
+
+:root[data-theme="light"] .hero-eyebrow {
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0.25)),
+    var(--surface-soft);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+
+/* ------------------------------ section rhythm ---------------------------- */
+
+.landing .section {
+  padding-block: clamp(80px, 8.5vw, 124px);
+  scroll-margin-top: calc(var(--nav-height) + 20px);
+}
+
+.landing .final-section {
+  padding-bottom: 0;
+}
+
+.landing .promise-section {
+  padding-top: clamp(80px, 8.5vw, 124px);
+}
+
+.landing .section-head {
+  gap: 14px;
+  margin-bottom: clamp(30px, 4.5vw, 52px);
+}
+
+.landing .section-head h2,
+.landing .split-copy h2,
+.landing .process-sticky h2,
+.landing .faq-copy h2 {
+  letter-spacing: -0.04em;
+  line-height: 1.02;
+}
+
+.landing .section-sub {
+  max-width: 54ch;
+}
+
+.ticker-set {
+  gap: 2rem;
+  padding: 0.85rem 1.2rem;
+}
+
+.ticker-item {
+  font-size: 0.8rem;
+}
+
+.ticker-label {
+  font-size: 0.58rem;
+}
+
+/* --------------------------------- pricing -------------------------------- */
+
+.pricing-grid-single {
+  max-width: 760px;
+}
+
+.pricing-head {
+  max-width: 720px;
+}
+
+.pricing-card {
+  gap: 1.1rem;
+  padding: clamp(1.35rem, 3vw, 2.1rem);
+  border-radius: 18px;
+}
+
+.pricing-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding-bottom: 1.15rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.pricing-card-title {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.35rem;
+}
+
+.pricing-badge {
+  position: static;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-tint);
+  color: var(--muted-strong);
+  font-size: 0.56rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pricing-card h3 {
+  font-size: clamp(1.45rem, 2.6vw, 1.85rem);
+}
+
+.pricing-price {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.15rem;
+  margin-top: 0;
+  text-align: right;
+}
+
+.pricing-price span {
+  font-size: clamp(2.6rem, 6vw, 3.5rem);
+  line-height: 0.9;
+}
+
+.pricing-price small {
+  max-width: 14ch;
+  line-height: 1.35;
+}
+
+.pricing-card .pricing-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem 1.5rem;
+  margin: 0;
+}
+
+.pricing-features li {
+  align-items: flex-start;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+.pricing-features .check-icon {
+  width: 21px;
+  height: 21px;
+  margin-top: 1px;
+}
+
+.pricing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem 1.2rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--border);
+}
+
+.pricing-cta {
+  min-width: 190px;
+}
+
+.pricing-no-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
+.pricing-no-card svg {
+  color: var(--muted-strong);
+}
+
+.pricing-note {
+  max-width: 58ch;
+  margin-top: 1rem;
+  font-size: 0.7rem;
+  line-height: 1.6;
+}
+
+/* ---------------------------------- bento --------------------------------- */
+
+.bento-card {
+  min-height: 280px;
+  gap: 0.55rem;
+  padding: clamp(18px, 2.2vw, 26px);
+}
+
+.bento-card h3 {
+  margin-top: 0.2rem;
+  font-size: clamp(1.02rem, 1.3vw, 1.14rem);
+  letter-spacing: -0.025em;
+}
+
+.bento-card p {
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.bento-kicker {
+  color: var(--muted);
+  font-size: 0.54rem;
+  letter-spacing: 0.16em;
+}
+
+.bento-icon {
+  width: 34px;
+  height: 34px;
+}
+
+.bento-visual {
+  margin-top: 0.4rem;
+}
+
+/* --------------------------------- process -------------------------------- */
+
+.process-step {
+  gap: 0.65rem;
+  padding: clamp(1.7rem, 3vw, 2.4rem) 0;
+}
+
+.process-step-num {
+  align-self: flex-start;
+  padding: 0.28rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.58rem;
+  letter-spacing: 0.14em;
+}
+
+.process-step.active .process-step-num {
+  border-color: var(--border-strong);
+  background: var(--surface-strong);
+  color: var(--text-soft);
+}
+
+.process-step h3 {
+  max-width: 18ch;
+}
+
+.process-step p {
+  font-size: 0.9rem;
+}
+
+.process-visual {
+  min-height: 420px;
+}
+
+.panel-read,
+.panel-cut,
+.panel-export {
+  border-radius: 16px;
+}
+
+/* --------------------------------- tracking ------------------------------- */
+
+.tracking-visual {
+  border-radius: 14px;
+}
+
+.tracking-frame {
+  border-radius: 8px;
+}
+
+.tracking-transcript p {
+  border-radius: 4px;
+}
+
+/* --------------------------------- clip wall ------------------------------ */
+
+.clip-wall {
+  gap: clamp(14px, 2vw, 20px);
+}
+
+.clip-tile {
+  gap: 10px;
+}
+
+.clip-frame {
+  border-radius: 12px;
+  transition:
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 0.3s ease;
+}
+
+.clip-tile:hover .clip-frame {
+  transform: translateY(-4px);
+  border-color: var(--border-strong);
+}
+
+.clip-meta {
+  font-size: 0.6rem;
+  letter-spacing: 0.1em;
+}
+
+/* ----------------------------------- faq ---------------------------------- */
+
+.faq-list {
+  gap: 0.6rem;
+}
+
+.faq-item {
+  border-radius: 10px;
+}
+
+.faq-item summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.95rem 1.05rem;
+}
+
+.faq-index {
+  color: var(--muted);
+  font-size: 0.58rem;
+  letter-spacing: 0.08em;
+}
+
+.faq-question {
+  min-width: 0;
+}
+
+.faq-item p {
+  padding: 0 1.05rem 1.05rem 2.75rem;
+  font-size: 0.86rem;
+}
+
+.faq-icon {
+  width: 25px;
+  height: 25px;
+  border-radius: 5px;
+}
+
+/* --------------------------------- footer --------------------------------- */
+
+.footer {
+  margin-top: clamp(48px, 7vw, 88px);
+}
+
+.footer-main {
+  gap: clamp(2rem, 5vw, 4rem);
+  padding: clamp(40px, 6vw, 68px) 0 36px;
+}
+
+.footer-brand {
+  gap: 0.85rem;
+}
+
+.footer-brand p {
+  max-width: 34ch;
+  font-size: 0.9rem;
+}
+
+.footer-links {
+  gap: clamp(1.5rem, 4vw, 3rem);
+}
+
+.footer-heading {
+  color: var(--muted-strong);
+}
+
+.footer-links a {
+  width: fit-content;
+  font-size: 0.86rem;
+}
+
+.footer-bottom {
+  padding: 1.1rem 0 1.35rem;
+  font-size: 0.72rem;
+}
+
+.footer-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted-strong);
+  transition: color 0.2s ease;
+}
+
+.footer-top:hover {
+  color: var(--text);
+}
+
+.footer-top svg {
+  transform: rotate(-90deg);
+}
+
+.footer-compact {
+  margin-top: clamp(32px, 5vw, 56px);
+}
+
+/* ------------------------------- responsive ------------------------------- */
+
+@media (max-width: 900px) {
+  .hero {
+    padding-top: calc(var(--nav-height) + 32px);
+    padding-bottom: 56px;
+  }
+
+  .hero-copy {
+    gap: 1rem;
+  }
+
+  .hero-demo {
+    min-height: 0;
+    padding: 1rem 0 0;
+  }
+
+  .process-step {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-eyebrow {
+    font-size: 0.56rem;
+    letter-spacing: 0.18em;
+  }
+
+  .hero-copy h1 {
+    font-size: clamp(2.45rem, 11.5vw, 3.35rem);
+  }
+
+  .hero-sub {
+    font-size: 0.98rem;
+  }
+
+  .hero-import {
+    border-radius: 12px;
+  }
+
+  .hero-actions .btn {
+    min-height: 44px;
+  }
+
+  .hero-micro {
+    font-size: 0.56rem;
+    letter-spacing: 0.06em;
+  }
+
+  .mobile-menu {
+    padding-inline: 18px;
+  }
+
+  .ticker-set {
+    gap: 1.6rem;
+  }
+
+  .pricing-card-head {
+    flex-direction: column;
+    gap: 0.9rem;
+  }
+
+  .pricing-price {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 0.4rem;
+    text-align: left;
+  }
+
+  .pricing-price small {
+    max-width: none;
+  }
+
+  .pricing-card .pricing-features {
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+  }
+
+  .pricing-cta {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .faq-item summary {
+    gap: 0.6rem;
+    padding: 0.85rem 0.9rem;
+  }
+
+  .faq-item p {
+    padding: 0 0.9rem 0.95rem 2.4rem;
+  }
+
+  .footer-links {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-menu {
+    animation: none;
   }
 }

@@ -498,3 +498,437 @@
     gap: 0.2rem;
   }
 }
+
+/* ==========================================================================
+   Export modals - shared structure, advanced panel, preview facts, states
+   ========================================================================== */
+
+.export-modal {
+  width: min(680px, 100%);
+}
+
+.export-multi-modal {
+  width: min(720px, 100%);
+}
+
+.modal-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.modal-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.54rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.modal-head-copy h3 {
+  max-width: 52ch;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--muted);
+  font-size: 0.64rem;
+}
+
+.modal-head .icon-btn.modal-close {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+}
+
+/* -------------------------------- sections -------------------------------- */
+
+.export-section {
+  margin: 1rem 0;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+}
+
+.export-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.6rem;
+  margin-bottom: 0.6rem;
+}
+
+.export-section-label {
+  font-family: var(--font-mono);
+  font-size: 0.58rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted-strong);
+}
+
+.export-section-value {
+  color: var(--text);
+  font-size: 0.62rem;
+}
+
+.export-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 0.6rem;
+}
+
+.export-field-label {
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.export-field-hint {
+  margin: 0.45rem 0 0;
+  line-height: 1.5;
+}
+
+/* -------------------------------- advanced -------------------------------- */
+
+.export-advanced {
+  margin: 1rem 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+
+.export-advanced > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.7rem 0.9rem;
+  color: var(--text-soft);
+  font-size: 0.72rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.export-advanced > summary:hover {
+  background: var(--surface-soft);
+}
+
+.export-advanced > summary::-webkit-details-marker {
+  display: none;
+}
+
+.export-advanced-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 0 0 auto;
+}
+
+.export-advanced-hint {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-advanced-chevron {
+  flex: 0 0 auto;
+  transition: transform 0.2s ease;
+}
+
+.export-advanced[open] .export-advanced-chevron {
+  transform: rotate(180deg);
+}
+
+.export-advanced > .trim-block {
+  margin: 0.1rem 0.9rem 0.85rem;
+}
+
+.export-advanced > .export-fields,
+.export-advanced > .export-toggles,
+.export-advanced > .style-row,
+.export-advanced > .caption-edit {
+  margin: 0 0.9rem 0.85rem;
+}
+
+.export-advanced > .caption-edit {
+  padding: 0.7rem 0.8rem;
+}
+
+/* -------------------------------- toggles --------------------------------- */
+
+.export-toggles {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.export-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.export-toggle input {
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.export-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.export-toggle-copy strong {
+  color: var(--text);
+  font-size: 0.74rem;
+}
+
+.export-toggle-copy .tiny {
+  font-size: 0.64rem;
+  line-height: 1.45;
+}
+
+/* ---------------------------- preview and facts ---------------------------- */
+
+.export-preview-block {
+  margin-top: 1rem;
+}
+
+.export-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--muted-strong);
+  font-family: var(--font-mono);
+  font-size: 0.52rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.export-state[data-state="running"] {
+  border-color: var(--warm);
+  background: var(--warm-soft);
+  color: var(--warm);
+}
+
+.export-state[data-state="done"] {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.export-state[data-state="error"] {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.export-preview-block .preview-box {
+  margin-top: 0.5rem;
+}
+
+.export-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.9rem;
+  margin: 0.6rem 0 0;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.export-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.export-facts dt {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.5rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.export-facts dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 0.62rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-progress {
+  margin-top: 0.7rem;
+}
+
+.export-actions {
+  gap: 0.45rem;
+}
+
+.export-actions .btn.primary {
+  min-width: 150px;
+}
+
+.export-actions .btn .spinner {
+  width: 13px;
+  height: 13px;
+  border-width: 1.5px;
+}
+
+.status.success {
+  color: var(--success);
+}
+
+.status svg {
+  flex: 0 0 auto;
+}
+
+/* ------------------------------ multi clip list ---------------------------- */
+
+.export-clip-list-block {
+  padding: 0.8rem 0.9rem;
+}
+
+.export-clip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-height: 190px;
+  overflow-y: auto;
+  padding-right: 0.2rem;
+}
+
+.export-clip-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.export-clip-rank {
+  flex: 0 0 18px;
+  color: var(--muted);
+  font-size: 0.56rem;
+}
+
+.export-clip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  flex: 1;
+  min-width: 0;
+}
+
+.export-clip-copy strong {
+  overflow: hidden;
+  font-size: 0.72rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-clip-copy .tiny {
+  font-size: 0.56rem;
+}
+
+.export-clip-list .virality-badge {
+  flex: 0 0 auto;
+  margin: 0;
+  padding-bottom: 0.22rem;
+  font-size: 0.54rem;
+}
+
+/* --------------------------------- preview --------------------------------- */
+
+.preview-modal .preview-stage {
+  margin-top: 0.4rem;
+}
+
+.preview-modal .modal-actions {
+  justify-content: flex-end;
+}
+
+/* -------------------------------- responsive -------------------------------- */
+
+@media (max-width: 640px) {
+  .export-modal,
+  .export-multi-modal {
+    width: 100%;
+  }
+
+  .modal-head-copy h3 {
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  .export-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .export-facts > div {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+
+  .export-advanced > summary {
+    flex-wrap: wrap;
+  }
+
+  .export-advanced-hint {
+    flex-basis: 100%;
+    order: 3;
+    white-space: normal;
+  }
+
+  .export-advanced-chevron {
+    margin-left: auto;
+  }
+
+  .export-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .export-actions .btn.primary {
+    min-width: 0;
+    flex-basis: 100%;
+  }
+}

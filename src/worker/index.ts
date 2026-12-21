@@ -54,6 +54,10 @@ const MAX_AUDIO_SECONDS = 300; // 5 min per request
 const MAX_AUDIO_BYTES = 5 * 1024 * 1024; // 5 MB
 const HIGHLIGHT_DAILY_LIMIT = 15;
 
+// Final quality floor: with more than one clip, drop weak ones below this
+// score (but never return an empty list).
+const MIN_CLIP_SCORE = 35;
+
 // Per-user daily token economy. Costs grow with duration and features:
 // transcription bills 1 token per 10s of audio; highlights bill a base
 // fee plus 1 token per requested clip.
@@ -1461,6 +1465,48 @@ export function hookStrength(text: string, cased = true): number {
   return score;
 }
 
+/**
+ * Hook quality of a clip's opening only: the first ~3 seconds or first
+ * sentence, scored like a stand-alone hook, with extra penalties for opening
+ * mid-thought or on a greeting/intro and a bonus for a question, a number or
+ * second-person address (the things that make the first line land).
+ */
+export function openingHookScore(
+  segments: Segment[],
+  start: number,
+  end: number,
+  cased = true
+): number {
+  if (!segments.length || end <= start) return 0;
+  const first = segments.findIndex((segment) => segment.end > start);
+  if (first < 0 || segments[first].start >= end) return 0;
+  const opening: string[] = [];
+  for (let i = first; i < segments.length; i++) {
+    const segment = segments[i];
+    if (segment.start >= end) break;
+    if (i > first && segment.start - start >= 3) break;
+    opening.push(segment.text);
+    if (/[.!?…]["'”’)\]]?$/.test(segment.text.trim())) break;
+  }
+  const text = opening.join(" ").trim();
+  if (!text) return 0;
+  let score = hookStrength(text, cased);
+  if (opensMidThought(segments[first].text, cased)) score -= 6;
+  if (isOutro(segments[first].text) || isGreeting(segments[first].text)) {
+    score -= 4;
+  }
+  const lower = text.toLowerCase();
+  if (
+    text.includes("?") ||
+    QUESTION_START_RE.test(lower) ||
+    /\d/.test(text) ||
+    SECOND_PERSON_RE.test(lower)
+  ) {
+    score += 4;
+  }
+  return score;
+}
+
 // All-lowercase ASR output: a leading lowercase letter says nothing about
 // starting mid-thought, so callers turn the casing check off.
 function hasCasing(text: string) {
@@ -1583,6 +1629,47 @@ function fitWindow(
   return { start, end, startIndex: startIdx, endIndex: endIdx };
 }
 
+/**
+ * Hook-anchored start: within the first 40% of a window, move the start
+ * forward to the line with the strongest hook. Only moves when the remaining
+ * window still meets the minimum duration and the new start is clear of
+ * scene-cut guard zones and bad-visual ranges.
+ */
+function anchorStartToHook(
+  segments: Segment[],
+  startIndex: number,
+  endIndex: number,
+  end: number,
+  range: ClipRange,
+  cased: boolean,
+  scenes: number[] = [],
+  badVisual: BadVisualRange[] = []
+): number {
+  if (endIndex <= startIndex) return startIndex;
+  const start = segments[startIndex].start;
+  const limit = start + (end - start) * 0.4;
+  let best = startIndex;
+  let bestScore = hookStrength(segments[startIndex].text, cased);
+  for (let i = startIndex + 1; i <= endIndex && segments[i].start <= limit; i++) {
+    if (isOutro(segments[i].text) || isGreeting(segments[i].text)) continue;
+    const score = hookStrength(segments[i].text, cased);
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  }
+  if (best === startIndex) return startIndex;
+  const newStart = segments[best].start;
+  if (end - newStart < range.min) return startIndex;
+  if (badVisual.some((r) => newStart >= r.start && newStart < r.end)) {
+    return startIndex;
+  }
+  if (scenes.some((cut) => newStart > cut - 0.7 && newStart < cut + 0.7)) {
+    return startIndex;
+  }
+  return best;
+}
+
 function indexFromSeconds(segments: Segment[], value: number) {
   for (let i = 0; i < segments.length; i++) {
     if (segments[i].end > value + 0.01) return i;
@@ -1663,6 +1750,9 @@ export function rankClips(
 ) {
   // Prefer clips whose first spoken line works as a stand-alone hook.
   const hookBonus = new Map<ClipCandidate, number>();
+  // Explicit opening sub-score: how strong the first 3 seconds are on their
+  // own, independent of the rest of the clip.
+  const openingHook = new Map<ClipCandidate, number>();
   // One explicit stand-alone quality score per candidate (complete thought,
   // payoff, enough context) replaces the scattered opener/ending heuristics.
   const standalone = new Map<ClipCandidate, StandaloneResult>();
@@ -1671,6 +1761,10 @@ export function rankClips(
     for (const clip of list) {
       const line = segments.find((segment) => segment.end > clip.start);
       hookBonus.set(clip, hookStrength(line?.text || "", cased));
+      openingHook.set(
+        clip,
+        openingHookScore(segments, clip.start, clip.end, cased)
+      );
       standalone.set(
         clip,
         standaloneScore(
@@ -1682,10 +1776,13 @@ export function rankClips(
       );
     }
   }
+  const openingTerm = (clip: ClipCandidate) =>
+    10 * Math.max(-1, Math.min(1, (openingHook.get(clip) ?? 0) / 20));
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
   const effectiveScore = (clip: ClipCandidate) =>
     clip.virality +
     (hookBonus.get(clip) ?? 0) +
+    openingTerm(clip) +
     8 * (standalone.get(clip)?.score ?? 0) +
     (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) +
     (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) +
@@ -1743,6 +1840,7 @@ export function rankClips(
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
       if ((standalone.get(clip)?.score ?? 1) < 0.15) continue;
+      if ((openingHook.get(clip) ?? 0) < -2) continue;
       const bucket = Math.floor(clip.start / bucketSeconds);
       if ((buckets.get(bucket) ?? 0) >= bucketCap) continue;
       if (speechDensity(clip.start, clip.end, segments) < 0.5) continue;
@@ -1987,6 +2085,25 @@ export function normalizeClips(
       window = { ...window, startIndex, start: segments[startIndex].start };
     }
 
+    // Hook-anchored start: skip warm-up lines when the real hook is close by.
+    const hookStart = anchorStartToHook(
+      segments,
+      window.startIndex,
+      window.endIndex,
+      window.end,
+      range,
+      cased,
+      scenes,
+      badVisual
+    );
+    if (hookStart !== window.startIndex) {
+      window = {
+        ...window,
+        startIndex: hookStart,
+        start: segments[hookStart].start,
+      };
+    }
+
     const text = segments
       .slice(window.startIndex, window.endIndex + 1)
       .map((segment) => segment.text)
@@ -2080,6 +2197,18 @@ export function applyRerank(
   return kept
     .map((item) => item.clip)
     .sort((a, b) => b.virality - a.virality);
+}
+
+/**
+ * Quality floor for the final batch: with more than one clip, drop clips
+ * below MIN_CLIP_SCORE so a request never returns a batch of mediocre
+ * moments, but always keep the best one.
+ */
+export function applyQualityFloor(clips: ClipCandidate[]): ClipCandidate[] {
+  if (clips.length <= 1) return clips;
+  const strong = clips.filter((clip) => clip.virality >= MIN_CLIP_SCORE);
+  if (strong.length) return strong;
+  return [[...clips].sort((a, b) => b.virality - a.virality)[0]];
 }
 
 /**
@@ -2235,6 +2364,22 @@ export function heuristicClips(
         start = segments[i].start;
         end = Math.min(segments[endIdx].end, duration);
       }
+    }
+
+    // Hook-anchored start: skip warm-up lines when the real hook is close by.
+    const hookStart = anchorStartToHook(
+      segments,
+      i,
+      endIdx,
+      end,
+      range,
+      cased,
+      scenes,
+      badVisual
+    );
+    if (hookStart !== i) {
+      i = hookStart;
+      start = segments[i].start;
     }
 
     const seconds = end - start;
@@ -3844,6 +3989,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           clips.push(candidate);
         }
       }
+
+      // Quality floor after the QC top-up: never return a batch of weak clips.
+      clips = applyQualityFloor(clips);
 
       const hasHeuristic = clips.some((clip) => clip.origin === "heuristic");
       const hasAi = clips.some((clip) => clip.origin !== "heuristic");

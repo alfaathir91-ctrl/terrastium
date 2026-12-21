@@ -2,11 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeWindow,
+  applyQualityFloor,
   applyRerank,
   bestHookSentence,
   heuristicClips,
   hookStrength,
   normalizeClips,
+  openingHookScore,
   rankClips,
   tokenLimitFor,
   topicSpanBonus,
@@ -354,4 +356,52 @@ test("topicSpanBonus is neutral without topic structure", () => {
 test("token limits still switch cleanly", () => {
   assert.equal(tokenLimitFor("free", true), Infinity);
   assert.equal(tokenLimitFor("free", false), 150);
+});
+
+test("openingHookScore prefers a question opener over a continuation", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Dan itu sebabnya kita lanjut ke bagian berikutnya." },
+    { start: 4, end: 8, text: "Kenapa kebanyakan orang gagal di usia 30?" },
+  ];
+  const continuation = openingHookScore(segments, 0, 4);
+  const question = openingHookScore(segments, 4, 8);
+  assert.ok(
+    question > continuation + 10,
+    `question ${question} vs continuation ${continuation}`
+  );
+});
+
+test("normalizeClips trims a warm-up start back to the hook line", () => {
+  const segments = [
+    { start: 0, end: 5, text: "Oke kita mulai dari pembahasan santai hari ini." },
+    { start: 5, end: 10, text: "Sebelum itu saya cerita sedikit dulu." },
+    { start: 10, end: 15, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+    { start: 15, end: 20, text: "Ternyata masalahnya bukan modal." },
+    { start: 20, end: 25, text: "Kuncinya adalah konsistensi kecil setiap hari." },
+    { start: 25, end: 30, text: "Itu yang paling terbukti." },
+  ];
+  const raw = JSON.stringify({
+    clips: [{ start: 0, end: 29, title: "Kebiasaan", virality_score: 70 }],
+  });
+  const out = normalizeClips(raw, segments, 30, 1, { min: 10, max: 45 });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].start, 10, "warm-up lines should be skipped");
+  assert.ok(out[0].end - out[0].start >= 10);
+});
+
+test("quality floor drops weak clips but always keeps one", () => {
+  const weak = [candidate(0, 20, "a", 20), candidate(30, 50, "b", 25)];
+  const floored = applyQualityFloor(weak);
+  assert.equal(floored.length, 1);
+  assert.equal(floored[0].title, "b", "best of the weak clips is kept");
+  const mixed = [
+    candidate(0, 20, "a", 80),
+    candidate(30, 50, "b", 34),
+    candidate(60, 80, "c", 35),
+  ];
+  assert.deepEqual(
+    applyQualityFloor(mixed).map((clip) => clip.title),
+    ["a", "c"]
+  );
+  assert.equal(applyQualityFloor([candidate(0, 20, "solo", 10)]).length, 1);
 });

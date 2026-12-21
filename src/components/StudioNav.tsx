@@ -135,11 +135,24 @@ export default function StudioNav({
             <div
               className="quota-bar"
               role="progressbar"
+              aria-label={t("studio.nav.quota")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={usedPct}
             >
               <div style={{ width: `${usedPct}%` }} />
+            </div>
+            <div className="studio-rail-quota-foot">
+              <span>
+                {quota.unlimited
+                  ? t("studio.settings.unlimitedHint")
+                  : t("studio.nav.ofLimit", {
+                      limit: Math.round(quota.tokens_limit),
+                    })}
+              </span>
+              {!quota.unlimited && (
+                <span className="mono">{usedPct}%</span>
+              )}
             </div>
           </div>
         )}

@@ -1543,7 +1543,7 @@ export default function Transcribe() {
         />
 
         <div className="studio-main">
-          <header className="studio-hero">
+          <header className="studio-hero" data-has-source={Boolean(source)}>
             <div className="studio-hero-copy">
               <span className="eyebrow">
                 <span className="eyebrow-dot" />
@@ -1551,6 +1551,27 @@ export default function Transcribe() {
               </span>
               <h1>{t("dashboard.title")}</h1>
               <p>{t("dashboard.subtitle")}</p>
+            </div>
+            <div className="studio-hero-meta">
+              {source && (
+                <span className="studio-hero-source mono" title={source.name}>
+                  {source.name}
+                </span>
+              )}
+              <span className="studio-hero-fact">
+                <span>{t("studio.overview.statLength")}</span>
+                <strong className="mono">
+                  {duration > 0 ? formatTime(duration) : "00:00"}
+                </strong>
+              </span>
+              <span className="studio-hero-fact">
+                <span>{t("studio.overview.statSegments")}</span>
+                <strong className="mono">{segmentCount}</strong>
+              </span>
+              <span className="studio-hero-fact">
+                <span>{t("studio.overview.statClips")}</span>
+                <strong className="mono">{clips.length}</strong>
+              </span>
             </div>
           </header>
 
@@ -1583,7 +1604,10 @@ export default function Transcribe() {
               data-active={view === "import"}
               style={viewStyle("import")}
             >
-              <section className="tool glass studio-panel">
+              <section
+                className="tool glass studio-panel"
+                aria-busy={busy || extracting}
+              >
                 <span className="panel-aurora" aria-hidden="true" />
 
                 <header className="tool-head">
@@ -1645,6 +1669,7 @@ export default function Transcribe() {
           <div
             className="quota-bar"
             role="progressbar"
+            aria-label={t("transcribe.quota")}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={usedPct}
@@ -1970,7 +1995,13 @@ export default function Transcribe() {
                 </span>
                 <span className="mono">{batch.overall}%</span>
               </div>
-              <div className="quota-bar">
+              <div
+                className="quota-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={batch.overall}
+              >
                 <div style={{ width: `${Math.max(2, batch.overall)}%` }} />
               </div>
               <div className="quota-row">
@@ -2000,7 +2031,13 @@ export default function Transcribe() {
                 </span>
                 <span className="mono">{Math.round(extractPct)}%</span>
               </div>
-              <div className="quota-bar">
+              <div
+                className="quota-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(extractPct)}
+              >
                 <div style={{ width: `${Math.max(2, extractPct)}%` }} />
               </div>
               <span className="muted tiny">
@@ -2028,7 +2065,20 @@ export default function Transcribe() {
         </div>
       )}
 
-      {error && <p className="status error">{error}</p>}
+      {error && (
+        <div className="status error studio-alert" role="alert">
+          <span>{error}</span>
+          <button
+            type="button"
+            className="icon-btn studio-alert-close"
+            onClick={() => setError("")}
+            aria-label={t("studio.dismiss")}
+            title={t("studio.dismiss")}
+          >
+            <Icon name="close" size={14} />
+          </button>
+        </div>
+      )}
 
       {busy && !result && (
         <div className="processing-card" role="status">

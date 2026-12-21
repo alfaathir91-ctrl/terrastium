@@ -16,7 +16,7 @@
     "videoLink": "Video link",
     "videoLinkPlaceholder": "Paste a YouTube link…",
     "import": "Import video",
-    "freeSignup": "FREE SIGN UP!",
+    "freeSignup": "Start free",
     "skip": "Skip to content"
   },
   "hero": {
@@ -31,7 +31,8 @@
     "tagline": "Turn long recordings into short clips that travel.",
     "product": "Product",
     "studio": "Studio",
-    "rights": "All rights reserved."
+    "rights": "All rights reserved.",
+    "backToTop": "Back to top"
   },
   "dashboard": {
     "kicker": "TERRASTIUM STUDIO",
@@ -40,6 +41,7 @@
   },
   "landing": {
     "hero": {
+      "eyebrow": "AI clip studio",
       "titleA": "One long video.",
       "titleB": "A feed full of clips.",
       "subtitle": "Terrastium finds the moments people actually watch, cuts them to 9:16, and gets them ready to post.",
@@ -58,7 +60,7 @@
       "demoPrivate": "Processed in your browser",
       "linkPlaceholder": "Paste a YouTube link to start…",
       "linkCta": "Clip it",
-      "micro": "No credit card needed · First clip in about a minute",
+      "micro": "Free during early access · No credit card required",
       "stickyText": "Your next clip is already in your recording.",
       "stickyClose": "Dismiss"
     },
@@ -89,6 +91,7 @@
       "eyebrow": "THE TOOLKIT",
       "title": "Everything you need. Nothing you don't.",
       "body": "A focused studio for turning one recording into a week of short-form content.",
+      "core": "CORE",
       "momentsTitle": "AI finds the hook",
       "momentsBody": "Context-aware boundaries keep the setup, the payoff, and the ending together.",
       "verticalTitle": "Vertical by default",
@@ -124,17 +127,19 @@
     },
     "pricing": {
       "eyebrow": "PRICING",
-      "title": "Everything is free right now.",
-      "body": "The whole studio is free while we're in early access. No plans, no card, no checkout.",
+      "title": "One plan. The whole studio.",
+      "body": "Terrastium is free during early access. No card, no checkout, no tiers to compare.",
       "freeName": "Free",
       "freePrice": "$0",
-      "freePeriod": "forever",
+      "freePeriod": "during early access",
+      "freeBadge": "Early access",
       "freeTagline": "The full studio, for every creator",
       "freeF1": "150 tokens every day",
       "freeF2": "About 25 minutes of transcription per day",
       "freeF3": "Transcription, highlights & exports",
       "freeF4": "All caption styles + transcript downloads (.txt/.srt/.vtt)",
       "ctaFree": "Start free",
+      "noCard": "No card required",
       "costHint": "Token cost: transcription ≈ 1 token per 10s of audio · highlights 5 + 1 per clip."
     },
     "faq": {
@@ -372,6 +377,12 @@
     "clipCount": "{n} clips",
     "title": "Export clip",
     "subtitle": "Rendered locally in your browser.",
+    "output": "Output",
+    "preview": "Preview",
+    "included": "Clips included",
+    "ready": "Ready",
+    "complete": "Complete",
+    "failed": "Failed",
     "advanced": "Advanced",
     "advancedHint": "Trim, captions, reframe and tracking.",
     "trimTitle": "Trim clip",
@@ -516,6 +527,10 @@
   },
   "studio": {
     "quotaUnlimited": "∞",
+    "clipDetails": "Details",
+    "clipDetailsHint": "Reason, tags & caption",
+    "clipsReady": "{count} clips ready",
+    "dismiss": "Dismiss",
     "nav": {
       "label": "Studio navigation",
       "toggle": "Toggle studio menu",
@@ -630,6 +645,8 @@
         "free": "Free",
         "pro": "Pro",
         "role": "admin",
+        "loading": "Loading accounts…",
+        "empty": "No accounts loaded.",
         "saved": "Plan updated for {email}.",
         "error": "Could not update the plan."
       },

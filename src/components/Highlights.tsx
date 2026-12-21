@@ -67,7 +67,6 @@ function ClipThumb({
   poster,
   mediaUrl,
   mediaKind,
-  durationLabel,
   onPlay,
   playLabel,
 }: {
@@ -76,7 +75,6 @@ function ClipThumb({
   poster?: string | null;
   mediaUrl?: string | null;
   mediaKind?: "audio" | "video" | "youtube" | null;
-  durationLabel: string;
   onPlay: () => void;
   playLabel: string;
 }) {
@@ -166,8 +164,7 @@ function ClipThumb({
     };
   }, [poster, mediaUrl, mediaKind, start, inView]);
 
-  const duration = Math.max(1, Math.round(end - start));
-  void duration;
+  const durationLabel = formatTime(Math.max(1, Math.round(end - start)));
   return (
     <button
       type="button"
@@ -191,7 +188,7 @@ function ClipThumb({
         <Icon name="play" size={13} />
       </span>
       <span className="clip-thumb-meta mono" aria-hidden="true">
-        {formatTime(start)} · {durationLabel}
+        {durationLabel}
       </span>
     </button>
   );
@@ -550,6 +547,11 @@ export default function Highlights({
           <span className="muted tiny">{t("highlights.hint")}</span>
         </div>
         <div className="tool-actions highlight-tools">
+          {clips.length > 0 && (
+            <span className="highlight-count mono">
+              {t("studio.clipsReady", { count: clips.length })}
+            </span>
+          )}
           {remaining !== null && (
             <span className="quota-pill">
               <Icon name="sparkles" size={13} />
@@ -652,17 +654,25 @@ export default function Highlights({
       </div>
 
       {loading && (
-        <div className="clip-loading">
-          <div className="status">
+        <div className="clip-loading" aria-busy="true">
+          <div className="status" role="status">
             <span className="spinner" /> {t("highlights.finding")}
           </div>
           <div className="clip-skeletons" aria-hidden="true">
             {[0, 1, 2].map((item) => (
               <div className="clip-skeleton" key={item}>
-                <span className="skeleton-line skeleton-line-sm" />
-                <span className="skeleton-line skeleton-line-lg" />
-                <span className="skeleton-line" />
-                <span className="skeleton-line skeleton-line-md" />
+                <div className="skeleton-top">
+                  <span className="skeleton-line skeleton-line-sm" />
+                  <span className="skeleton-pill" />
+                </div>
+                <div className="skeleton-body">
+                  <span className="skeleton-thumb" />
+                  <div className="skeleton-copy">
+                    <span className="skeleton-line skeleton-line-lg" />
+                    <span className="skeleton-line" />
+                    <span className="skeleton-line skeleton-line-md" />
+                  </div>
+                </div>
                 <span className="skeleton-actions" />
               </div>
             ))}
@@ -671,12 +681,16 @@ export default function Highlights({
       )}
 
       {moreLoading && (
-        <div className="status">
+        <div className="status" role="status">
           <span className="spinner" /> {t("highlights.findingMore")}
         </div>
       )}
 
-      {error && <p className="status error">{error}</p>}
+      {error && (
+        <p className="status error" role="alert">
+          {error}
+        </p>
+      )}
 
       {source && source !== "ai" && !loading && !error && (
         <p className="clip-source-note">
@@ -691,7 +705,7 @@ export default function Highlights({
       )}
 
       {loaded && clips.length === 0 && !error && (
-        <div className="studio-panel studio-empty">
+        <div className="studio-empty highlight-empty">
           <span className="studio-empty-icon">
             <Icon name="sparkles" size={22} />
           </span>
@@ -705,7 +719,7 @@ export default function Highlights({
         </div>
       )}
 
-      {clips.length > 0 && (
+      {clips.length > 0 && !loading && (
         <ul className="highlight-list">
           {orderedEntries.map(({ clip, index }, position) => {
             const tStart = clip.start;
@@ -742,6 +756,19 @@ export default function Highlights({
                     {formatTime(tStart)} – {formatTime(tEnd)}
                   </span>
                   <span
+                    className="layout-chip"
+                    title={
+                      usedLayout
+                        ? t(`layout.hint.${usedLayout}`)
+                        : t("layout.autoHint")
+                    }
+                  >
+                    <Icon name="layers" size={12} />
+                    {usedLayout
+                      ? t(`layout.${usedLayout}`)
+                      : t("layout.autoChip")}
+                  </span>
+                  <span
                     className={`virality-badge band-${viralityBand(clip.virality)}`}
                     style={
                       { "--score": viralityValue(clip.virality) } as React.CSSProperties
@@ -754,86 +781,108 @@ export default function Highlights({
                       {t(`highlights.band.${viralityBand(clip.virality)}`)}
                     </i>
                   </span>
-                  <span className="layout-chip" title={t("layout.autoHint")}>
-                    <Icon name="layers" size={12} />
-                    {usedLayout
-                      ? t(`layout.${usedLayout}`)
-                      : t("layout.autoChip")}
-                  </span>
                 </div>
 
-                {clip.origin === "heuristic" && (
-                  <span className="origin-pill">{t("highlights.heuristicTag")}</span>
-                )}
+                <div className="clip-card-body">
+                  <ClipThumb
+                    start={tStart}
+                    end={tEnd}
+                    poster={poster}
+                    mediaUrl={mediaUrl}
+                    mediaKind={mediaKind}
+                    onPlay={() => onPreview(tStart, tEnd, clip.title)}
+                    playLabel={t("highlights.preview")}
+                  />
 
-                <ClipThumb
-                  start={tStart}
-                  end={tEnd}
-                  poster={poster}
-                  mediaUrl={mediaUrl}
-                  mediaKind={mediaKind}
-                  durationLabel={t("highlights.duration", {
-                    n: Math.max(1, Math.round(tEnd - tStart)),
-                  })}
-                  onPlay={() => onPreview(tStart, tEnd, clip.title)}
-                  playLabel={t("highlights.preview")}
-                />
+                  <div className="clip-card-copy">
+                    <div className="clip-title-row">
+                      <span className="clip-emoji">{clip.emoji || "🎬"}</span>
+                      <strong>{clip.title}</strong>
+                    </div>
 
-                <div className="clip-title-row">
-                  <span className="clip-emoji">{clip.emoji || "🎬"}</span>
-                  <strong>{clip.title}</strong>
+                    {spokenText && (
+                      <p className="clip-subtitle-text" title={spokenText}>
+                        {spokenText}
+                      </p>
+                    )}
+
+                    {clip.hook && (
+                      <p className="hook">
+                        <span className="quote-mark">“</span>
+                        {clip.hook}
+                        <span className="quote-mark">”</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
 
-                {spokenText && (
-                  <p className="clip-subtitle-text" title={spokenText}>
-                    {spokenText}
-                  </p>
-                )}
+                <details className="clip-details">
+                  <summary>
+                    <span className="clip-details-label">
+                      {t("studio.clipDetails")}
+                    </span>
+                    <span className="clip-details-hint">
+                      {t("studio.clipDetailsHint")}
+                    </span>
+                    <Icon name="chevron-down" size={14} />
+                  </summary>
 
-                {clip.hook && (
-                  <p className="hook">
-                    <span className="quote-mark">“</span>
-                    {clip.hook}
-                    <span className="quote-mark">”</span>
-                  </p>
-                )}
-
-                {clip.reason && (
-                  <p className="clip-reason">
-                    <span className="clip-reason-label">{t("highlights.reason")}</span>
-                    {clip.reason}
-                  </p>
-                )}
-
-                {clip.signals && clip.signals.length > 0 && (
-                  <div className="keyword-chips clip-signals">
-                    {clip.signals.map((signal) => (
-                      <span key={signal} className="keyword-chip signal-chip">
-                        {t(`highlights.signal.${signal}`)}
+                  <div className="clip-details-body">
+                    {clip.origin === "heuristic" && (
+                      <span className="origin-pill">
+                        {t("highlights.heuristicTag")}
                       </span>
-                    ))}
-                  </div>
-                )}
-                {clip.keywords.length > 0 && (
-                  <div className="keyword-chips clip-keywords">
-                    {clip.keywords.map((kw) => (
-                      <span key={kw} className="keyword-chip">{kw}</span>
-                    ))}
-                  </div>
-                )}
+                    )}
 
-                <div className="clip-suggestions">
-                  <div className="suggestion-head">
-                    <span className="eyebrow">{t("highlights.suggestionTitle")}</span>
-                    <span className="muted tiny">{t("highlights.suggestionHint")}</span>
+                    {clip.reason && (
+                      <p className="clip-reason">
+                        <span className="clip-reason-label">
+                          {t("highlights.reason")}
+                        </span>
+                        {clip.reason}
+                      </p>
+                    )}
+
+                    {clip.signals && clip.signals.length > 0 && (
+                      <div className="keyword-chips clip-signals">
+                        {clip.signals.map((signal) => (
+                          <span key={signal} className="keyword-chip signal-chip">
+                            {t(`highlights.signal.${signal}`)}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {clip.keywords.length > 0 && (
+                      <div className="keyword-chips clip-keywords">
+                        {clip.keywords.map((kw) => (
+                          <span key={kw} className="keyword-chip">
+                            {kw}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="clip-suggestions">
+                      <div className="suggestion-head">
+                        <span className="eyebrow">
+                          {t("highlights.suggestionTitle")}
+                        </span>
+                        <span className="muted tiny">
+                          {t("highlights.suggestionHint")}
+                        </span>
+                      </div>
+                      <p className="suggestion-caption">{buildCaption(clip)}</p>
+                      <div className="keyword-chips suggestion-tags">
+                        {hashtagsFor(clip).map((tag) => (
+                          <span key={tag} className="hashtag-chip">
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
                   </div>
-                  <p className="suggestion-caption">{buildCaption(clip)}</p>
-                  <div className="keyword-chips suggestion-tags">
-                    {hashtagsFor(clip).map((tag) => (
-                      <span key={tag} className="hashtag-chip">{tag}</span>
-                    ))}
-                  </div>
-                </div>
+                </details>
 
                 <div className="tool-actions clip-actions">
                   <button

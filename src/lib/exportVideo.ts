@@ -7,6 +7,7 @@ import {
   type LayoutSample,
 } from "./layoutEngine";
 import type { ExportFormatInfo, Mp4Sink } from "./mp4Sink";
+import { findTightenCuts, type CutRange } from "./tightenCuts";
 
 export type Cue = {
   start: number;
@@ -158,6 +159,8 @@ export type ExportOptions = {
   end: number;
   cues: Cue[];
   wordCues?: WordCue[];
+  /** Rough-cut filler words and long pauses on export (MP4 path only). */
+  tightenCuts?: boolean;
   style: CaptionStyle;
   captionOptions?: Partial<CaptionOptions>;
   title?: string;
@@ -4004,6 +4007,7 @@ export async function exportClip(
     end,
     cues,
     wordCues,
+    tightenCuts = false,
     style,
     captionOptions,
     title,
@@ -4034,6 +4038,14 @@ export async function exportClip(
   }
   const bitrate = videoBitrate ?? exportBitrate(width, height, fps);
   const frameInterval = 1 / Math.max(1, Math.min(60, fps));
+
+  // Rough-cut ranges (filler words, long pauses). They are applied only while
+  // the MP4 sink is available: MediaRecorder captures live and cannot splice.
+  let cutRanges: CutRange[] =
+    tightenCuts && wordCues?.length
+      ? findTightenCuts({ words: wordCues, clipStart: start, clipEnd: end })
+      : [];
+  let cutDeadAirMs = 0;
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -4254,6 +4266,32 @@ export async function exportClip(
 
     const drawFrame = async () => {
       const time = media.currentTime;
+
+      // Rough cut: inside a cut range, pause the MP4 audio capture, seek past
+      // the range and queue no video frames. The seek is dead air, so its
+      // duration is subtracted from the frame clock to keep the output
+      // timeline continuous and A/V in sync.
+      if (mp4Sink && capturing && cutRanges.length) {
+        const cut = cutRanges.find(
+          (range) => time >= range.start && time < range.end
+        );
+        if (cut) {
+          mp4Sink.pauseAudio();
+          const seekStartedAt = performance.now();
+          try {
+            await seekTo(media, cut.end);
+          } catch {
+            // Never fail the export over a rough cut: leave the source where
+            // it is and stop cutting.
+            cutRanges = [];
+          } finally {
+            cutDeadAirMs += performance.now() - seekStartedAt;
+            mp4Sink?.resumeAudio();
+          }
+          return;
+        }
+      }
+
       let splitWeight = 0;
       let splitBoxes: [FaceBox, FaceBox] | null = null;
       let gameWeight = 0;
@@ -4476,7 +4514,7 @@ export async function exportClip(
       }
 
       if (mp4Sink && capturing) {
-        const now = (performance.now() - captureClock) / 1000;
+        const now = (performance.now() - captureClock - cutDeadAirMs) / 1000;
         if (now - lastMp4At >= frameInterval - 0.004) {
           lastMp4At = now;
           await mp4Sink.addFrame(now, frameInterval);

@@ -124,21 +124,29 @@ export default function ClipPreviewModal({
         className="modal glass preview-modal"
         role="dialog"
         aria-modal="true"
-        aria-label={t("preview.title")}
+        aria-labelledby="preview-modal-title"
       >
         <header className="modal-head">
-          <div className="preview-head-text">
-            <h3>{t("preview.title")}</h3>
-            <span className="muted mono">
+          <div className="modal-head-copy preview-head-text">
+            <span className="modal-kicker">{t("highlights.preview")}</span>
+            <h3 id="preview-modal-title" title={title || undefined}>
+              {title || t("preview.title")}
+            </h3>
+            <span className="modal-sub mono">
+              <Icon name="clock" size={12} />
               {formatTime(start)} – {formatTime(end)} · {duration}s
             </span>
           </div>
-          <button type="button" className="btn ghost" onClick={onClose}>
-            {t("preview.close")}
+          <button
+            type="button"
+            className="icon-btn modal-close"
+            onClick={onClose}
+            aria-label={t("preview.close")}
+            title={t("preview.close")}
+          >
+            <Icon name="close" size={16} />
           </button>
         </header>
-
-        {title && <p className="muted preview-title">{title}</p>}
 
         {available ? (
           <div className="preview-stage">

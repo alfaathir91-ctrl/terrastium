@@ -38,10 +38,12 @@ export default function StudioSettings({
   >([]);
   const [adminMsg, setAdminMsg] = React.useState("");
   const [adminBusy, setAdminBusy] = React.useState<string | null>(null);
+  const [adminLoading, setAdminLoading] = React.useState(false);
 
   React.useEffect(() => {
     if (!isAdmin) return;
     let cancelled = false;
+    setAdminLoading(true);
     (async () => {
       try {
         const res = await fetch("/api/admin/users");
@@ -51,6 +53,8 @@ export default function StudioSettings({
         }
       } catch {
         // The card stays empty; the plan buttons fail loudly instead.
+      } finally {
+        if (!cancelled) setAdminLoading(false);
       }
     })();
     return () => {
@@ -215,7 +219,18 @@ export default function StudioSettings({
 
       <section className="settings-card settings-limit">
         <header className="settings-head">
-          <span className="overview-label">{t("studio.settings.limit")}</span>
+          <div className="settings-head-row">
+            <span className="overview-label">{t("studio.settings.limit")}</span>
+            {quota && (
+              <span className="plan-pill mono">
+                {t(
+                  `studio.settings.plan.${
+                    quota.plan === "ultra" ? "ultra" : "free"
+                  }`
+                )}
+              </span>
+            )}
+          </div>
           <p className="muted tiny">{t("studio.settings.limitBody")}</p>
         </header>
         {quota ? (
@@ -237,6 +252,7 @@ export default function StudioSettings({
             <div
               className="quota-bar"
               role="progressbar"
+              aria-label={t("studio.settings.limit")}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={usedPct}
@@ -252,10 +268,6 @@ export default function StudioSettings({
             )}
             <p className="muted tiny settings-hint">
               {t("studio.settings.resetsAt")}
-            </p>
-            <p className="muted tiny settings-hint">
-              {t("studio.settings.planLabel")}:{" "}
-              {t(`studio.settings.plan.${quota.plan === "ultra" ? "ultra" : "free"}`)}
             </p>
           </>
         ) : (
@@ -311,49 +323,64 @@ export default function StudioSettings({
             </span>
             <p className="muted tiny">{t("studio.settings.admin.body")}</p>
           </header>
-          <ul className="admin-user-list">
-            {adminUsers.map((item) => (
-              <li className="admin-user-row" key={item.email}>
-                <span className="admin-user-email mono" title={item.email}>
-                  {item.email}
-                  {item.role === "admin" && (
-                    <span className="admin-role-pill">
-                      {t("studio.settings.admin.role")}
-                    </span>
-                  )}
-                </span>
-                <span className="admin-plan-badge mono">
-                  {item.plan === "ultra"
-                    ? t("studio.settings.admin.pro")
-                    : t("studio.settings.admin.free")}
-                </span>
-                <span className="admin-plan-actions">
-                  <button
-                    type="button"
-                    className="btn btn-glass"
-                    disabled={adminBusy === item.email || item.plan !== "ultra"}
-                    onClick={() => void setUserPlan(item.email, "free")}
-                  >
-                    {t("studio.settings.admin.free")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    disabled={adminBusy === item.email || item.plan === "ultra"}
-                    onClick={() => void setUserPlan(item.email, "ultra")}
-                  >
-                    {t("studio.settings.admin.pro")}
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
-          {adminMsg && <p className="muted tiny admin-msg">{adminMsg}</p>}
+          {adminLoading ? (
+            <p className="muted tiny admin-msg">{t("studio.settings.admin.loading")}</p>
+          ) : adminUsers.length === 0 ? (
+            <p className="muted tiny admin-msg">{t("studio.settings.admin.empty")}</p>
+          ) : (
+            <ul className="admin-user-list">
+              {adminUsers.map((item) => (
+                <li className="admin-user-row" key={item.email}>
+                  <span className="admin-user-email mono" title={item.email}>
+                    {item.email}
+                    {item.role === "admin" && (
+                      <span className="admin-role-pill">
+                        {t("studio.settings.admin.role")}
+                      </span>
+                    )}
+                  </span>
+                  <span className="admin-plan-badge mono">
+                    {item.plan === "ultra"
+                      ? t("studio.settings.admin.pro")
+                      : t("studio.settings.admin.free")}
+                  </span>
+                  <span className="admin-plan-actions">
+                    <button
+                      type="button"
+                      className="btn btn-glass"
+                      disabled={adminBusy === item.email || item.plan !== "ultra"}
+                      onClick={() => void setUserPlan(item.email, "free")}
+                    >
+                      {t("studio.settings.admin.free")}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      disabled={adminBusy === item.email || item.plan === "ultra"}
+                      onClick={() => void setUserPlan(item.email, "ultra")}
+                    >
+                      {t("studio.settings.admin.pro")}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {adminMsg && (
+            <p className="muted tiny admin-msg" role="status">
+              {adminMsg}
+            </p>
+          )}
         </section>
       )}
 
       <footer className="settings-actions">
-        <span className="muted tiny">
+        <span className="muted tiny settings-save-hint" aria-live="polite">
+          <span
+            className="settings-dirty-dot"
+            data-dirty={dirty}
+            aria-hidden="true"
+          />
           {dirty
             ? regenerates
               ? t("studio.settings.saveRegenHint")

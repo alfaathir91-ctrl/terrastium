@@ -24,8 +24,10 @@ export default function Nav({ variant = "landing" }: Props) {
   const { user, configured, loading: authLoading } = useAuth();
   const [scrolled, setScrolled] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
+  const [active, setActive] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [videoLink, setVideoLink] = React.useState("");
+  const headerRef = React.useRef<HTMLElement | null>(null);
 
   function submitVideoLink(event: React.FormEvent) {
     event.preventDefault();
@@ -42,6 +44,17 @@ export default function Nav({ variant = "landing" }: Props) {
       const max = document.documentElement.scrollHeight - window.innerHeight;
       setScrolled(window.scrollY > 12);
       setProgress(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+      if (variant !== "landing") return;
+      // Scroll-spy: the last section whose top passed the probe wins.
+      const probe = window.scrollY + window.innerHeight * 0.38;
+      let current = "";
+      for (const link of LINKS) {
+        const el = document.getElementById(link.href.slice(1));
+        if (!el) continue;
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        if (top <= probe) current = link.href;
+      }
+      setActive(current);
     };
     const onScroll = () => {
       if (frame) return;
@@ -55,15 +68,31 @@ export default function Nav({ variant = "landing" }: Props) {
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
     };
-  }, []);
+  }, [variant]);
 
   React.useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") setOpen(false);
     };
+    const onPointer = (event: PointerEvent) => {
+      if (!headerRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const desktop = window.matchMedia("(min-width: 1100px)");
+    const onBreakpoint = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPointer);
+    desktop.addEventListener("change", onBreakpoint);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPointer);
+      desktop.removeEventListener("change", onBreakpoint);
+    };
   }, [open]);
 
   const prefix = variant === "app" ? "/" : "";
@@ -83,6 +112,7 @@ export default function Nav({ variant = "landing" }: Props) {
         </a>
       )}
       <header
+        ref={headerRef}
         className={`nav ${scrolled ? "is-scrolled" : ""} ${
           open ? "is-open" : ""
         } ${variant === "app" ? "nav-app" : ""}`}
@@ -93,7 +123,12 @@ export default function Nav({ variant = "landing" }: Props) {
           {variant === "landing" ? (
             <nav className="nav-links" aria-label="Primary">
               {LINKS.map((link) => (
-                <a href={link.href} key={link.key}>
+                <a
+                  href={link.href}
+                  key={link.key}
+                  className={active === link.href ? "is-active" : ""}
+                  aria-current={active === link.href ? "location" : undefined}
+                >
                   {t(link.key)}
                 </a>
               ))}
@@ -115,6 +150,9 @@ export default function Nav({ variant = "landing" }: Props) {
                   onChange={(event) => setVideoLink(event.target.value)}
                   placeholder={t("nav.videoLinkPlaceholder")}
                   aria-label={t("nav.videoLink")}
+                  autoComplete="off"
+                  inputMode="url"
+                  spellCheck={false}
                 />
                 <button
                   type="submit"
@@ -194,6 +232,7 @@ export default function Nav({ variant = "landing" }: Props) {
               onClick={() => setOpen((value) => !value)}
               aria-label={open ? t("nav.closeMenu") : t("nav.openMenu")}
               aria-expanded={open}
+              aria-controls="primary-menu"
             >
               <Icon name={open ? "close" : "menu"} size={19} />
             </button>
@@ -201,7 +240,7 @@ export default function Nav({ variant = "landing" }: Props) {
         </div>
 
         {open && (
-          <div className="mobile-menu">
+          <div className="mobile-menu" id="primary-menu">
             {variant === "landing" && (
               <form className="nav-import nav-import-mobile" onSubmit={submitVideoLink}>
                 <Icon name="youtube" size={15} />
@@ -211,6 +250,9 @@ export default function Nav({ variant = "landing" }: Props) {
                   onChange={(event) => setVideoLink(event.target.value)}
                   placeholder={t("nav.videoLinkPlaceholder")}
                   aria-label={t("nav.videoLink")}
+                  autoComplete="off"
+                  inputMode="url"
+                  spellCheck={false}
                 />
                 <button
                   type="submit"
@@ -225,6 +267,8 @@ export default function Nav({ variant = "landing" }: Props) {
               <a
                 href={`${prefix}${link.href}`}
                 key={link.key}
+                className={active === link.href ? "is-active" : ""}
+                aria-current={active === link.href ? "location" : undefined}
                 onClick={() => setOpen(false)}
               >
                 {t(link.key)}

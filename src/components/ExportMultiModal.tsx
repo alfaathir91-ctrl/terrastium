@@ -14,6 +14,7 @@ import {
 } from "../lib/exportVideo";
 import type { ExportFormatInfo } from "../lib/mp4Sink";
 import StylePicker from "./StylePicker";
+import Icon from "./Icon";
 import type { HighlightClip } from "./Highlights";
 import {
   LAYOUT_KINDS,
@@ -27,6 +28,22 @@ type Segment = {
   text: string;
   words?: Array<{ word: string; start: number; end: number }>;
 };
+
+function formatTime(totalSeconds: number) {
+  const safe = Math.max(0, Math.floor(totalSeconds || 0));
+  const m = Math.floor(safe / 60);
+  const s = safe % 60;
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return m > 0 ? `${m}:${pad(s)}` : `${pad(s)}`;
+}
+
+function viralityBand(score: number) {
+  const value = Math.max(1, Math.min(100, Math.round(score)));
+  if (value >= 90) return "top";
+  if (value >= 70) return "high";
+  if (value >= 40) return "mid";
+  return "low";
+}
 
 type Props = {
   clips: HighlightClip[];
@@ -202,114 +219,174 @@ export default function ExportMultiModal({
         if (event.target === event.currentTarget && !running) close();
       }}
     >
-      <div className="modal glass" role="dialog" aria-modal="true">
+      <div
+        className="modal glass export-modal export-multi-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-multi-title"
+      >
         <header className="modal-head">
-          <div>
-            <h3>{t("export.multiTitle")}</h3>
-            <span className="muted mono">
+          <div className="modal-head-copy">
+            <h3 id="export-multi-title">{t("export.multiTitle")}</h3>
+            <span className="modal-sub mono">
+              <Icon name="layers" size={12} />
               {t("export.clipCount", { n: clips.length })}
             </span>
           </div>
           <button
             type="button"
-            className="btn ghost"
+            className="icon-btn modal-close"
             onClick={close}
             disabled={running}
+            aria-label={t("export.close")}
+            title={t("export.close")}
           >
-            {t("export.close")}
+            <Icon name="close" size={16} />
           </button>
         </header>
 
         <p className="muted">{t("export.multiSubtitle")}</p>
 
-        <div className="style-row">
-          <span className="muted tiny" id="export-multi-style-label">
-            {t("export.style")}
-          </span>
+        {clips.length > 0 && (
+          <section className="export-section export-clip-list-block">
+            <div className="export-section-head">
+              <span className="export-section-label">{t("export.included")}</span>
+            </div>
+            <ol className="export-clip-list">
+              {clips.map((clip, index) => (
+                <li key={`${clip.start}-${clip.end}-${index}`}>
+                  <span className="export-clip-rank mono">
+                    {String(index + 1).padStart(2, "0")}
+                  </span>
+                  <span className="export-clip-copy">
+                    <strong>{clip.title}</strong>
+                    <span className="mono muted tiny">
+                      {formatTime(clip.start)}–{formatTime(clip.end)} ·{" "}
+                      {Math.max(1, Math.round(clip.end - clip.start))}s
+                    </span>
+                  </span>
+                  <span
+                    className={`virality-badge band-${viralityBand(clip.virality)}`}
+                    title={t("highlights.viralityHint")}
+                  >
+                    <Icon name="sparkles" size={12} />
+                    {Math.max(1, Math.min(100, Math.round(clip.virality)))}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        <section className="export-section export-style-section">
+          <div className="export-section-head">
+            <span className="export-section-label" id="export-multi-style-label">
+              {t("export.style")}
+            </span>
+            <span className="export-section-value mono">{t(`export.${style}`)}</span>
+          </div>
           <StylePicker
             value={style}
             onChange={chooseStyle}
             disabled={running}
             labelId="export-multi-style-label"
           />
-        </div>
+        </section>
 
-        <div className="style-row export-field-row">
-          <label className="export-field">
-            <span className="muted tiny">{t("export.transition")}</span>
-            <select
-              className="trim-input export-select"
-              value={transition}
-              onChange={(event) =>
-                setTransition(event.target.value as TransitionType)
-              }
-              disabled={running}
-            >
-              <option value="none">{t("export.transitionNone")}</option>
-              <option value="fade">{t("export.transitionFade")}</option>
-              <option value="slide">{t("export.transitionSlide")}</option>
-              <option value="wipe">{t("export.transitionWipe")}</option>
-            </select>
-          </label>
-          <label className="export-field">
-            <span className="muted tiny">{t("export.quality")}</span>
-            <select
-              className="trim-input export-select"
-              value={quality}
-              onChange={(event) =>
-                setQuality(event.target.value as ExportQuality)
-              }
-              disabled={running}
-            >
-              <option value="720p">{t("export.quality720")}</option>
-              <option value="1080p">{t("export.quality1080")}</option>
-            </select>
-          </label>
-          <span className="muted tiny export-hint">
-            {t("export.qualityHint", { w: dims.width, h: dims.height })}
-          </span>
-        </div>
-
-        {kind === "video" && (
-          <div className="style-row export-field-row">
+        <section className="export-section export-output">
+          <div className="export-section-head">
+            <span className="export-section-label">{t("export.output")}</span>
+            <span className="muted tiny">
+              {t("export.qualityHint", { w: dims.width, h: dims.height })}
+            </span>
+          </div>
+          <div className="export-fields">
             <label className="export-field">
-              <span className="muted tiny" id="export-multi-layout-label">
-                {t("layout.title")}
+              <span className="export-field-label">{t("export.transition")}</span>
+              <select
+                className="trim-input export-select"
+                value={transition}
+                onChange={(event) =>
+                  setTransition(event.target.value as TransitionType)
+                }
+                disabled={running}
+              >
+                <option value="none">{t("export.transitionNone")}</option>
+                <option value="fade">{t("export.transitionFade")}</option>
+                <option value="slide">{t("export.transitionSlide")}</option>
+                <option value="wipe">{t("export.transitionWipe")}</option>
+              </select>
+            </label>
+            <label className="export-field">
+              <span className="export-field-label" id="export-multi-quality-label">
+                {t("export.quality")}
               </span>
               <select
                 className="trim-input export-select"
-                value={layoutMode}
+                value={quality}
                 onChange={(event) =>
-                  setLayoutMode(event.target.value as LayoutMode)
+                  setQuality(event.target.value as ExportQuality)
                 }
                 disabled={running}
-                aria-labelledby="export-multi-layout-label"
+                aria-labelledby="export-multi-quality-label"
               >
-                <option value="auto">{t("layout.auto")}</option>
-                {LAYOUT_KINDS.map((item) => (
-                  <option key={item} value={item}>
-                    {t(`layout.${item}`)}
-                  </option>
-                ))}
+                <option value="720p">{t("export.quality720")}</option>
+                <option value="1080p">{t("export.quality1080")}</option>
               </select>
             </label>
-            <span className="muted tiny export-hint">
+            {kind === "video" && (
+              <label className="export-field">
+                <span className="export-field-label" id="export-multi-layout-label">
+                  {t("layout.title")}
+                </span>
+                <select
+                  className="trim-input export-select"
+                  value={layoutMode}
+                  onChange={(event) => {
+                    setLayoutMode(event.target.value as LayoutMode);
+                    setDetectedLayout(null);
+                  }}
+                  disabled={running}
+                  aria-labelledby="export-multi-layout-label"
+                >
+                  <option value="auto">{t("layout.auto")}</option>
+                  {LAYOUT_KINDS.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`layout.${item}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          {kind === "video" && (
+            <p className="muted tiny export-field-hint">
               {layoutMode === "auto"
                 ? t("layout.autoHint")
                 : t(`layout.hint.${layoutMode}`)}
-            </span>
-          </div>
-        )}
+            </p>
+          )}
+        </section>
 
         <details className="export-advanced">
           <summary>
-            <span>{t("export.advanced")}</span>
-            <span className="muted tiny">{t("export.advancedHint")}</span>
+            <span className="export-advanced-title">
+              <Icon name="settings" size={14} />
+              {t("export.advanced")}
+            </span>
+            <span className="muted tiny export-advanced-hint">
+              {t("export.advancedHint")}
+            </span>
+            <Icon
+              name="chevron-down"
+              size={15}
+              className="export-advanced-chevron"
+            />
           </summary>
 
-          <div className="style-row export-field-row">
+          <div className="export-fields">
             <label className="export-field">
-              <span className="muted tiny">{t("export.emoji")}</span>
+              <span className="export-field-label">{t("export.emoji")}</span>
               <select
                 className="trim-input export-select"
                 value={emojiMode}
@@ -330,7 +407,7 @@ export default function ExportMultiModal({
 
           {kind === "video" && (
             <div className="style-row export-field-row">
-              <span className="muted tiny">{t("export.reframe")}</span>
+              <span className="export-field-label">{t("export.reframe")}</span>
               <div className="reframe-group" role="group" aria-label={t("export.reframe")}>
                 {(
                   [
@@ -355,82 +432,160 @@ export default function ExportMultiModal({
           )}
 
           {kind === "video" && (
-            <div className="style-row">
-              <label className="rights-check">
+            <div className="export-toggles">
+              <label className="export-toggle">
                 <input
                   type="checkbox"
                   checked={tracking}
                   onChange={(event) => setTracking(event.target.checked)}
                   disabled={running}
                 />
-                <span>{t("export.tracking")}</span>
+                <span className="export-toggle-copy">
+                  <strong>{t("export.tracking")}</strong>
+                  <span className="muted tiny">{t("export.trackingHint")}</span>
+                </span>
               </label>
-              <span className="muted tiny">{t("export.trackingHint")}</span>
             </div>
           )}
         </details>
 
-        <div className="preview-box">
-          {!running && !done && (
-            <span className="muted">{t("export.previewHint")}</span>
-          )}
-          {detectedLayout && (running || done) && (
-            <span className="layout-badge">
-              {t("layout.live")}: {t(`layout.${detectedLayout}`)}
+        <section className="export-preview-block" aria-label={t("export.preview")}>
+          <div className="export-section-head">
+            <span className="export-section-label">{t("export.preview")}</span>
+            <span
+              className="export-state"
+              role="status"
+              data-state={
+                running ? "running" : done ? "done" : error ? "error" : "idle"
+              }
+            >
+              {running
+                ? t("export.exporting")
+                : done
+                  ? t("export.complete")
+                  : error
+                    ? t("export.failed")
+                    : t("export.ready")}
             </span>
-          )}
-          {done && blobUrl ? (
-            <video
-              className="export-preview"
-              src={blobUrl}
-              controls
-              playsInline
-            />
-          ) : (
-            <div className="canvas-host" ref={canvasHost} />
-          )}
-        </div>
+          </div>
 
-        {formatInfo && (
-          <p className="muted tiny export-format">
-            {t("export.format")}:{" "}
-            <strong>{formatInfo.container.toUpperCase()}</strong> ·{" "}
-            {formatInfo.video}
-            {formatInfo.audio ? ` + ${formatInfo.audio}` : ""} ·{" "}
-            {formatInfo.width}×{formatInfo.height} ·{" "}
-            {(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps
-          </p>
+          <div className="preview-box">
+            {!running && !done && (
+              <span className="muted">{t("export.previewHint")}</span>
+            )}
+            {detectedLayout && (running || done) && (
+              <span className="layout-badge">
+                {t("layout.live")}: {t(`layout.${detectedLayout}`)}
+              </span>
+            )}
+            {done && blobUrl ? (
+              <video
+                className="export-preview"
+                src={blobUrl}
+                controls
+                playsInline
+              />
+            ) : (
+              <div className="canvas-host" ref={canvasHost} />
+            )}
+          </div>
+        </section>
+
+        <dl className="export-facts">
+          <div>
+            <dt>{t("export.quality")}</dt>
+            <dd>
+              {dims.width}×{dims.height}
+              {formatInfo
+                ? ` · ${(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps`
+                : ""}
+            </dd>
+          </div>
+          {kind === "video" && (
+            <div>
+              <dt>{t("layout.title")}</dt>
+              <dd>
+                {detectedLayout
+                  ? t(`layout.${detectedLayout}`)
+                  : layoutMode === "auto"
+                    ? t("layout.auto")
+                    : t(`layout.${layoutMode}`)}
+              </dd>
+            </div>
+          )}
+          {formatInfo && (
+            <div>
+              <dt>{t("export.format")}</dt>
+              <dd>
+                {formatInfo.container.toUpperCase()} · {formatInfo.video}
+                {formatInfo.audio ? ` + ${formatInfo.audio}` : ""}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {!supported && (
+          <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
         )}
 
         {running && (
-          <div className="extract">
+          <div className="extract export-progress" role="status" aria-live="polite">
             <div className="quota-row">
               <span>{t("export.exporting")}</span>
               <span className="mono">{Math.round(pct)}%</span>
             </div>
-            <div className="quota-bar">
+            <div
+              className="quota-bar"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(pct)}
+            >
               <div style={{ width: `${Math.max(2, pct)}%` }} />
             </div>
             <span className="muted tiny">{t("export.note")}</span>
           </div>
         )}
 
-        {error && <p className="status error">{error}</p>}
-        {done && <p className="status">{t("export.multiDone")}</p>}
+        {error && (
+          <p className="status error" role="alert">
+            <Icon name="close" size={14} />
+            {error}
+          </p>
+        )}
+        {done && (
+          <p className="status success" role="status">
+            <Icon name="check" size={14} />
+            {t("export.multiDone")}
+          </p>
+        )}
 
-        <div className="tool-actions modal-actions">
+        <div className="tool-actions modal-actions export-actions">
           <button
             type="button"
             className="btn primary"
             onClick={start}
             disabled={running || !supported || clips.length === 0}
           >
-            {running
-              ? t("export.exporting")
-              : t("export.exportN", { n: clips.length })}
+            {running ? (
+              <>
+                <span className="spinner" />
+                {t("export.exporting")}
+              </>
+            ) : (
+              <>
+                <Icon name="wand" size={15} />
+                {t("export.exportN", { n: clips.length })}
+              </>
+            )}
           </button>
           {blobUrl && (
-            <a className="btn ghost" href={blobUrl} download={`terrastium-multi.${formatInfo?.container ?? "webm"}`}>
+            <a
+              className="btn ghost"
+              href={blobUrl}
+              download={`terrastium-multi.${formatInfo?.container ?? "webm"}`}
+            >
+              <Icon name="download" size={15} />
               {t("export.downloadMulti")}
             </a>
           )}

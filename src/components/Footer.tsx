@@ -1,4 +1,5 @@
 import Brand from "./Brand";
+import Icon from "./Icon";
 import { useLanguage } from "../hooks/useLanguage";
 
 type Props = {
@@ -37,6 +38,7 @@ export default function Footer({ compact = false }: Props) {
               <a href="#product">{t("nav.product")}</a>
               <a href="#features">{t("nav.features")}</a>
               <a href="#how">{t("nav.how")}</a>
+              <a href="#pricing">{t("nav.pricing")}</a>
             </div>
             <div>
               <span className="footer-heading">{t("footer.studio")}</span>
@@ -50,6 +52,10 @@ export default function Footer({ compact = false }: Props) {
           <span>
             © {year} Terrastium. {t("footer.rights")}
           </span>
+          <a className="footer-top" href="#top">
+            {t("footer.backToTop")}
+            <Icon name="arrow" size={13} />
+          </a>
         </div>
       </div>
     </footer>

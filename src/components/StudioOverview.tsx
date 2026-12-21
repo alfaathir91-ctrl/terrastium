@@ -175,7 +175,7 @@ export default function StudioOverview({
         </div>
       </section>
 
-      <section className="overview-pipeline" data-reveal="2">
+      <section className="overview-card overview-pipeline" data-reveal="2">
         <header className="overview-section-head">
           <div>
             <span className="overview-label">{t("studio.overview.pipeline")}</span>
@@ -224,7 +224,7 @@ export default function StudioOverview({
         ))}
       </section>
 
-      <section className="overview-recent" data-reveal="4">
+      <section className="overview-card overview-recent" data-reveal="4">
         <header className="overview-section-head">
           <div>
             <span className="overview-label">{t("studio.overview.recent")}</span>
@@ -294,7 +294,7 @@ export default function StudioOverview({
       </section>
 
       {history.length > 0 && (
-        <section className="overview-history" data-reveal="4">
+        <section className="overview-card overview-history" data-reveal="4">
           <header className="overview-section-head">
             <div>
               <span className="overview-label">{t("studio.history.title")}</span>
