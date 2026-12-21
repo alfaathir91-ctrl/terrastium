@@ -1507,6 +1507,52 @@ export function openingHookScore(
   return score;
 }
 
+/**
+ * Explicit clip-quality sub-scores, in the spirit of a virality breakdown
+ * (hook, flow, value), each 0..100 plus a weighted composite:
+ * - hook:  how strong the opening ~3s is on its own (openingHookScore,
+ *          mapped from its roughly -12..16 range onto 0..100);
+ * - flow:  how well the clip stands alone (standaloneScore: complete
+ *          thought, context, payoff);
+ * - value: how much payoff/detail the full clip text carries
+ *          (analyzeWindow).
+ */
+export function clipSubScores(
+  segments: Segment[],
+  start: number,
+  end: number,
+  cased = true
+): { hook: number; flow: number; value: number; composite: number } {
+  if (!segments.length || end <= start) {
+    return { hook: 0, flow: 0, value: 0, composite: 0 };
+  }
+  const clamp = (value: number) => Math.max(0, Math.min(100, value));
+  const text = segments
+    .filter((segment) => segment.end > start && segment.start < end)
+    .map((segment) => segment.text)
+    .join(" ");
+  // openingHookScore is roughly -12..16 in practice; spread that over 0..100.
+  const hook = Math.round(
+    clamp(((openingHookScore(segments, start, end, cased) + 12) / 28) * 100)
+  );
+  const flow = Math.round(
+    clamp(
+      100 *
+        standaloneScore(
+          segments,
+          indexFromSeconds(segments, start),
+          endIndexFromSeconds(segments, end),
+          cased
+        ).score
+    )
+  );
+  const value = Math.round(clamp(analyzeWindow(text, end - start).score));
+  const composite = Math.round(
+    clamp(0.45 * hook + 0.3 * flow + 0.25 * value)
+  );
+  return { hook, flow, value, composite };
+}
+
 // All-lowercase ASR output: a leading lowercase letter says nothing about
 // starting mid-thought, so callers turn the casing check off.
 function hasCasing(text: string) {
@@ -1756,6 +1802,9 @@ export function rankClips(
   // One explicit stand-alone quality score per candidate (complete thought,
   // payoff, enough context) replaces the scattered opener/ending heuristics.
   const standalone = new Map<ClipCandidate, StandaloneResult>();
+  // Hook/flow/value composite per candidate; blended with model virality as
+  // the base quality term. Recomputed locally, never added to ClipCandidate.
+  const composite = new Map<ClipCandidate, number>();
   if (segments?.length) {
     const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
@@ -1774,19 +1823,31 @@ export function rankClips(
           cased
         )
       );
+      composite.set(
+        clip,
+        clipSubScores(segments, clip.start, clip.end, cased).composite
+      );
     }
   }
   const openingTerm = (clip: ClipCandidate) =>
     10 * Math.max(-1, Math.min(1, (openingHook.get(clip) ?? 0) / 20));
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
-  const effectiveScore = (clip: ClipCandidate) =>
-    clip.virality +
-    (hookBonus.get(clip) ?? 0) +
-    openingTerm(clip) +
-    8 * (standalone.get(clip)?.score ?? 0) +
-    (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) +
-    (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) +
-    topicSpanBonus(topicBlocks, clip.start, clip.end);
+  const effectiveScore = (clip: ClipCandidate) => {
+    const quality = composite.get(clip);
+    const base =
+      quality === undefined
+        ? clip.virality
+        : clip.virality * 0.5 + quality * 0.5;
+    return (
+      base +
+      (hookBonus.get(clip) ?? 0) +
+      openingTerm(clip) +
+      8 * (standalone.get(clip)?.score ?? 0) +
+      (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) +
+      (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) +
+      topicSpanBonus(topicBlocks, clip.start, clip.end)
+    );
+  };
   const sorted = [...list].sort(
     (a, b) => effectiveScore(b) - effectiveScore(a)
   );

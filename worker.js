@@ -1841,6 +1841,31 @@ function openingHookScore(segments, start, end, cased = true) {
   }
   return score;
 }
+function clipSubScores(segments, start, end, cased = true) {
+  if (!segments.length || end <= start) {
+    return { hook: 0, flow: 0, value: 0, composite: 0 };
+  }
+  const clamp = (value2) => Math.max(0, Math.min(100, value2));
+  const text = segments.filter((segment) => segment.end > start && segment.start < end).map((segment) => segment.text).join(" ");
+  const hook = Math.round(
+    clamp((openingHookScore(segments, start, end, cased) + 12) / 28 * 100)
+  );
+  const flow = Math.round(
+    clamp(
+      100 * standaloneScore(
+        segments,
+        indexFromSeconds(segments, start),
+        endIndexFromSeconds(segments, end),
+        cased
+      ).score
+    )
+  );
+  const value = Math.round(clamp(analyzeWindow(text, end - start).score));
+  const composite = Math.round(
+    clamp(0.45 * hook + 0.3 * flow + 0.25 * value)
+  );
+  return { hook, flow, value, composite };
+}
 function hasCasing(text) {
   return /\p{Lu}/u.test(text);
 }
@@ -1990,6 +2015,7 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
   const hookBonus = /* @__PURE__ */ new Map();
   const openingHook = /* @__PURE__ */ new Map();
   const standalone = /* @__PURE__ */ new Map();
+  const composite = /* @__PURE__ */ new Map();
   if (segments?.length) {
     const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
@@ -2008,11 +2034,19 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
           cased
         )
       );
+      composite.set(
+        clip,
+        clipSubScores(segments, clip.start, clip.end, cased).composite
+      );
     }
   }
   const openingTerm = (clip) => 10 * Math.max(-1, Math.min(1, (openingHook.get(clip) ?? 0) / 20));
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
-  const effectiveScore = (clip) => clip.virality + (hookBonus.get(clip) ?? 0) + openingTerm(clip) + 8 * (standalone.get(clip)?.score ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) + topicSpanBonus(topicBlocks, clip.start, clip.end);
+  const effectiveScore = (clip) => {
+    const quality = composite.get(clip);
+    const base = quality === void 0 ? clip.virality : clip.virality * 0.5 + quality * 0.5;
+    return base + (hookBonus.get(clip) ?? 0) + openingTerm(clip) + 8 * (standalone.get(clip)?.score ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) + topicSpanBonus(topicBlocks, clip.start, clip.end);
+  };
   const sorted = [...list].sort(
     (a, b) => effectiveScore(b) - effectiveScore(a)
   );
@@ -3719,6 +3753,7 @@ export {
   applyQualityFloor,
   applyRerank,
   bestHookSentence,
+  clipSubScores,
   index_default as default,
   heuristicClips,
   hookStrength,

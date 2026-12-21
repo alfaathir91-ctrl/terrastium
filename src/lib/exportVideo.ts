@@ -2512,13 +2512,19 @@ function drawCover(
   const { sx, sy, sw, sh, tw, th } = computeFramedCrop(
     vw, vh, width, height, face, offsetX, offsetY
   );
-  ctx.drawImage(media, sx, sy, sw, sh, 0, 0, tw, th);
-
   if (tw < width || th < height) {
-    ctx.fillStyle = "rgba(0,0,0,0.6)";
-    ctx.fillRect(0, 0, width, height);
+    // Letterbox: fill the bars with a blurred, darkened cover of the same
+    // frame (same treatment as drawFit) and draw the contained frame on top,
+    // keeping the crop math for the contained image.
+    ctx.save();
+    ctx.filter = "blur(22px) brightness(0.5)";
+    ctx.drawImage(media, sx, sy, sw, sh, 0, 0, width, height);
+    ctx.filter = "none";
     ctx.drawImage(media, sx, sy, sw, sh, (width - tw) / 2, (height - th) / 2, tw, th);
+    ctx.restore();
+    return;
   }
+  ctx.drawImage(media, sx, sy, sw, sh, 0, 0, tw, th);
 }
 
 /**
@@ -3046,6 +3052,16 @@ function drawPanels(
   ctx.restore();
 }
 
+/** Speaker bubble rectangle for the screen-share layout. */
+function screenShareBubbleRect(width: number, height: number) {
+  const vertical = height >= width;
+  const size = Math.round(Math.min(width, height) * 0.26);
+  const bw = Math.round(size * 0.92);
+  const bh = size;
+  const margin = Math.round(Math.min(width, height) * 0.035);
+  return { bx: width - bw - margin, by: vertical ? margin : height - bh - margin, bw, bh };
+}
+
 /** Presentation/screen recording: whole frame plus a speaker bubble. */
 function drawScreenShare(
   ctx: CanvasRenderingContext2D,
@@ -3060,13 +3076,7 @@ function drawScreenShare(
   const vw = video.videoWidth;
   const vh = video.videoHeight;
   if (!vw || !vh) return;
-  const vertical = height >= width;
-  const size = Math.round(Math.min(width, height) * 0.26);
-  const bw = Math.round(size * 0.92);
-  const bh = size;
-  const margin = Math.round(Math.min(width, height) * 0.035);
-  const bx = width - bw - margin;
-  const by = vertical ? margin : height - bh - margin;
+  const { bx, by, bw, bh } = screenShareBubbleRect(width, height);
   const crop = computeFacecamCrop(vw, vh, face, bw, bh);
   ctx.save();
   ctx.globalAlpha *= clamp(enter, 0, 1);
@@ -3076,6 +3086,15 @@ function drawScreenShare(
   ctx.drawImage(video, crop.sx, crop.sy, crop.sw, crop.sh, bx, by, bw, bh);
   ctx.restore();
   drawBubbleFrame(ctx, bx, by, bw, bh, 16);
+}
+
+/** PIP face bubble rectangle for the bubble layout. */
+function bubbleRect(width: number, height: number) {
+  const vertical = height >= width;
+  const bw = Math.round(Math.min(width * 0.36, height * 0.3));
+  const bh = Math.round(bw * 0.78);
+  const margin = Math.round(Math.min(width, height) * 0.035);
+  return { bx: width - bw - margin, by: vertical ? margin : height - bh - margin, bw, bh };
 }
 
 /**
@@ -3099,14 +3118,9 @@ function drawBubble(
   ctx.save();
   ctx.globalAlpha *= ease;
   drawCover(ctx, video, width, height, cam ? null : face, 0, 0);
-  const vertical = height >= width;
   const camBox = cam ?? face;
   if (camBox) {
-    const bw = Math.round(Math.min(width * 0.36, height * 0.3));
-    const bh = Math.round(bw * 0.78);
-    const margin = Math.round(Math.min(width, height) * 0.035);
-    const bx = width - bw - margin;
-    const by = vertical ? margin : height - bh - margin;
+    const { bx, by, bw, bh } = bubbleRect(width, height);
     const crop = computeFacecamCrop(vw, vh, camBox, bw, bh);
     ctx.save();
     ctx.beginPath();
@@ -3126,7 +3140,110 @@ export type AutoLayoutState = {
   faces: FaceBox[];
   facecam: FaceBox | null;
   focus: FaceBox | null;
+  /** Clip time in seconds; defaults to the media clock. Keeps punch-in deterministic. */
+  time?: number;
+  /** Punch-in zoom towards the active face: 0 disables, defaults to 0.08. */
+  punchIn?: number;
 };
+
+/** Default punch-in zoom (8%), hard-capped so it never exceeds 1.1x. */
+const PUNCH_IN_DEFAULT = 0.08;
+const PUNCH_IN_LIMIT = 0.1;
+/** Seconds the zoom takes to ease from 1x to its full amount. */
+const PUNCH_IN_SECONDS = 3;
+/** Face drift that counts as a new target, as a fraction of the short side. */
+const PUNCH_IN_DRIFT = 0.2;
+
+type PunchAnchor = {
+  layout: LayoutKind;
+  x: number;
+  y: number;
+  /** Clip time the punch restarted at. */
+  since: number;
+  /** Last clip time drawn, used to notice seeks and rewinds. */
+  last: number;
+};
+
+/**
+ * Punch-in anchors, one per canvas context: a preview and an export never
+ * share state, and the anchor only advances on the clip clock (never wall
+ * time), so the same frame sequence always renders the same zoom.
+ */
+const punchAnchors = new WeakMap<CanvasRenderingContext2D, PunchAnchor>();
+
+const smoothstep = (t: number) => t * t * (3 - 2 * t);
+
+/**
+ * Subtle punch-in for layouts with one main face (fill, bubble, screenshare):
+ * 1x -> 1 + punchIn over ~3s, eased, restarted when the active face target
+ * changes. Returns null for multi-panel layouts and when `punchIn` is 0.
+ */
+function punchInTransform(
+  ctx: CanvasRenderingContext2D,
+  state: AutoLayoutState,
+  video: HTMLVideoElement,
+  width: number,
+  height: number
+): { scale: number; x: number; y: number } | null {
+  const layout = state.layout;
+  const punchable =
+    layout === "fill" || layout === "bubble" || layout === "screenshare";
+  const amount = clamp(state.punchIn ?? PUNCH_IN_DEFAULT, 0, PUNCH_IN_LIMIT);
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const face = punchable
+    ? (layout === "bubble" ? state.facecam ?? state.faces[0] : state.faces[0]) ??
+      null
+    : null;
+  if (!punchable || amount <= 0 || !vw || !vh || !face) {
+    // Leaving a punchable layout (or disabling it) drops the anchor so the
+    // zoom eases in from 1x again next time instead of resuming mid-way.
+    punchAnchors.delete(ctx);
+    return null;
+  }
+
+  const time = state.time ?? video.currentTime ?? 0;
+  const cx = face.x + face.w / 2;
+  const cy = face.y + face.h / 2;
+  const prev = punchAnchors.get(ctx);
+  // A new speaker (big jump), a new layout, a seek or a rewind restarts the
+  // punch; tracker jitter around the same face keeps the current anchor.
+  let anchor: PunchAnchor;
+  if (
+    !prev ||
+    prev.layout !== layout ||
+    time < prev.since ||
+    time - prev.last > 1.5 ||
+    Math.hypot(cx - prev.x, cy - prev.y) > Math.min(vw, vh) * PUNCH_IN_DRIFT
+  ) {
+    anchor = { layout, x: cx, y: cy, since: time, last: time };
+    punchAnchors.set(ctx, anchor);
+  } else {
+    prev.last = time;
+    anchor = prev;
+  }
+
+  const progress = clamp((time - anchor.since) / PUNCH_IN_SECONDS, 0, 1);
+  const scale = 1 + amount * smoothstep(progress);
+
+  // Zoom towards the active face: the bubble centre for PIP layouts, the
+  // face mapped through the cover crop for a plain fill.
+  let x = width / 2;
+  let y = height / 2;
+  if (layout === "bubble" || layout === "screenshare") {
+    const rect =
+      layout === "bubble"
+        ? bubbleRect(width, height)
+        : screenShareBubbleRect(width, height);
+    x = rect.bx + rect.bw / 2;
+    y = rect.by + rect.bh / 2;
+  } else {
+    const crop = computeFramedCrop(vw, vh, width, height, face, 0, 0);
+    x = clamp(((cx - crop.sx) * width) / crop.sw, 0, width);
+    y = clamp(((cy - crop.sy) * height) / crop.sh, 0, height);
+  }
+  return { scale, x, y };
+}
 
 /**
  * Draws the current layout with a crossfade from the previous one. Every
@@ -3204,7 +3321,17 @@ export function drawAutoLayout(
   if (state.from && state.from !== state.layout && state.weight < 1) {
     drawLayer(state.from, 1);
   }
+  // Punch-in only ever zooms the incoming single-face layer, never the
+  // multi-panel layer it crossfades from.
+  const punch = punchInTransform(ctx, state, video, width, height);
+  ctx.save();
+  if (punch && punch.scale > 1.0001) {
+    ctx.translate(punch.x, punch.y);
+    ctx.scale(punch.scale, punch.scale);
+    ctx.translate(-punch.x, -punch.y);
+  }
   drawLayer(state.layout, state.from ? state.weight : 1);
+  ctx.restore();
 }
 
 function drawBackdrop(
@@ -3583,26 +3710,69 @@ function readableTextOn(color: string): string {
   return contrast(rgb, white) >= contrast(rgb, dark) ? "#ffffff" : "#151827";
 }
 
-function getAnimationScale(animation: CaptionAnimation, wordPop: boolean, active: boolean, time: number): number {
+// One-shot word entrance. The active word pops once when it becomes active
+// (scale 0.82 -> 1.02 -> 1.0 over ~220ms) and then settles; it must not pulse
+// for as long as it stays active. Everything is derived from the clip time and
+// the word's start time, so preview and export frames agree.
+const WORD_ENTRANCE_SECONDS = 0.22;
+
+function wordEntranceProgress(
+  activeWordStart: number | undefined,
+  time: number
+): number | null {
+  if (activeWordStart === undefined) return null;
+  return clamp((time - activeWordStart) / WORD_ENTRANCE_SECONDS, 0, 1);
+}
+
+function wordPopScale(progress: number): number {
+  if (progress >= 1) return 1;
+  if (progress < 0.35) {
+    // Overshoot: 0.82 -> 1.02, easing out.
+    const q = progress / 0.35;
+    const eased = 1 - Math.pow(1 - q, 3);
+    return 0.82 + 0.2 * eased;
+  }
+  // Settle back: 1.02 -> 1.0.
+  const q = (progress - 0.35) / 0.65;
+  const eased = 1 - Math.pow(1 - q, 2);
+  return 1.02 - 0.02 * eased;
+}
+
+function getAnimationScale(
+  animation: CaptionAnimation,
+  wordPop: boolean,
+  active: boolean,
+  time: number,
+  activeWordStart?: number
+): number {
   if (!wordPop || !active) return 1;
-  const t = (time * 10) % (Math.PI * 2);
+  const progress = wordEntranceProgress(activeWordStart, time);
+  // No word timing (e.g. the static style preview): no animation.
+  if (progress === null) return 1;
   switch (animation) {
-    case "pop": return 1 + 0.15 * Math.sin(t);
-    case "bounce": return 1 + 0.1 * Math.abs(Math.sin(t * 2));
-    case "scale": return 1 + 0.08 * Math.sin(t);
-    case "shake": return 1 + 0.03 * Math.sin(t * 5);
+    case "pop": return wordPopScale(progress);
+    case "scale": return 1 + (wordPopScale(progress) - 1) * 0.5;
+    case "shake": return 1 + 0.03 * Math.sin(progress * Math.PI * 8) * (1 - progress);
     default: return 1;
   }
 }
 
-function getAnimationOffset(animation: CaptionAnimation, active: boolean, time: number): { x: number; y: number } {
+function getAnimationOffset(
+  animation: CaptionAnimation,
+  active: boolean,
+  time: number,
+  activeWordStart?: number
+): { x: number; y: number } {
   if (!active) return { x: 0, y: 0 };
-  const t = (time * 8) % (Math.PI * 2);
+  const progress = wordEntranceProgress(activeWordStart, time);
+  if (progress === null) return { x: 0, y: 0 };
+  const settle = Math.pow(1 - progress, 3);
   switch (animation) {
-    case "slide-up": return { x: 0, y: -10 * (1 - Math.cos(t)) };
-    case "slide-down": return { x: 0, y: 10 * (1 - Math.cos(t)) };
+    case "bounce": return { x: 0, y: 10 * settle };
+    case "slide-up": return { x: 0, y: -10 * settle };
+    case "slide-down": return { x: 0, y: 10 * settle };
+    case "shake": return { x: 3 * Math.sin(progress * Math.PI * 8) * settle, y: 0 };
     case "fade": return { x: 0, y: 0 };
-    case "shake": return { x: 3 * Math.sin(t * 4), y: 0 };
     default: return { x: 0, y: 0 };
   }
 }
@@ -3617,7 +3787,8 @@ function drawCaptionLine(
   activeWordIndex: number | null,
   keywords: string[] | undefined,
   options: CaptionOptions,
-  time: number
+  time: number,
+  activeWordStart?: number
 ) {
   const fs = options.fontSize;
   ctx.font = `${options.italic ? "italic " : ""}${options.fontWeight} ${fs}px ${options.fontFamily}`;
@@ -3720,8 +3891,8 @@ function drawCaptionLine(
           ? highlightColor || accent
           : wordBoxColor;
 
-    const offset = getAnimationOffset(animation, active, time);
-    const scale = getAnimationScale(animation, true, active, time);
+    const offset = getAnimationOffset(animation, active, time, activeWordStart);
+    const scale = getAnimationScale(animation, true, active, time, activeWordStart);
 
     // Word box highlight — drawn first so the word stays readable on top,
     // with the same animation transform as the text and sized to its glyphs.
@@ -3817,7 +3988,8 @@ function drawCaption(
   activeWordIndex: number | null,
   keywords: string[] | undefined,
   captionOptions?: Partial<CaptionOptions>,
-  time: number = 0
+  time: number = 0,
+  activeWordStart?: number
 ) {
   const baseOptions = getCaptionOptions(style, captionOptions);
   // Presets are designed for a 720-wide frame: scale every pixel metric with
@@ -3924,7 +4096,8 @@ function drawCaption(
       activeIndex === null ? null : activeIndex - wordOffset,
       keywords,
       options,
-      time
+      time,
+      activeWordStart
     );
     wordOffset += drawn;
   });
@@ -4368,6 +4541,7 @@ export async function exportClip(
           faces: faceTracker ? faceTracker.getFaceBoxes(4) : [],
           facecam,
           focus: faceTracker ? faceTracker.getGameplayFocus(dt) : null,
+          time,
         };
       }
 
@@ -4509,7 +4683,8 @@ export async function exportClip(
           relativeWord,
           keywords,
           splitCaption,
-          time
+          time,
+          activeWord === null ? undefined : wordCues?.[activeWord]?.start
         );
       }
 
@@ -5093,6 +5268,7 @@ export async function exportMultiClip(
           faces: faceTrackerA ? faceTrackerA.getFaceBoxes(4) : [],
           facecam,
           focus: faceTrackerA ? faceTrackerA.getGameplayFocus(dt) : null,
+          time,
         };
       }
 
@@ -5240,7 +5416,8 @@ export async function exportMultiClip(
             relativeWord,
             clip.keywords,
             splitCaption,
-            time
+            time,
+            activeWord === null ? undefined : clip.wordCues?.[activeWord]?.start
           );
         }
       }

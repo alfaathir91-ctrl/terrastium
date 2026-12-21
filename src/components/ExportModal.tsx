@@ -64,6 +64,7 @@ export default function ExportModal({
   const styleRef = React.useRef<CaptionStyle>(initialStyle);
   const [fast, setFast] = React.useState(false);
   const [tracking, setTracking] = React.useState(true);
+  const [roughCut, setRoughCut] = React.useState(true);
   const [layoutMode, setLayoutMode] = React.useState<LayoutMode>("auto");
   const [detectedLayout, setDetectedLayout] = React.useState<LayoutKind | null>(
     null
@@ -198,6 +199,7 @@ export default function ExportModal({
         keywords: clip.keywords,
         offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
+        tightenCuts: kind === "video" && roughCut,
         layout: kind === "video" ? layoutMode : undefined,
         onLayout: (item) => {
           setDetectedLayout(item);
@@ -587,6 +589,19 @@ export default function ExportModal({
                 </span>
               </label>
             )}
+
+            <label className="export-toggle">
+              <input
+                type="checkbox"
+                checked={roughCut}
+                onChange={(event) => setRoughCut(event.target.checked)}
+                disabled={running}
+              />
+              <span className="export-toggle-copy">
+                <strong>{t("export.roughCut")}</strong>
+                <span className="muted tiny">{t("export.roughCutHint")}</span>
+              </span>
+            </label>
           </div>
         </details>
 
@@ -665,6 +680,12 @@ export default function ExportModal({
             </div>
           )}
         </dl>
+
+        {formatInfo?.container === "webm" && roughCut && (
+          <p className="muted tiny export-field-hint">
+            {t("export.roughCutUnavailable")}
+          </p>
+        )}
 
         {!supported && (
           <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>

@@ -5,6 +5,7 @@ import {
   applyQualityFloor,
   applyRerank,
   bestHookSentence,
+  clipSubScores,
   heuristicClips,
   hookStrength,
   normalizeClips,
@@ -369,6 +370,53 @@ test("openingHookScore prefers a question opener over a continuation", () => {
     question > continuation + 10,
     `question ${question} vs continuation ${continuation}`
   );
+});
+
+test("clipSubScores rewards a question hook with payoff over a continuation", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Dan itu sebabnya kita lanjut ke bagian berikutnya." },
+    { start: 4, end: 8, text: "Padahal ini cuma detail kecil yang sering dilewatkan." },
+    { start: 20, end: 24, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+    { start: 24, end: 28, text: "Ternyata masalahnya bukan modal, tapi konsistensi." },
+  ];
+  const weak = clipSubScores(segments, 0, 8);
+  const strong = clipSubScores(segments, 20, 28);
+  for (const scores of [weak, strong]) {
+    for (const key of ["hook", "flow", "value", "composite"]) {
+      assert.ok(
+        scores[key] >= 0 && scores[key] <= 100,
+        `${key} out of range: ${scores[key]}`
+      );
+    }
+  }
+  assert.ok(
+    strong.composite > weak.composite,
+    `strong ${strong.composite} vs weak ${weak.composite}`
+  );
+  assert.ok(strong.hook > weak.hook, "question opener should beat a continuation");
+});
+
+test("clipSubScores composite follows the 45/30/25 weights", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Kenapa kamu selalu kehilangan waktu di pagi hari?" },
+    { start: 4, end: 8, text: "Ternyata ada tiga kebiasaan kecil yang bisa kamu ubah." },
+  ];
+  const scores = clipSubScores(segments, 0, 8);
+  assert.equal(
+    scores.composite,
+    Math.round(0.45 * scores.hook + 0.3 * scores.flow + 0.25 * scores.value)
+  );
+});
+
+test("clipSubScores keeps a sign-off opener's hook low", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Jangan lupa like dan subscribe ya semua." },
+    { start: 20, end: 24, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+  ];
+  const signOff = clipSubScores(segments, 0, 4);
+  const question = clipSubScores(segments, 20, 24);
+  assert.ok(signOff.hook <= 20, `sign-off hook ${signOff.hook}`);
+  assert.ok(question.hook > signOff.hook + 50);
 });
 
 test("normalizeClips trims a warm-up start back to the hook line", () => {
