@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   analyzeWindow,
+  applyRerank,
   heuristicClips,
   hookStrength,
   normalizeClips,
@@ -205,6 +206,52 @@ test("normalizeClips trims sign-offs and greetings at clip edges", () => {
   assert.equal(out.length, 1);
   assert.equal(out[0].start, 4, "greeting should be trimmed from the start");
   assert.equal(out[0].end, 22, "sign-off should be trimmed from the end");
+});
+
+test("applyRerank drops rejected clips when enough good ones remain", () => {
+  const clips = [
+    candidate(0, 20, "a", 80),
+    candidate(30, 50, "b", 60),
+    candidate(60, 80, "c", 55),
+    candidate(90, 110, "d", 50),
+  ];
+  const out = applyRerank(
+    clips,
+    [
+      { i: 0, keep: true, score: 90 },
+      { i: 1, keep: false, score: 20 },
+      { i: 2, keep: true, score: 70 },
+      { i: 3, keep: false, score: 30 },
+    ],
+    2
+  );
+  assert.equal(out.length, 2);
+  assert.deepEqual(out.map((c) => c.title).sort(), ["a", "c"]);
+  // Blended score: (90 + 80) / 2 and (70 + 55) / 2.
+  assert.equal(out.find((c) => c.title === "a").virality, 85);
+  assert.equal(out.find((c) => c.title === "c").virality, 63);
+});
+
+test("applyRerank keeps rejected clips when too few would survive", () => {
+  const clips = [candidate(0, 20, "a", 80), candidate(30, 50, "b", 60)];
+  const out = applyRerank(
+    clips,
+    [
+      { i: 0, keep: false, score: 10 },
+      { i: 1, keep: true, score: 70 },
+    ],
+    5
+  );
+  assert.equal(out.length, 2, "never returns zero/one clip just because QC was harsh");
+});
+
+test("applyRerank ignores invalid verdicts", () => {
+  const clips = [candidate(0, 20, "a", 80)];
+  assert.deepEqual(applyRerank(clips, [], 1), clips);
+  assert.deepEqual(
+    applyRerank(clips, [{ i: 7, keep: false, score: 1 }], 1),
+    clips
+  );
 });
 
 test("token limits still switch cleanly", () => {
