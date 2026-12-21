@@ -455,3 +455,87 @@ export function trigramSimilarity(a: string, b: string): number {
   if (shared < MIN_SHARED_TRIGRAMS) return 0;
   return shared / Math.min(x.size, y.size);
 }
+
+export type TopicBlock = { startIndex: number; endIndex: number; start: number; end: number };
+
+/** Content words of a segment: lowercase, punctuation stripped, stopwords dropped. */
+function topicWords(text: string): Set<string> {
+  const words = new Set<string>();
+  const found = (text || "").toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
+  for (const w of found) {
+    if (w.length >= 3 && !STOPWORDS.has(w)) words.add(w);
+  }
+  return words;
+}
+
+/** EWMA decay per segment: the topic vocabulary remembers the last few segments. */
+const TOPIC_DECAY = 0.7;
+const TOPIC_MIN_WEIGHT = 0.1;
+
+/** Decay the running vocabulary, then add this segment's words. */
+function updateTopicVocabulary(vocab: Map<string, number>, words: Set<string>): void {
+  for (const [word, weight] of vocab) {
+    const next = weight * TOPIC_DECAY;
+    if (next < TOPIC_MIN_WEIGHT) vocab.delete(word);
+    else vocab.set(word, next);
+  }
+  for (const word of words) vocab.set(word, (vocab.get(word) ?? 0) + (1 - TOPIC_DECAY));
+}
+
+/**
+ * Split segments into contiguous topic blocks. Each segment's content words
+ * are folded into an EWMA vocabulary; a block ends when the next segment's
+ * Jaccard similarity to that vocabulary drops below `similarityThreshold`.
+ * Blocks stay between `minSegments` and `maxSegments` long.
+ */
+export function segmentTopics(
+  segments: IntelligenceSegment[],
+  options: { minSegments?: number; maxSegments?: number; similarityThreshold?: number } = {}
+): TopicBlock[] {
+  if (!segments?.length) return [];
+  const minSegments = Math.max(1, Math.floor(options.minSegments ?? 3));
+  const maxSegments = Math.max(minSegments, Math.floor(options.maxSegments ?? 40));
+  const threshold = options.similarityThreshold ?? 0.08;
+
+  const blocks: TopicBlock[] = [];
+  const vocab = new Map<string, number>();
+  let blockStart = 0;
+
+  const pushBlock = (startIndex: number, endIndex: number) => {
+    blocks.push({
+      startIndex,
+      endIndex,
+      start: segments[startIndex].start,
+      end: segments[endIndex].end,
+    });
+  };
+
+  for (let i = 0; i < segments.length; i++) {
+    const words = topicWords(segments[i].text);
+    if (i - blockStart >= minSegments && words.size) {
+      const similarity = jaccardSimilarity(words, new Set(vocab.keys()));
+      if (similarity < threshold) {
+        pushBlock(blockStart, i - 1);
+        blockStart = i;
+        vocab.clear();
+      }
+    }
+    updateTopicVocabulary(vocab, words);
+    if (i - blockStart + 1 >= maxSegments && i < segments.length - 1) {
+      pushBlock(blockStart, i);
+      blockStart = i + 1;
+      vocab.clear();
+    }
+  }
+  pushBlock(blockStart, segments.length - 1);
+  return blocks;
+}
+
+/** Index of the topic block containing `seconds`; clamps to the first/last block. */
+export function topicIndexFor(blocks: TopicBlock[], seconds: number): number {
+  if (!blocks?.length) return -1;
+  for (let i = 0; i < blocks.length; i++) {
+    if (seconds <= blocks[i].end) return i;
+  }
+  return blocks.length - 1;
+}

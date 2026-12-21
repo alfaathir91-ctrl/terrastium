@@ -9,6 +9,7 @@ import {
   normalizeClips,
   rankClips,
   tokenLimitFor,
+  topicSpanBonus,
 } from "../.test-build/worker.mjs";
 
 const makeSegments = (text, step = 4) => {
@@ -303,6 +304,36 @@ test("heuristicClips does not stretch across long pauses", () => {
       `clip ${clip.start}-${clip.end} spans the pause ${gapStart}-${gapEnd}`
     );
   }
+});
+
+test("topicSpanBonus rewards a clip that stays inside one topic", () => {
+  const blocks = [
+    { startIndex: 0, endIndex: 4, start: 0, end: 40 },
+    { startIndex: 5, endIndex: 9, start: 40, end: 80 },
+    { startIndex: 10, endIndex: 14, start: 80, end: 120 },
+  ];
+  assert.equal(topicSpanBonus(blocks, 5, 30), 4);
+  assert.equal(topicSpanBonus(blocks, 45, 75), 4);
+  // Ending exactly on the next topic's start still counts as one topic.
+  assert.equal(topicSpanBonus(blocks, 20, 40), 4);
+});
+
+test("topicSpanBonus penalizes a clip that jumps across three topics", () => {
+  const blocks = [
+    { startIndex: 0, endIndex: 4, start: 0, end: 40 },
+    { startIndex: 5, endIndex: 9, start: 40, end: 80 },
+    { startIndex: 10, endIndex: 14, start: 80, end: 120 },
+  ];
+  assert.equal(topicSpanBonus(blocks, 10, 110), -4);
+  assert.equal(topicSpanBonus(blocks, 10, 60), 0, "two topics are neutral");
+});
+
+test("topicSpanBonus is neutral without topic structure", () => {
+  assert.equal(topicSpanBonus([], 0, 30), 0);
+  assert.equal(
+    topicSpanBonus([{ startIndex: 0, endIndex: 9, start: 0, end: 80 }], 5, 30),
+    4
+  );
 });
 
 test("token limits still switch cleanly", () => {

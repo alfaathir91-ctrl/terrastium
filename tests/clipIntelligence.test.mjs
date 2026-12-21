@@ -16,6 +16,8 @@ import {
   summarizeObjectRanges,
   overlapCoefficient,
   trigramSimilarity,
+  segmentTopics,
+  topicIndexFor,
 } from "../.test-build/clipIntelligence.mjs";
 
 const segments = [
@@ -293,4 +295,78 @@ test("trigramSimilarity ignores texts with too few shared grams", () => {
   // "hello world" has only 11 trigrams: identical, but too short to trust.
   assert.equal(trigramSimilarity("hello world", "hello world"), 0);
   assert.equal(trigramSimilarity("kopi enak", "kopi enak"), 0);
+});
+
+// Six segments about coffee, then six about taxes, two seconds each.
+const coffeeTaxSegments = [
+  { start: 0, end: 2, text: "kopi arabika tumbuh subur di dataran tinggi" },
+  { start: 2, end: 4, text: "petani memanen biji kopi arabika dengan hati hati" },
+  { start: 4, end: 6, text: "biji kopi kemudian dijemur di bawah matahari" },
+  { start: 6, end: 8, text: "setelah kering biji kopi disangrai sampai matang" },
+  { start: 8, end: 10, text: "biji kopi sangrai digiling halus sebelum diseduh" },
+  { start: 10, end: 12, text: "seduhan kopi arabika punya aroma yang kuat" },
+  { start: 12, end: 14, text: "pajak penghasilan dihitung dari pendapatan kena pajak" },
+  { start: 14, end: 16, text: "wajib pajak melaporkan laporan penghasilan setiap tahun" },
+  { start: 16, end: 18, text: "tarif pajak progresif berlaku untuk penghasilan tinggi" },
+  { start: 18, end: 20, text: "pajak pertambahan nilai dikenakan pada penghasilan dan jasa" },
+  { start: 20, end: 22, text: "kantor pajak memeriksa laporan wajib pajak" },
+  { start: 22, end: 24, text: "denda pajak muncul jika laporan pajak terlambat" },
+];
+
+test("segmentTopics returns no blocks for empty input", () => {
+  assert.deepEqual(segmentTopics([]), []);
+});
+
+test("segmentTopics keeps a short coherent transcript as one block", () => {
+  const short = [
+    { start: 0, end: 2, text: "kopi arabika tumbuh di dataran tinggi" },
+    { start: 2, end: 4, text: "petani memanen biji kopi arabika" },
+  ];
+  assert.deepEqual(segmentTopics(short), [
+    { startIndex: 0, endIndex: 1, start: 0, end: 4 },
+  ]);
+});
+
+test("segmentTopics splits where the topic clearly changes", () => {
+  const blocks = segmentTopics(coffeeTaxSegments);
+  assert.equal(blocks.length, 2);
+  assert.equal(blocks[0].endIndex, 5);
+  assert.equal(blocks[1].startIndex, 6);
+});
+
+test("segmentTopics covers all segments contiguously", () => {
+  const blocks = segmentTopics(coffeeTaxSegments);
+  assert.equal(blocks[0].startIndex, 0);
+  assert.equal(blocks[0].start, coffeeTaxSegments[0].start);
+  const last = blocks[blocks.length - 1];
+  assert.equal(last.endIndex, coffeeTaxSegments.length - 1);
+  assert.equal(last.end, coffeeTaxSegments[coffeeTaxSegments.length - 1].end);
+  for (let i = 1; i < blocks.length; i++) {
+    assert.equal(blocks[i].startIndex, blocks[i - 1].endIndex + 1);
+  }
+});
+
+test("segmentTopics respects minSegments and maxSegments", () => {
+  const capped = segmentTopics(coffeeTaxSegments, { maxSegments: 4 });
+  for (const block of capped) {
+    assert.ok(block.endIndex - block.startIndex + 1 <= 4);
+  }
+  // A change two segments in is ignored until the block reaches minSegments.
+  const shortRun = [...coffeeTaxSegments.slice(0, 2), ...coffeeTaxSegments.slice(6)];
+  const floored = segmentTopics(shortRun, { minSegments: 4 });
+  for (let i = 0; i < floored.length - 1; i++) {
+    assert.ok(floored[i].endIndex - floored[i].startIndex + 1 >= 4);
+  }
+});
+
+test("topicIndexFor finds the block for a time and clamps", () => {
+  const blocks = [
+    { startIndex: 0, endIndex: 2, start: 0, end: 6 },
+    { startIndex: 3, endIndex: 5, start: 6, end: 12 },
+  ];
+  assert.equal(topicIndexFor(blocks, 3), 0);
+  assert.equal(topicIndexFor(blocks, 7), 1);
+  assert.equal(topicIndexFor(blocks, 99), 1); // clamped to the last block
+  assert.equal(topicIndexFor(blocks, -1), 0); // clamped to the first block
+  assert.equal(topicIndexFor([], 5), -1);
 });
