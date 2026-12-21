@@ -22,6 +22,8 @@ export type Mp4Sink = {
   format: ExportFormatInfo;
   /** performance.now() when the output (and audio capture) started. */
   startedAt: number;
+  /** Pause audio capture during dead air (seeking between clips, transitions). */
+  pauseAudio(): void;
   /** Begin capturing audio; call right before playback so the audio clock
    *  and the first video frame share an origin (no leading silence). */
   resumeAudio(): void;
@@ -30,7 +32,7 @@ export type Mp4Sink = {
   /** Flush both encoders and return the muxed MP4. */
   finish(): Promise<Blob>;
   /** Release encoders without writing a file. */
-  abort(): void;
+  abort(): Promise<void>;
 };
 
 /**
@@ -134,6 +136,9 @@ export async function createMp4Sink(options: {
         videoBitrate,
       },
       startedAt,
+      pauseAudio() {
+        if (!settled) audioSource?.pause();
+      },
       resumeAudio() {
         if (!settled) audioSource?.resume();
       },
@@ -155,10 +160,10 @@ export async function createMp4Sink(options: {
         return new Blob([buffer], { type: "video/mp4" });
       },
       abort() {
-        if (settled) return;
+        if (settled) return Promise.resolve();
         settled = true;
         audioSource?.close();
-        void output.cancel().catch(() => undefined);
+        return output.cancel().catch(() => undefined);
       },
     };
   } catch {

@@ -109,13 +109,50 @@ export function adjustWindowForScenes(
   return { startIndex: s, endIndex: e };
 }
 
-const STOPWORDS = new Set(
-  (
-    "the and for are but not you all any can had her was one our out day get has him his how man new now old see two way who did its let put say she too use ada akan atau adalah antara dapat dari dengan di dalam itu ini juga jangan karena kalau kenapa ketika lagi lain lebih mereka mungkin namun untuk pada saat saja sama saya sedang selalu sampai sangat saya telah tidak tentang yang"
-      .split(/\s+/)
-      .filter(Boolean)
-  )
+/**
+ * Shared function-word list (Indonesian + English) for keyword extraction.
+ * Exported so the Worker can reuse the same vocabulary clipWordSet drops.
+ */
+export const STOPWORDS = new Set(
+  [
+    // Indonesian pronouns, particles, modals and connectives.
+    "ada adalah agar akan anda antara apa atau bagaimana bahwa bagi banyak belum bisa bukan dalam dari dengan di dia dua empat harus hanya ini itu juga jangan jadi jauh kalau kamu kami karena ke kepada kenapa ketika kita lagi lain lima lebih mereka mungkin namun masih mau oleh pada para punya saat saja sama sangat satu saya sebuah sedang seorang setiap selalu semua sudah sampai tentang telah tidak tiga untuk waktu yang memang banget gitu kayak sih dong pun pernah aku engkau beliau",
+    // English function words.
+    "the and for are but not you your all any can had her was one our out day get has him his how man new now old see two way who did its let put say she too use with this that were have from they will about into than then them their what when why just got also very",
+  ]
+    .join(" ")
+    .split(/\s+/)
+    .filter(Boolean)
 );
+
+const ID_PREFIXES = ["mem", "men", "meng", "meny", "me", "di", "ter", "ber", "pe", "per"];
+const ID_SUFFIXES = ["kan", "nya", "lah", "kah"];
+const MIN_STEM_LENGTH = 4;
+
+/**
+ * Conservative Indonesian stemmer: for words of 6+ characters strip at most
+ * one suffix and one prefix, and only while 4+ characters remain. When
+ * several prefixes match, the shortest one wins ("memasak" -> "masak",
+ * not "asak"), which keeps the stem close to the surface form.
+ */
+function stemWord(word: string): string {
+  if (word.length < 6) return word;
+  let stem = word;
+  for (const suffix of ID_SUFFIXES) {
+    if (stem.endsWith(suffix) && stem.length - suffix.length >= MIN_STEM_LENGTH) {
+      stem = stem.slice(0, -suffix.length);
+      break;
+    }
+  }
+  let best: string | null = null;
+  for (const prefix of ID_PREFIXES) {
+    if (!stem.startsWith(prefix)) continue;
+    const rest = stem.slice(prefix.length);
+    if (rest.length < MIN_STEM_LENGTH) continue;
+    if (best === null || rest.length > best.length) best = rest;
+  }
+  return best ?? stem;
+}
 
 /** Content words spoken inside a clip span (stopwords/short words removed). */
 export function clipWordSet(
@@ -127,7 +164,10 @@ export function clipWordSet(
     if (segment.end < clip.start || segment.start > clip.end) continue;
     const found = segment.text.toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
     for (const w of found) {
-      if (w.length >= 3 && !STOPWORDS.has(w)) words.add(w);
+      if (w.length >= 3 && !STOPWORDS.has(w)) {
+        const stem = stemWord(w);
+        if (stem.length >= 3 && !STOPWORDS.has(stem)) words.add(stem);
+      }
     }
   }
   return words;
@@ -262,37 +302,60 @@ export function peakOverlapFraction(clip: ClipSpan, peaks: ClipSpan[]): number {
   return rangeCoverageFraction(clip.start, clip.end, peaks);
 }
 
+/** Linearly interpolated percentile (p in 0..1) of an unsorted array. */
+function percentile(values: number[], p: number): number {
+  if (!values.length) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  const index = p * (sorted.length - 1);
+  const lower = Math.floor(index);
+  const upper = Math.min(sorted.length - 1, lower + 1);
+  const fraction = index - lower;
+  return sorted[lower] + fraction * (sorted[upper] - sorted[lower]);
+}
+
 /**
- * Group per-second energy values into high-energy ranges. Seconds at or
- * above `thresholdRatio` of the loudest second form peaks; peaks separated
- * by a single quiet second are merged.
+ * Group per-second energy values into high-energy ranges. The profile is
+ * smoothed with a 3-point moving average first, then thresholded at
+ * max(85th percentile of non-zero seconds, `thresholdRatio` * loudest
+ * second): one loud spike can no longer hide normal speech peaks. Peaks
+ * shorter than `minPeakSeconds` are dropped; peaks separated by a single
+ * quiet second are merged.
  */
 export function findEnergyPeaks(
   profile: number[],
-  thresholdRatio = 0.75
+  thresholdRatio = 0.4,
+  minPeakSeconds = 2
 ): ClipSpan[] {
   if (!profile?.length) return [];
-  const max = Math.max(...profile);
+  const smoothed = profile.map((_, i) => {
+    const from = Math.max(0, i - 1);
+    const to = Math.min(profile.length - 1, i + 1);
+    let sum = 0;
+    for (let j = from; j <= to; j++) sum += profile[j];
+    return sum / (to - from + 1);
+  });
+  const max = Math.max(...smoothed);
   if (!(max > 0)) return [];
-  const threshold = max * thresholdRatio;
+  const nonZero = smoothed.filter((value) => value > 0);
+  const threshold = Math.max(percentile(nonZero, 0.85), max * thresholdRatio);
   const ranges: ClipSpan[] = [];
   let start: number | null = null;
-  for (let i = 0; i < profile.length; i++) {
-    if (profile[i] >= threshold) {
+  for (let i = 0; i < smoothed.length; i++) {
+    if (smoothed[i] >= threshold) {
       if (start === null) start = i;
     } else if (start !== null) {
       ranges.push({ start, end: i });
       start = null;
     }
   }
-  if (start !== null) ranges.push({ start, end: profile.length });
+  if (start !== null) ranges.push({ start, end: smoothed.length });
   const merged: ClipSpan[] = [];
   for (const r of ranges) {
     const last = merged[merged.length - 1];
     if (last && r.start - last.end <= 1) last.end = r.end;
     else merged.push({ ...r });
   }
-  return merged;
+  return merged.filter((r) => r.end - r.start >= minPeakSeconds);
 }
 
 export type ObjectProfileEntry = { t: number; objects: string[] };
@@ -340,7 +403,12 @@ export function summarizeObjectRanges(
   return ranges;
 }
 
-/** Same clip retitled: normalized titles equal or one contains the other. */
+/**
+ * Same clip retitled: normalized titles equal, or one contains the other
+ * and is long enough to be the same title - length ratio >= 0.6 or token
+ * Jaccard >= 0.8 - so "tips kopi" inside a long unrelated title is not a
+ * duplicate.
+ */
 export function isDuplicateTitle(a: string, b: string): boolean {
   const norm = (s: string) =>
     s
@@ -351,7 +419,12 @@ export function isDuplicateTitle(a: string, b: string): boolean {
   const x = norm(a || "");
   const y = norm(b || "");
   if (!x || !y) return false;
-  return x === y || (x.length > 8 && y.includes(x)) || (y.length > 8 && x.includes(y));
+  if (x === y) return true;
+  const [shorter, longer] = x.length <= y.length ? [x, y] : [y, x];
+  if (!longer.includes(shorter)) return false;
+  if (shorter.length / longer.length >= 0.6) return true;
+  const tokens = (s: string) => new Set(s.split(" ").filter(Boolean));
+  return jaccardSimilarity(tokens(shorter), tokens(longer)) >= 0.8;
 }
 
 /** Shared trigrams needed before the ratio is trusted on short texts. */

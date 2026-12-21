@@ -103,17 +103,23 @@ function ClipThumb({
   }, [inView]);
 
   React.useEffect(() => {
-    if (poster) {
-      setSrc(poster);
+    const canGrabFrame =
+      Boolean(mediaUrl) &&
+      (mediaKind === "video" || mediaKind === "youtube") &&
+      inView;
+    if (!canGrabFrame) {
+      setSrc(poster || null);
       return;
     }
-    if (!mediaUrl || mediaKind !== "video" || !inView) return;
     let cancelled = false;
     const video = document.createElement("video");
     video.muted = true;
     video.preload = "metadata";
     video.crossOrigin = "anonymous";
-    video.src = mediaUrl;
+    video.src = mediaUrl as string;
+    const fallback = () => {
+      if (!cancelled) setSrc(poster || null);
+    };
     const onLoaded = () => {
       if (!cancelled) video.currentTime = Math.max(0, start);
     };
@@ -143,13 +149,16 @@ function ClipThumb({
         ctx.drawImage(video, sx, sy, cw, ch, 0, 0, canvas.width, canvas.height);
         setSrc(canvas.toDataURL("image/jpeg", 0.72));
       } catch {
-        // Tainted canvas or decode error: keep the placeholder.
+        // Tainted canvas or decode error: keep the poster/placeholder.
+        fallback();
       }
       video.removeAttribute("src");
       video.load();
     };
     video.addEventListener("loadedmetadata", onLoaded, { once: true });
     video.addEventListener("seeked", onSeeked, { once: true });
+    // The per-clip frame is optional: the poster covers errors.
+    video.addEventListener("error", fallback, { once: true });
     return () => {
       cancelled = true;
       video.removeAttribute("src");
@@ -611,27 +620,6 @@ export default function Highlights({
         </div>
       </div>
 
-      {clips.length > 0 && (
-        <div className="virality-legend" title={t("highlights.viralityHint")}>
-          <span className="virality-legend-title">
-            <Icon name="sparkles" size={12} />
-            {t("highlights.viralityScale")}
-          </span>
-          {(["low", "mid", "high", "top"] as const).map((band) => (
-            <span key={band} className={`legend-chip band-${band}`}>
-              <i />
-              {t(`highlights.band.${band}`)}
-              <span className="mono">
-                {band === "low" ? "1–39" : band === "mid" ? "40–69" : band === "high" ? "70–89" : "90–100"}
-              </span>
-            </span>
-          ))}
-          <span className="muted tiny virality-legend-note">
-            {t("highlights.viralityHint")}
-          </span>
-        </div>
-      )}
-
       <div className="clip-options">
         <label className="clip-option">
           <span>{t("highlights.clipCount")}</span>
@@ -845,28 +833,6 @@ export default function Highlights({
                       <span key={tag} className="hashtag-chip">{tag}</span>
                     ))}
                   </div>
-                  <div className="tool-actions suggestion-actions">
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => copyText(hashtagsText(clip), `${index}:tags`)}
-                    >
-                      <Icon name="captions" size={13} />
-                      {copiedKey === `${index}:tags`
-                        ? t("highlights.copied")
-                        : t("highlights.copyHashtags")}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => copyText(buildCaption(clip), `${index}:post`)}
-                    >
-                      <Icon name="captions" size={13} />
-                      {copiedKey === `${index}:post`
-                        ? t("highlights.copied")
-                        : t("highlights.copyPost")}
-                    </button>
-                  </div>
                 </div>
 
                 <div className="tool-actions clip-actions">
@@ -894,28 +860,56 @@ export default function Highlights({
                       {t("export.clipButton")}
                     </button>
                   )}
-                  {clip.hook && (
-                    <button
-                      type="button"
-                      className="btn ghost"
-                      onClick={() => copyText(clip.hook, `${index}:hook`)}
-                    >
+                  <details className="clip-copy-menu">
+                    <summary className="btn ghost">
                       <Icon name="captions" size={14} />
-                      {copiedKey === `${index}:hook`
-                        ? t("highlights.copied")
-                        : t("highlights.copyHook")}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => copyText(buildCaption(clip), `${index}:caption`)}
-                  >
-                    <Icon name="captions" size={14} />
-                    {copiedKey === `${index}:caption`
-                      ? t("highlights.copied")
-                      : t("highlights.copyCaption")}
-                  </button>
+                      {t("highlights.copy")}
+                    </summary>
+                    <div className="clip-copy-items">
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => copyText(hashtagsText(clip), `${index}:tags`)}
+                      >
+                        <Icon name="captions" size={13} />
+                        {copiedKey === `${index}:tags`
+                          ? t("highlights.copied")
+                          : t("highlights.copyHashtags")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => copyText(buildCaption(clip), `${index}:post`)}
+                      >
+                        <Icon name="captions" size={13} />
+                        {copiedKey === `${index}:post`
+                          ? t("highlights.copied")
+                          : t("highlights.copyPost")}
+                      </button>
+                      {clip.hook && (
+                        <button
+                          type="button"
+                          className="btn ghost"
+                          onClick={() => copyText(clip.hook, `${index}:hook`)}
+                        >
+                          <Icon name="captions" size={13} />
+                          {copiedKey === `${index}:hook`
+                            ? t("highlights.copied")
+                            : t("highlights.copyHook")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => copyText(buildCaption(clip), `${index}:caption`)}
+                      >
+                        <Icon name="captions" size={13} />
+                        {copiedKey === `${index}:caption`
+                          ? t("highlights.copied")
+                          : t("highlights.copyCaption")}
+                      </button>
+                    </div>
+                  </details>
                 </div>
               </li>
             );

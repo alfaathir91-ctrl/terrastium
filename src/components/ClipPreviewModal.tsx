@@ -11,6 +11,8 @@ type Props = {
   videoUrl?: string | null;
   audioUrl?: string | null;
   onClose: () => void;
+  /** Opens the export flow for the previewed clip, when exporting is possible. */
+  onExport?: () => void;
 };
 
 function formatTime(totalSeconds: number) {
@@ -37,6 +39,7 @@ export default function ClipPreviewModal({
   videoUrl,
   audioUrl,
   onClose,
+  onExport,
 }: Props) {
   const { t } = useLanguage();
   const mediaRef = React.useRef<HTMLMediaElement | null>(null);
@@ -189,6 +192,12 @@ export default function ClipPreviewModal({
               <Icon name="youtube" size={15} />
               {t("preview.openYoutube")}
             </a>
+          )}
+          {onExport && (
+            <button type="button" className="btn primary" onClick={onExport}>
+              <Icon name="download" size={15} />
+              {t("export.clipButton")}
+            </button>
           )}
           <button type="button" className="btn ghost" onClick={onClose}>
             {t("preview.close")}

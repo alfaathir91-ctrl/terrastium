@@ -296,6 +296,7 @@ export default function Transcribe() {
     start: number;
     end: number;
     title?: string;
+    clip?: HighlightClip;
   } | null>(null);
   const [clipLayouts, setClipLayouts] = React.useState<Record<string, string>>(
     {}
@@ -1078,7 +1079,29 @@ export default function Transcribe() {
       return;
     }
     setError("");
-    setPreviewRange({ start, end, title });
+    const matched = clips.find(
+      (clip) =>
+        Math.abs(clip.start - start) < 0.01 && Math.abs(clip.end - end) < 0.01
+    );
+    setPreviewRange({ start, end, title, clip: matched });
+  }
+
+  // The preview only carries the range, so rebuild a full clip when the
+  // previewed range did not come from a highlight card.
+  function exportFromPreview() {
+    if (!previewRange) return;
+    const clip = previewRange.clip ?? {
+      start: previewRange.start,
+      end: previewRange.end,
+      title: previewRange.title || source?.name || t("export.title"),
+      hook: "",
+      reason: "",
+      virality: 0,
+      emoji: "🎬",
+      keywords: [],
+    };
+    setPreviewRange(null);
+    setExportTarget(clip);
   }
 
   function openHistory(entry: HistoryEntry) {
@@ -2263,6 +2286,7 @@ export default function Transcribe() {
                 ? source.url || null
                 : null
           }
+          onExport={exportSourceUrl ? exportFromPreview : undefined}
           onClose={() => setPreviewRange(null)}
         />
       )}

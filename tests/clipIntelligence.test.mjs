@@ -110,6 +110,25 @@ test("clipWordSet and jaccard detect retold moments", () => {
   assert.equal(jaccardSimilarity(new Set(), a), 0);
 });
 
+test("clipWordSet stems Indonesian affixes consistently", () => {
+  const one = (text) =>
+    clipWordSet({ start: 0, end: 4 }, [{ start: 0, end: 4, text }]);
+  assert.deepEqual(one("memasak kopi"), one("masaknya kopi"));
+  // Words shorter than the 6-char stem minimum are left alone.
+  assert.deepEqual([...one("kopi")], ["kopi"]);
+});
+
+test("clipWordSet drops shared Indonesian stopwords", () => {
+  const words = clipWordSet({ start: 0, end: 4 }, [
+    { start: 0, end: 4, text: "kamu bisa sudah memasak kopi juga" },
+  ]);
+  for (const stop of ["kamu", "bisa", "sudah", "juga"]) {
+    assert.equal(words.has(stop), false);
+  }
+  assert.ok(words.has("kopi"));
+  assert.ok(words.has("masak"));
+});
+
 test("aggregateBadVisualSamples merges sustained bad stretches only", () => {
   const samples = [];
   for (let t = 0; t <= 3; t += 0.25) {
@@ -181,14 +200,35 @@ test("rangeCoverageFraction counts overlapping ranges once", () => {
   );
 });
 
-test("findEnergyPeaks groups loud seconds and merges 1s dips", () => {
-  assert.deepEqual(findEnergyPeaks([0.1, 0.9, 0.95, 0.2, 0.85, 0.1]), [
-    { start: 1, end: 5 },
+test("findEnergyPeaks finds sustained loud regions and drops short spikes", () => {
+  // The lone 0.9 at index 6 is smoothed away and too short to be a peak.
+  assert.deepEqual(findEnergyPeaks([0.1, 0.8, 0.8, 0.8, 0.1, 0.1, 0.9, 0.1]), [
+    { start: 1, end: 4 },
   ]);
-  // Peaks are relative to the loudest second, so a quiet profile still has one.
-  assert.deepEqual(findEnergyPeaks([0.1, 0.2, 0.15]), [{ start: 1, end: 2 }]);
+  // A one-second peak is below the default 2s minimum...
+  assert.deepEqual(findEnergyPeaks([0.1, 0.2, 0.15]), []);
+  // ...unless minPeakSeconds is lowered.
+  assert.deepEqual(findEnergyPeaks([0.1, 0.2, 0.15], 0.4, 1), [{ start: 2, end: 3 }]);
   assert.deepEqual(findEnergyPeaks([]), []);
   assert.deepEqual(findEnergyPeaks([0, 0, 0]), []);
+});
+
+test("findEnergyPeaks: one loud spike does not hide normal speech peaks", () => {
+  const speech = () => Array(10).fill(0.5);
+  const quiet = () => Array(10).fill(0.1);
+  const profile = [
+    ...speech(),
+    ...quiet(),
+    ...speech(),
+    ...speech(),
+    ...quiet(),
+    ...speech(),
+  ];
+  const spiked = profile.slice();
+  spiked[30] = 1; // 0.75 * max would have hidden everything else
+  const peaks = findEnergyPeaks(spiked);
+  assert.equal(peaks.length, 3);
+  assert.deepEqual(peaks, findEnergyPeaks(profile));
 });
 
 test("summarizeObjectRanges groups sustained sightings per label", () => {
@@ -218,7 +258,18 @@ test("overlapCoefficient catches subset duplicates Jaccard misses", () => {
 });
 
 test("isDuplicateTitle catches retitled clips", () => {
+  // Exact after normalization, even for short titles.
   assert.equal(isDuplicateTitle("Tips Kopi Ace root", "tips kopi ace root!"), true);
+  assert.equal(isDuplicateTitle("Kopi", "kopi"), true);
+  // Containment with a long enough overlap (length ratio >= 0.6).
+  assert.equal(isDuplicateTitle("tips kopi aceh", "tips kopi aceh panjang"), true);
+  // Containment alone is not enough: low length ratio, low token overlap.
+  assert.equal(isDuplicateTitle("tips kopi", "tips kopi aceh panjang sekali"), false);
+  // ...but high token Jaccard rescues a low length ratio.
+  assert.equal(
+    isDuplicateTitle("satu dua tiga empat", "satu dua tiga empat xxxxxxxxxxxxxxxxxxxx"),
+    true
+  );
   assert.equal(isDuplicateTitle("Tips kopi", "Cara menyeduh di rumah untuk pemula"), false);
   assert.equal(isDuplicateTitle("", "anything"), false);
 });

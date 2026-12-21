@@ -1136,55 +1136,6 @@
   white-space: nowrap;
 }
 
-.virality-legend {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin: 0.1rem 0 0.8rem;
-}
-
-.virality-legend-title {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  color: var(--muted-strong);
-  font-family: var(--font-mono);
-  font-size: 0.6rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3rem;
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--band-bg);
-  color: var(--band-color);
-  font-size: 0.6rem;
-  font-weight: 600;
-}
-
-.legend-chip i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.legend-chip .mono {
-  opacity: 0.7;
-  font-size: 0.54rem;
-}
-
-.virality-legend-note {
-  flex-basis: 100%;
-}
-
 .clip-suggestions {
   display: flex;
   flex-direction: column;
@@ -1218,12 +1169,6 @@
   color: var(--accent);
   font-size: 0.62rem;
   font-weight: 600;
-}
-
-.suggestion-actions .btn {
-  min-height: 30px;
-  padding: 0.3rem 0.55rem;
-  font-size: 0.64rem;
 }
 
 .origin-pill {
@@ -1450,6 +1395,44 @@
 
 .clip-actions .clip-export {
   font-weight: 600;
+}
+
+/* Secondary copy actions folded behind one summary to keep cards calm. */
+.clip-copy-menu {
+  position: relative;
+}
+
+.clip-copy-menu > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.clip-copy-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.clip-copy-menu > summary::marker {
+  content: "";
+}
+
+.clip-copy-menu[open] {
+  flex-basis: 100%;
+}
+
+.clip-copy-menu[open] > summary {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.clip-copy-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.4rem;
+  padding: 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-tint);
 }
 
 .trim-input {

@@ -1,5 +1,6 @@
 import {
   LayoutPlanner,
+  gameplayLayout,
   layoutCaptionY,
   type LayoutKind,
   type LayoutMode,
@@ -176,6 +177,8 @@ export type ExportOptions = {
   videoBitrate?: number;
   /** Reports the actual container/codecs used once the export path is chosen. */
   onFormat?: (format: ExportFormatInfo) => void;
+  /** Non-fatal problems worth surfacing to the user (e.g. "no_audio"). */
+  onWarning?: (code: string) => void;
   offsetX?: number; // -1 (left) to 1 (right), 0 = center
   offsetY?: number; // -1 (top) to 1 (bottom), 0 = center
   aspectRatio?: "9:16" | "1:1" | "16:9";
@@ -1533,13 +1536,19 @@ function waitForMetadata(media: HTMLMediaElement) {
     };
     media.addEventListener("loadedmetadata", done);
     media.addEventListener("error", fail);
-    timer = window.setTimeout(fail, 15000);
+    const timeout = () => {
+      window.clearTimeout(timer);
+      media.removeEventListener("loadedmetadata", done);
+      media.removeEventListener("error", fail);
+      reject(new Error("LOAD_TIMEOUT"));
+    };
+    timer = window.setTimeout(timeout, 15000);
   });
 }
 
 function seekTo(media: HTMLMediaElement, time: number) {
   if (Math.abs(media.currentTime - time) < 0.05) return Promise.resolve();
-  return new Promise<void>((resolve) => {
+  return new Promise<void>((resolve, reject) => {
     let finished = false;
     const done = () => {
       if (finished) return;
@@ -1548,7 +1557,16 @@ function seekTo(media: HTMLMediaElement, time: number) {
       media.removeEventListener("seeked", done);
       resolve();
     };
-    const timer = window.setTimeout(done, 2500);
+    const fail = () => {
+      if (finished) return;
+      finished = true;
+      window.clearTimeout(timer);
+      media.removeEventListener("seeked", done);
+      // Some media never fire "seeked" but do land close enough to be usable.
+      if (Math.abs(media.currentTime - time) < 0.35) resolve();
+      else reject(new Error("SEEK_TIMEOUT"));
+    };
+    const timer = window.setTimeout(fail, 2500);
     media.addEventListener("seeked", done);
     media.currentTime = time;
   });
@@ -1751,7 +1769,15 @@ export function loadFaceDetector(): Promise<FaceDetectorLike | null> {
   return faceDetectorPromise;
 }
 
-type FaceTrack = { box: FaceBox; score: number; misses: number };
+type FaceTrack = {
+  /** Stable identity in first-seen order, so panels never swap speakers. */
+  id: number;
+  box: FaceBox;
+  score: number;
+  misses: number;
+  /** Time-smoothed box for the planner and multi-panel layouts. */
+  smooth?: FaceBox;
+};
 
 /**
  * Multi-face tracker that follows whoever is speaking. Faces are matched
@@ -1762,6 +1788,8 @@ type FaceTrack = { box: FaceBox; score: number; misses: number };
  */
 export class FaceTracker {
   private tracks: FaceTrack[] = [];
+  private nextTrackId = 1;
+  private lastTickAt = 0;
   private target: FaceTrack | null = null;
   private smoothed: FaceBox | null = null;
   private sampleCanvas: HTMLCanvasElement | null = null;
@@ -1801,6 +1829,7 @@ export class FaceTracker {
   /** Clears all tracking state so a new clip starts from a clean slate. */
   reset() {
     this.tracks = [];
+    this.lastTickAt = 0;
     this.target = null;
     this.smoothed = null;
     this.candidate = null;
@@ -1919,15 +1948,17 @@ export class FaceTracker {
     return sample;
   }
 
-  /** Live face boxes ordered left to right, for the multi-panel layouts. */
+  /**
+   * Live face boxes in stable first-seen (id) order, for the multi-panel
+   * layouts. Id order (not x order) keeps each panel on the same speaker
+   * when faces cross or one leaves; boxes are time-smoothed.
+   */
   getFaceBoxes(max = 4): FaceBox[] {
     return this.tracks
       .filter((track) => track.misses <= 2)
-      .sort(
-        (a, b) => a.box.x + a.box.w / 2 - (b.box.x + b.box.w / 2)
-      )
+      .sort((a, b) => a.id - b.id)
       .slice(0, max)
-      .map((track) => ({ ...track.box }));
+      .map((track) => ({ ...(track.smooth ?? track.box) }));
   }
 
   private sampleFrame(video: HTMLVideoElement): Uint8ClampedArray | null {
@@ -2001,6 +2032,13 @@ export class FaceTracker {
     if (!video || video.readyState < 2 || !video.videoWidth) return;
     this.inFlight = true;
     try {
+      // Detection ticks arrive every few frames; ease by the real elapsed
+      // time so smoothing is frame-rate independent.
+      const nowMs = performance.now();
+      const dt = this.lastTickAt
+        ? clamp((nowMs - this.lastTickAt) / 1000, 0.001, 0.5)
+        : 0.016;
+      this.lastTickAt = nowMs;
       const vw = video.videoWidth;
       const vh = video.videoHeight;
       this.frameW = vw;
@@ -2038,12 +2076,31 @@ export class FaceTracker {
             h: best.box.h + (face.h - best.box.h) * 0.6,
           };
         } else {
-          const t: FaceTrack = { box: { ...face }, score: 0, misses: 0 };
+          const t: FaceTrack = {
+            id: this.nextTrackId++,
+            box: { ...face },
+            score: 0,
+            misses: 0,
+          };
           this.tracks.push(t);
           used.add(t);
         }
       }
       this.tracks = this.tracks.filter((t) => t.misses <= 12);
+
+      // Per-track smoothed boxes: time-based easing keeps panels and the
+      // planner steady without lagging behind a moving speaker.
+      const smoothK = 1 - Math.exp(-dt / 0.24);
+      for (const track of this.tracks) {
+        track.smooth = track.smooth
+          ? {
+              x: track.smooth.x + (track.box.x - track.smooth.x) * smoothK,
+              y: track.smooth.y + (track.box.y - track.smooth.y) * smoothK,
+              w: track.smooth.w + (track.box.w - track.smooth.w) * smoothK,
+              h: track.smooth.h + (track.box.h - track.smooth.h) * smoothK,
+            }
+          : { ...track.box };
+      }
 
       if (cur && prev && prev.length === cur.length) {
         for (const t of this.tracks) {
@@ -2071,19 +2128,12 @@ export class FaceTracker {
 
   /**
    * Detects a streamer-style facecam: a small face sitting in a corner or
-   * edge of a landscape frame. Sustained presence (~0.9s) activates the
-   * gameplay + facecam layout; 8 missed ticks (~1.8s) deactivate it.
+   * edge of the frame. Portrait frames may also qualify (a corner bubble is
+   * common in vertical clips) but only under the same strict corner and
+   * relative-size criteria. Sustained presence (~0.9s) activates the
+   * gameplay/bubble layout; 8 missed ticks (~1.8s) deactivate it.
    */
   private updateFacecam(vw: number, vh: number) {
-    if (vw < vh * 1.2) {
-      this.facecamTicks = Math.max(0, this.facecamTicks - 1);
-      this.facecamMisses += 1;
-      if (this.facecamMisses > 8) {
-        this.facecamActive = false;
-        this.facecamTrack = null;
-      }
-      return;
-    }
     let best: FaceTrack | null = null;
     let bestScore = -1;
     const live = this.tracks.filter((t) => t.misses <= 2);
@@ -2591,18 +2641,21 @@ function drawSplitScreen(
   }
 
   // Centre caption band: darkens the middle seam so subtitles read clearly
-  // on top of both panels.
-  const band = Math.min(height * 0.22, 210);
-  const shade = ctx.createLinearGradient(0, height / 2 - band, 0, height / 2 + band);
-  shade.addColorStop(0, "rgba(0,0,0,0)");
-  shade.addColorStop(0.5, "rgba(0,0,0,0.62)");
-  shade.addColorStop(1, "rgba(0,0,0,0)");
-  ctx.fillStyle = shade;
-  ctx.fillRect(0, height / 2 - band, width, band * 2);
+  // on top of both panels. Only for stacked panels - a landscape split has a
+  // vertical divider and the band would cover both speakers' faces.
+  if (vertical) {
+    const band = Math.min(height * 0.22, 210);
+    const shade = ctx.createLinearGradient(0, height / 2 - band, 0, height / 2 + band);
+    shade.addColorStop(0, "rgba(0,0,0,0)");
+    shade.addColorStop(0.5, "rgba(0,0,0,0.62)");
+    shade.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, height / 2 - band, width, band * 2);
+  }
   ctx.restore();
 }
 
-type GameplayLayout = {
+type GameplayPanels = {
   vertical: boolean;
   gap: number;
   game: { x: number; y: number; w: number; h: number };
@@ -2611,30 +2664,33 @@ type GameplayLayout = {
   seamY: number;
 };
 
-function gameplayLayout(width: number, height: number): GameplayLayout {
-  const vertical = height >= width;
+/**
+ * Panel rectangles for the gameplay + facecam split. Orientation and seam
+ * come from layoutEngine.gameplayLayout so the divider, caption and planner
+ * share one source of truth; only the panel rectangles are computed here.
+ */
+function gameplayPanels(width: number, height: number): GameplayPanels {
+  const { vertical, seamY } = gameplayLayout(width, height);
   const gap = Math.max(4, Math.round(Math.min(width, height) * 0.014));
   if (vertical) {
-    const avail = height - gap;
-    const gameH = Math.round(avail * 0.58);
-    const camH = avail - gameH;
+    const gameH = Math.round(seamY * height - gap / 2);
+    const camH = height - gap - gameH;
     return {
       vertical,
       gap,
       game: { x: 0, y: 0, w: width, h: gameH },
       cam: { x: 0, y: gameH + gap, w: width, h: camH },
-      seamY: (gameH + gap / 2) / height,
+      seamY,
     };
   }
-  const avail = width - gap;
-  const gameW = Math.round(avail * 0.64);
-  const camW = avail - gameW;
+  const gameW = Math.round((width - gap) * 0.64);
+  const camW = width - gap - gameW;
   return {
     vertical,
     gap,
     game: { x: 0, y: 0, w: gameW, h: height },
     cam: { x: gameW + gap, y: 0, w: camW, h: height },
-    seamY: 0.5,
+    seamY,
   };
 }
 
@@ -2644,7 +2700,7 @@ function gameplayCaptionTarget(
   height: number,
   baseY: number
 ): number {
-  return height >= width ? gameplayLayout(width, height).seamY : baseY;
+  return layoutCaptionY("gameplay", baseY, width, height);
 }
 
 /** Approximate webcam overlay rectangle around a detected facecam face. */
@@ -2760,7 +2816,7 @@ function drawGameplaySplit(
   const vh = video.videoHeight;
   if (!vw || !vh || weight <= 0) return;
   const ease = clamp(weight, 0, 1);
-  const layout = gameplayLayout(width, height);
+  const layout = gameplayPanels(width, height);
 
   ctx.save();
   ctx.globalAlpha *= ease;
@@ -2834,7 +2890,7 @@ function drawGameplaySplit(
 
   if (layout.vertical) {
     // Metallic divider across the seam.
-    const lineY = g.h + layout.gap / 2;
+    const lineY = layout.seamY * height;
     const grad = ctx.createLinearGradient(0, 0, width, 0);
     grad.addColorStop(0, "#59606e");
     grad.addColorStop(0.5, "#eef1f6");
@@ -3995,6 +4051,7 @@ export async function exportClip(
     onLayout,
     videoBitrate,
     onFormat,
+    onWarning,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -4003,6 +4060,7 @@ export async function exportClip(
     signal,
   } = options;
 
+  if (signal?.aborted) throw new Error("ABORTED");
   if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
   if (end - start < 0.5) throw new Error("CLIP_TOO_SHORT");
   if (end - start > MAX_EXPORT_SECONDS) {
@@ -4062,13 +4120,14 @@ export async function exportClip(
         })
       : null;
   let lastLayoutReported: LayoutKind | null = null;
+  let lastFacecamBox: FaceBox | null = null;
   let faceTimer = 0;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
     if (faceTimer) window.clearInterval(faceTimer);
     if (syncTimer) window.clearInterval(syncTimer);
-    mp4Sink?.abort();
+    void mp4Sink?.abort();
     mp4Sink = null;
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
@@ -4097,6 +4156,12 @@ export async function exportClip(
       // ignore
     }
   };
+
+  let aborted = false;
+  const onAbort = () => {
+    aborted = true;
+  };
+  signal?.addEventListener("abort", onAbort);
 
   try {
     await waitForMetadata(media);
@@ -4154,6 +4219,10 @@ export async function exportClip(
       if (acs) audioTracks = acs.getAudioTracks();
     }
 
+    // A video source with no captured audio would export silent; say so
+    // instead of letting the user find out after the render.
+    if (kind === "video" && audioTracks.length === 0) onWarning?.("no_audio");
+
     // Prefer a real MP4 (H.264 + AAC/Opus through WebCodecs) when the browser
     // can encode it; otherwise keep the MediaRecorder (WebM/MP4) path. The
     // MP4 module is imported lazily so mediabunny stays out of the main bundle.
@@ -4208,12 +4277,6 @@ export async function exportClip(
             )
       );
     };
-
-    let aborted = false;
-    const onAbort = () => {
-      aborted = true;
-    };
-    signal?.addEventListener("abort", onAbort);
 
     const drawFrame = async () => {
       const time = media.currentTime;
@@ -4274,12 +4337,24 @@ export async function exportClip(
           lastLayoutReported = transition.layout;
           onLayout?.(transition.layout);
         }
+        const cam = faceTracker
+          ? faceTracker.getFacecamLayout(dt)
+          : { weight: 0, box: null };
+        let facecam = cam.box;
+        if (!facecam && transition.layout === "gameplay") {
+          // Hysteresis: the planner can still be showing gameplay for a
+          // moment after the facecam drops out; keep the last box so the
+          // facecam panel does not flicker away before the layout changes.
+          facecam = lastFacecamBox;
+        }
+        if (facecam) lastFacecamBox = facecam;
+        else if (transition.layout !== "gameplay") lastFacecamBox = null;
         autoState = {
           layout: transition.layout,
           from: transition.from,
           weight: transition.weight,
           faces: faceTracker ? faceTracker.getFaceBoxes(4) : [],
-          facecam: faceTracker ? faceTracker.facecamBox : null,
+          facecam,
           focus: faceTracker ? faceTracker.getGameplayFocus(dt) : null,
         };
       }
@@ -4510,7 +4585,7 @@ export async function exportClip(
     if (drawError) throw drawError;
 
     if (aborted && mp4Sink) {
-      mp4Sink.abort();
+      await mp4Sink.abort();
       mp4Sink = null;
     }
     let blob: Blob;
@@ -4522,7 +4597,6 @@ export async function exportClip(
       recorder?.stop();
       blob = await stopped;
     }
-    signal?.removeEventListener("abort", onAbort);
 
     if (aborted) throw new Error("ABORTED");
     if (blob.size < 1000) throw new Error("EMPTY_EXPORT");
@@ -4530,6 +4604,7 @@ export async function exportClip(
     onProgress?.(100);
     return { blob, mime };
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     cleanup();
   }
 }
@@ -4567,6 +4642,8 @@ export type MultiClipOptions = {
   videoBitrate?: number;
   /** Reports the actual container/codecs used once the export path is chosen. */
   onFormat?: (format: ExportFormatInfo) => void;
+  /** Non-fatal problems worth surfacing to the user (e.g. "no_audio"). */
+  onWarning?: (code: string) => void;
   offsetX?: number;
   offsetY?: number;
   onProgress?: (pct: number) => void;
@@ -4626,6 +4703,7 @@ export async function exportMultiClip(
     onLayout,
     videoBitrate,
     onFormat,
+    onWarning,
     offsetX = 0,
     offsetY = 0,
     onProgress,
@@ -4634,14 +4712,24 @@ export async function exportMultiClip(
     signal,
   } = options;
 
+  if (signal?.aborted) throw new Error("ABORTED");
   if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
   if (clips.length === 0) throw new Error("NO_CLIPS");
   if (clips.length > 10) throw new Error("TOO_MANY_CLIPS");
 
-  const totalDuration = clips.reduce(
-    (sum, c) => sum + Math.max(0, c.end - c.start),
+  const transitionCount = clips.reduce(
+    (count, c, i) =>
+      count +
+      (i < clips.length - 1 && c.end - c.start > 0.001 ? 1 : 0),
     0
   );
+  const transitionTotal =
+    transition !== "none" && transitionSeconds > 0
+      ? transitionCount * transitionSeconds
+      : 0;
+  const totalDuration =
+    clips.reduce((sum, c) => sum + Math.max(0, c.end - c.start), 0) +
+    transitionTotal;
   if (totalDuration <= 0) throw new Error("NO_CLIPS");
   if (totalDuration > MAX_EXPORT_SECONDS) throw new Error("CLIP_TOO_LONG");
 
@@ -4702,14 +4790,22 @@ export async function exportMultiClip(
         })
       : null;
   let lastLayoutReportedA: LayoutKind | null = null;
+  let lastFacecamBoxA: FaceBox | null = null;
   let faceTimerA = 0;
+  let syncTimerA = 0;
+  // Dead air between clips (seeking, transitions) is excluded from the
+  // MP4 frame clock so the output stays continuous.
+  let deadAirMs = 0;
+  let deadAirActive = false;
+  let deadAirPaused = false;
   let activeClip: MultiClipSegment | null = null;
   let transitionProgress: number | null = null;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
     if (faceTimerA) window.clearInterval(faceTimerA);
-    mp4Sink?.abort();
+    if (syncTimerA) window.clearInterval(syncTimerA);
+    void mp4Sink?.abort();
     mp4Sink = null;
     try {
       if (recorder && recorder.state !== "inactive") recorder.stop();
@@ -4738,6 +4834,12 @@ export async function exportMultiClip(
       // ignore
     }
   };
+
+  let aborted = false;
+  const onAbort = () => {
+    aborted = true;
+  };
+  signal?.addEventListener("abort", onAbort);
 
   try {
     await waitForMetadata(mediaA);
@@ -4793,6 +4895,10 @@ export async function exportMultiClip(
       if (acs) audioTracks = acs.getAudioTracks();
     }
 
+    // A video source with no captured audio would export silent; say so
+    // instead of letting the user find out after the render.
+    if (kind === "video" && audioTracks.length === 0) onWarning?.("no_audio");
+
     // Started right before the first clip plays so the audio origin matches
     // the first video frame. The MP4 module loads lazily on demand.
     const startRecording = async () => {
@@ -4845,12 +4951,6 @@ export async function exportMultiClip(
             )
       );
     };
-
-    let aborted = false;
-    const onAbort = () => {
-      aborted = true;
-    };
-    signal?.addEventListener("abort", onAbort);
 
     const drawFrame = async () => {
       const time = mediaA.currentTime;
@@ -4912,12 +5012,23 @@ export async function exportMultiClip(
           lastLayoutReportedA = transition.layout;
           onLayout?.(transition.layout);
         }
+        const cam = faceTrackerA
+          ? faceTrackerA.getFacecamLayout(dt)
+          : { weight: 0, box: null };
+        let facecam = cam.box;
+        if (!facecam && transition.layout === "gameplay") {
+          // Hysteresis: keep the last facecam box while gameplay is still
+          // on screen, even if the facecam just dropped out.
+          facecam = lastFacecamBoxA;
+        }
+        if (facecam) lastFacecamBoxA = facecam;
+        else if (transition.layout !== "gameplay") lastFacecamBoxA = null;
         autoState = {
           layout: transition.layout,
           from: transition.from,
           weight: transition.weight,
           faces: faceTrackerA ? faceTrackerA.getFaceBoxes(4) : [],
-          facecam: faceTrackerA ? faceTrackerA.facecamBox : null,
+          facecam,
           focus: faceTrackerA ? faceTrackerA.getGameplayFocus(dt) : null,
         };
       }
@@ -5081,8 +5192,8 @@ export async function exportMultiClip(
         );
       }
 
-      if (mp4Sink && capturing) {
-        const now = (performance.now() - captureClock) / 1000;
+      if (mp4Sink && capturing && !deadAirActive) {
+        const now = (performance.now() - captureClock - deadAirMs) / 1000;
         if (now - lastMp4At >= frameInterval - 0.004) {
           lastMp4At = now;
           await mp4Sink.addFrame(now, frameInterval);
@@ -5109,29 +5220,68 @@ export async function exportMultiClip(
     await startRecording();
     loop();
 
+    // Dead air (seeking between clips, transition frames) is not captured:
+    // the MP4 audio source is paused and no video frames are queued, and the
+    // elapsed time is subtracted from the frame clock so the output stays
+    // continuous instead of repeating a frozen frame.
+    const beginDeadAir = () => {
+      deadAirActive = true;
+      if (!capturing) return null;
+      deadAirPaused = true;
+      mp4Sink?.pauseAudio();
+      return performance.now();
+    };
+    const endDeadAir = (startedAt: number | null) => {
+      deadAirActive = false;
+      if (startedAt !== null) deadAirMs += performance.now() - startedAt;
+    };
+
     let played = 0;
     for (let i = 0; i < clips.length; i++) {
-      if (aborted) break;
+      if (aborted || signal?.aborted) break;
       const clip = clips[i];
       const clipDuration = clip.end - clip.start;
       if (clipDuration <= 0.001) continue;
       activeClip = clip;
 
-      await seekTo(mediaA, clip.start);
+      const deadStarted = beginDeadAir();
+      try {
+        await seekTo(mediaA, clip.start);
+      } catch {
+        // A clip that cannot seek is skipped instead of killing the export.
+        endDeadAir(deadStarted);
+        continue;
+      }
       faceTrackerA?.resetMotion();
       faceTrackerA?.reset();
       layoutPlannerA?.reset();
       lastLayoutReportedA = null;
-      if (audioA) await seekTo(audioA, clip.start);
+      lastFacecamBoxA = null;
+      if (audioA) {
+        try {
+          await seekTo(audioA, clip.start);
+        } catch {
+          // Audio seek timed out; the drift timer resyncs it during playback.
+        }
+      }
 
       await new Promise<void>((resolve) => {
         const tick = window.setInterval(() => {
           const elapsed = mediaA.currentTime - clip.start;
-          if (!capturing && elapsed > 0.01) {
-            mp4Sink?.resumeAudio();
-            captureClock = performance.now();
-            lastMp4At = 0;
-            capturing = true;
+          if (elapsed > 0.01) {
+            if (deadAirActive) {
+              endDeadAir(deadStarted);
+              if (deadAirPaused) {
+                deadAirPaused = false;
+                mp4Sink?.resumeAudio();
+              }
+            }
+            if (!capturing) {
+              mp4Sink?.resumeAudio();
+              captureClock = performance.now();
+              lastMp4At = 0;
+              capturing = true;
+            }
           }
           onProgress?.(
             Math.min(
@@ -5141,6 +5291,7 @@ export async function exportMultiClip(
           );
           if (
             aborted ||
+            signal?.aborted ||
             mediaA.ended ||
             elapsed >= clipDuration - 0.03 ||
             (mediaA as HTMLMediaElement).error
@@ -5158,23 +5309,42 @@ export async function exportMultiClip(
           void audioA.play().catch(() => {
             // Audio may be blocked; the visual export still completes.
           });
+          // Keep the separate audio element aligned with the video timeline.
+          syncTimerA = window.setInterval(() => {
+            if (!audioA) return;
+            const drift = mediaA.currentTime - audioA.currentTime;
+            if (Math.abs(drift) > 0.08) {
+              try {
+                audioA.currentTime = mediaA.currentTime;
+              } catch {
+                // ignore
+              }
+            }
+          }, 1000);
         }
       });
+      if (deadAirActive) endDeadAir(deadStarted);
 
       played += clipDuration;
       mediaA.pause();
       if (audioA) audioA.pause();
+      if (syncTimerA) {
+        window.clearInterval(syncTimerA);
+        syncTimerA = 0;
+      }
       if (drawError) throw drawError;
 
       const isLast = i === clips.length - 1;
       if (!isLast && transition !== "none" && transitionSeconds > 0) {
+        const transitionStarted = beginDeadAir();
         const frames = Math.max(1, Math.round(fps * transitionSeconds));
         for (let f = 0; f < frames; f++) {
-          if (aborted) break;
+          if (aborted || signal?.aborted) break;
           transitionProgress = (f + 1) / frames;
           await new Promise((resolve) => setTimeout(resolve, 1000 / fps));
         }
         transitionProgress = null;
+        endDeadAir(transitionStarted);
       }
     }
 
@@ -5183,7 +5353,7 @@ export async function exportMultiClip(
     window.cancelAnimationFrame(raf);
     raf = 0;
     if (aborted && mp4Sink) {
-      mp4Sink.abort();
+      await mp4Sink.abort();
       mp4Sink = null;
     }
     let blob: Blob;
@@ -5195,7 +5365,6 @@ export async function exportMultiClip(
       recorder?.stop();
       blob = await stopped;
     }
-    signal?.removeEventListener("abort", onAbort);
 
     if (aborted) throw new Error("ABORTED");
     if (blob.size < 1000) throw new Error("EMPTY_EXPORT");
@@ -5203,6 +5372,7 @@ export async function exportMultiClip(
     onProgress?.(100);
     return { blob, mime };
   } finally {
+    signal?.removeEventListener("abort", onAbort);
     cleanup();
   }
 }
