@@ -21,7 +21,12 @@ import {
   type LayoutMode,
 } from "../lib/layoutEngine";
 
-type Segment = { start: number; end: number; text: string };
+type Segment = {
+  start: number;
+  end: number;
+  text: string;
+  words?: Array<{ word: string; start: number; end: number }>;
+};
 
 type Props = {
   clips: HighlightClip[];

@@ -142,7 +142,13 @@ export interface CaptionOptions {
   wordWindow?: number;        // show at most this many words around the active one
 }
 
-type Segment = { start: number; end: number; text: string };
+type Segment = {
+  start: number;
+  end: number;
+  text: string;
+  /** Real per-word timings from Whisper, when available. */
+  words?: Array<{ word: string; start: number; end: number }>;
+};
 
 export type ExportOptions = {
   sourceUrl: string;
@@ -202,16 +208,17 @@ export const QUALITY_SIZES: Record<
 };
 
 /**
- * Bitrate scaled to resolution and frame rate (~0.12 bits per pixel per
- * frame). That keeps burned-in captions and fast motion crisp at 720p and
- * 1080p without the file ballooning; clamped to 1.5–9 Mbps.
+ * Bitrate scaled to resolution and frame rate (~0.135 bits per pixel per
+ * frame). That lands at ~3.7 Mbps for 720p30 and ~8.4 Mbps for 1080p30,
+ * matching common guidance for short-form video with sharp burned-in text;
+ * clamped to 1.5–9 Mbps.
  */
 export function exportBitrate(
   width: number,
   height: number,
   fps: number = 30
 ): number {
-  const bits = width * height * fps * 0.12;
+  const bits = width * height * fps * 0.135;
   return Math.round(Math.min(9_000_000, Math.max(1_500_000, bits)));
 }
 
@@ -1405,15 +1412,34 @@ export function buildWordCues(
     const end = Math.min(segment.end, clipEnd);
     if (end - start < 0.2) continue;
 
-    const words = segment.text.replace(/\s+/g, " ").trim().split(/\s+/);
+    const text = segment.text.replace(/\s+/g, " ").trim();
+    const words = text.split(/\s+/).filter(Boolean);
     if (!words.length) continue;
+
+    // Real Whisper word timings beat interpolation, but only when they cover
+    // exactly the same words as the text; otherwise the active-word index
+    // would drift against the drawn caption.
+    const timed = segment.words;
+    if (timed && timed.length === words.length) {
+      for (const word of timed) {
+        const ws = Math.max(word.start, clipStart);
+        const we = Math.min(word.end, clipEnd);
+        if (we - ws <= 0.02) continue;
+        cues.push({
+          start: ws,
+          end: we,
+          text: word.word.replace(/[.,!?;:]$/, "").trim() || word.word,
+        });
+      }
+      continue;
+    }
 
     const duration = end - start;
     let cursor = start;
     for (const word of words) {
       const clean = word.replace(/[.,!?;:]$/, "").trim();
       if (!clean) continue;
-      const share = (clean.length / segment.text.replace(/\s+/g, " ").trim().length) * duration;
+      const share = (clean.length / text.length) * duration;
       cues.push({ start: cursor, end: cursor + share, text: clean });
       cursor += share;
     }
@@ -1431,7 +1457,8 @@ export function canExportVideo() {
   );
 }
 
-function pickVideoMime(hasAudio: boolean) {  const candidates = hasAudio
+function pickVideoMime(hasAudio: boolean) {
+  const candidates = hasAudio
     ? [
         "video/webm;codecs=vp8,opus",
         "video/webm;codecs=vp9,opus",

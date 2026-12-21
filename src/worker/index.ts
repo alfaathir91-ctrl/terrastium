@@ -82,7 +82,14 @@ const NVIDIA_CHAT_URL = "https://integrate.api.nvidia.com/v1/chat/completions";
 const NVIDIA_MODEL = "nvidia/nemotron-3.5-lightning-30b-a3b";
 const NVIDIA_TIMEOUT_MS = 30000;
 
-type Segment = { start: number; end: number; text: string };
+type WordTiming = { word: string; start: number; end: number };
+type Segment = {
+  start: number;
+  end: number;
+  text: string;
+  /** Real per-word timings from Whisper, when the model returns them. */
+  words?: WordTiming[];
+};
 
 const MAX_PROXY_BYTES = 15 * 1024 * 1024;
 const UPSTREAM_TIMEOUT_MS = 15000;
@@ -2042,14 +2049,37 @@ export function heuristicClips(
   return rankClips(candidates, count, blocked, segments, badVisual, energyPeaks, posePeaks);
 }
 
+function cleanWordTimings(raw: any): WordTiming[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const words = raw
+    .map((w: any) => ({
+      word: String(w?.word ?? "").trim(),
+      start: Number(w?.start),
+      end: Number(w?.end),
+    }))
+    .filter(
+      (w) =>
+        w.word.length > 0 &&
+        Number.isFinite(w.start) &&
+        Number.isFinite(w.end) &&
+        w.end >= w.start
+    )
+    .slice(0, 500);
+  return words.length ? words : undefined;
+}
+
 function extractSegments(result: any): Segment[] {
   if (Array.isArray(result?.segments) && result.segments.length) {
     return result.segments
-      .map((s: any) => ({
-        start: Number(s.start ?? 0),
-        end: Number(s.end ?? s.start ?? 0),
-        text: String(s.text ?? "").trim(),
-      }))
+      .map((s: any) => {
+        const words = cleanWordTimings(s.words);
+        return {
+          start: Number(s.start ?? 0),
+          end: Number(s.end ?? s.start ?? 0),
+          text: String(s.text ?? "").trim(),
+          ...(words ? { words } : {}),
+        };
+      })
       .filter((s: Segment) => s.text.length > 0);
   }
 
@@ -2063,13 +2093,14 @@ function extractSegments(result: any): Segment[] {
     const text = String(w.word ?? "").trim();
     if (!text) continue;
     if (!current) {
-      current = { start, end, text };
+      current = { start, end, text, words: [{ word: text, start, end }] };
     } else if (end - current.start <= 8) {
       current.end = end;
       current.text += " " + text;
+      current.words?.push({ word: text, start, end });
     } else {
       segments.push(current);
-      current = { start, end, text };
+      current = { start, end, text, words: [{ word: text, start, end }] };
     }
   }
   if (current) segments.push(current);

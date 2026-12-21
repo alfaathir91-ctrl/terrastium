@@ -91,7 +91,12 @@ function loadGenSettings(): GenSettings {
   }
 }
 
-type Segment = { start: number; end: number; text: string };
+type Segment = {
+  start: number;
+  end: number;
+  text: string;
+  words?: Array<{ word: string; start: number; end: number }>;
+};
 
 type TranscribeResult = {
   text: string;

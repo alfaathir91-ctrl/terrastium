@@ -1998,13 +1998,28 @@ function heuristicClips(segments, duration, count, range, blocked = [], badVisua
   }
   return rankClips(candidates, count, blocked, segments, badVisual, energyPeaks, posePeaks);
 }
+function cleanWordTimings(raw) {
+  if (!Array.isArray(raw)) return void 0;
+  const words = raw.map((w) => ({
+    word: String(w?.word ?? "").trim(),
+    start: Number(w?.start),
+    end: Number(w?.end)
+  })).filter(
+    (w) => w.word.length > 0 && Number.isFinite(w.start) && Number.isFinite(w.end) && w.end >= w.start
+  ).slice(0, 500);
+  return words.length ? words : void 0;
+}
 function extractSegments(result) {
   if (Array.isArray(result?.segments) && result.segments.length) {
-    return result.segments.map((s) => ({
-      start: Number(s.start ?? 0),
-      end: Number(s.end ?? s.start ?? 0),
-      text: String(s.text ?? "").trim()
-    })).filter((s) => s.text.length > 0);
+    return result.segments.map((s) => {
+      const words2 = cleanWordTimings(s.words);
+      return {
+        start: Number(s.start ?? 0),
+        end: Number(s.end ?? s.start ?? 0),
+        text: String(s.text ?? "").trim(),
+        ...words2 ? { words: words2 } : {}
+      };
+    }).filter((s) => s.text.length > 0);
   }
   const words = Array.isArray(result?.words) ? result.words : [];
   if (!words.length) return [];
@@ -2016,13 +2031,14 @@ function extractSegments(result) {
     const text = String(w.word ?? "").trim();
     if (!text) continue;
     if (!current) {
-      current = { start, end, text };
+      current = { start, end, text, words: [{ word: text, start, end }] };
     } else if (end - current.start <= 8) {
       current.end = end;
       current.text += " " + text;
+      current.words?.push({ word: text, start, end });
     } else {
       segments.push(current);
-      current = { start, end, text };
+      current = { start, end, text, words: [{ word: text, start, end }] };
     }
   }
   if (current) segments.push(current);
