@@ -1838,26 +1838,6 @@ export function applyRerank(
     .sort((a, b) => b.virality - a.virality);
 }
 
-const rerankSchema = {
-  type: "object",
-  properties: {
-    clips: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          i: { type: "number" },
-          keep: { type: "boolean" },
-          score: { type: "number" },
-          why: { type: "string" },
-        },
-        required: ["i", "keep", "score"],
-      },
-    },
-  },
-  required: ["clips"],
-};
-
 /**
  * Final AI quality gate over the already picked clips. One extra cheap call
  * with only the clip excerpts (never the whole transcript). Any failure keeps
@@ -1909,7 +1889,6 @@ async function refineClips(
       ],
       max_tokens: 900,
       temperature: 0.2,
-      response_format: { type: "json_schema", json_schema: rerankSchema },
     });
     const raw =
       typeof result?.response === "string"
@@ -1923,7 +1902,8 @@ async function refineClips(
         : [];
     if (!verdicts.length) return { clips, applied: false };
     return { clips: applyRerank(clips, verdicts, count), applied: true };
-  } catch {
+  } catch (e: any) {
+    console.error("refineClips failed", String(e?.message || e));
     return { clips, applied: false };
   }
 }

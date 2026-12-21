@@ -1857,25 +1857,6 @@ function applyRerank(clips, verdicts, count) {
   const kept = survivors.length >= keepFloor ? survivors : scored;
   return kept.map((item) => item.clip).sort((a, b) => b.virality - a.virality);
 }
-var rerankSchema = {
-  type: "object",
-  properties: {
-    clips: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          i: { type: "number" },
-          keep: { type: "boolean" },
-          score: { type: "number" },
-          why: { type: "string" }
-        },
-        required: ["i", "keep", "score"]
-      }
-    }
-  },
-  required: ["clips"]
-};
 async function refineClips(env, clips, segments, count) {
   if (!env?.AI || clips.length < 3) return { clips, applied: false };
   const excerpt = (clip) => segments.filter((segment) => segment.end > clip.start && segment.start < clip.end).slice(0, 3).map((segment) => segment.text).join(" ").slice(0, 260);
@@ -1903,15 +1884,15 @@ Keep at most ${count} clips. Return {clips:[{i, keep, score, why}]} for every ca
         }
       ],
       max_tokens: 900,
-      temperature: 0.2,
-      response_format: { type: "json_schema", json_schema: rerankSchema }
+      temperature: 0.2
     });
     const raw = typeof result?.response === "string" ? result.response : JSON.stringify(result?.response ?? "");
     const parsed = extractJson(raw);
     const verdicts = Array.isArray(parsed?.clips) ? parsed.clips : Array.isArray(parsed) ? parsed : [];
     if (!verdicts.length) return { clips, applied: false };
     return { clips: applyRerank(clips, verdicts, count), applied: true };
-  } catch {
+  } catch (e) {
+    console.error("refineClips failed", String(e?.message || e));
     return { clips, applied: false };
   }
 }
