@@ -1295,6 +1295,13 @@ const NEW_TOPIC_START =
 const OUTRO_START =
   /^(kalau video ini|jika video ini|jangan lupa (like|subscribe|follow|simpan|bagikan)|like and subscribe|subscribe (to|for)|follow (me|us|for more)|simpan dan bagikan|bagikan video ini|terima kasih sudah menonton|sampai jumpa|see you (next|in)|thanks for watching|don't forget to)\b/i;
 
+const GREETING_START =
+  /^(halo|hai|hey|hi|hello|selamat datang|welcome back|apa kabar|good morning|good evening|assalamualaikum)\b/i;
+
+// Sign-off phrases anywhere in a line; only used to trim the last line.
+const OUTRO_ANYWHERE =
+  /\b(jangan lupa|don'?t forget to)\s+(like|subscribe|follow|share|comment)|like (and|&) subscribe|subscribe (to|for) (my|our|the)|terima kasih sudah menonton|sampai jumpa|see you (next|in)|thanks for watching\b/i;
+
 const RESULT_OPENER =
   /^(your (blood sugar|stress|sleep|energy|focus|mood|health|weight|productivity)|the (result|effect|benefit)|this (means|is why|happens)|that (means|is why|happens)|as a result|because of (this|that)|which means|it (helps|works|means)|gula darah|kadar gula|otak kita|hasilnya|alhasil|efeknya|dampaknya|itu berarti|ini berarti|itu sebabnya)\b/i;
 
@@ -1332,6 +1339,10 @@ function startsNewTopic(text: string) {
 
 function isOutro(text: string) {
   return OUTRO_START.test(text.trim());
+}
+
+function isGreeting(text: string) {
+  return GREETING_START.test(text.trim());
 }
 
 function opensWithResult(text: string) {
@@ -1719,6 +1730,26 @@ export function normalizeClips(
           end: segments[e].end,
         };
       }
+    }
+
+    // Never end on a sign-off or open on a raw greeting: trim those lines
+    // without refitting, as long as enough clip remains.
+    while (
+      window.endIndex > window.startIndex &&
+      (isOutro(segments[window.endIndex].text) ||
+        OUTRO_ANYWHERE.test(segments[window.endIndex].text))
+    ) {
+      const endIndex = window.endIndex - 1;
+      if (segments[endIndex].end - window.start < 5) break;
+      window = { ...window, endIndex, end: segments[endIndex].end };
+    }
+    while (
+      window.startIndex < window.endIndex &&
+      isGreeting(segments[window.startIndex].text)
+    ) {
+      const startIndex = window.startIndex + 1;
+      if (window.end - segments[startIndex].start < 5) break;
+      window = { ...window, startIndex, start: segments[startIndex].start };
     }
 
     const text = segments

@@ -179,6 +179,34 @@ test("normalizeClips snaps AI windows to full sentences", () => {
   assert.equal(out[0].end, 20, "end should extend to the sentence end");
 });
 
+test("normalizeClips trims sign-offs and greetings at clip edges", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Halo semuanya, selamat datang di channel ini." },
+    { start: 4, end: 10, text: "Hari ini kita bahas cara menghemat uang." },
+    { start: 10, end: 16, text: "Kuncinya catat pengeluaran kecil setiap hari." },
+    { start: 16, end: 22, text: "Itu yang paling terbukti membantu." },
+    { start: 22, end: 28, text: "Oke kalau begitu jangan lupa like dan subscribe." },
+  ];
+  const raw = JSON.stringify({
+    clips: [
+      {
+        start: 0,
+        end: 28,
+        title: "Hemat",
+        hook: "Cara menghemat",
+        reason: "tips",
+        virality_score: 70,
+        emoji: "💰",
+        keywords: ["hemat"],
+      },
+    ],
+  });
+  const out = normalizeClips(raw, segments, 60, 1, { min: 10, max: 45 });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].start, 4, "greeting should be trimmed from the start");
+  assert.equal(out[0].end, 22, "sign-off should be trimmed from the end");
+});
+
 test("token limits still switch cleanly", () => {
   assert.equal(tokenLimitFor("free", true), Infinity);
   assert.equal(tokenLimitFor("free", false), 150);
