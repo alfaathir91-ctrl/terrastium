@@ -1302,7 +1302,9 @@ var STEP_RE = /\b(langkah|tahap|cara|tips|trik|strategi|step|steps)\b/;
 var SECOND_PERSON_RE = /\b(kamu|anda|kau|kalian|lo|lu|you|your)\b/;
 var EMOTION_RE = /\b(mengejutkan|kaget|takut|marah|sedih|senang|cinta|benci|gila|luar biasa|mantap|parah|sulit|bangga|malu|haru|shocking|crazy|amazing|hate|love|afraid|angry|sad|happy)\b/;
 var QUESTION_START_RE = /^(apa|apakah|kenapa|mengapa|bagaimana|gimana|siapa|kapan|berapa|where|why|how|what|who|when|which|do|does|did|have|has|can|could|would|should|is|are)\b/;
-var PAYOFF_RE = /\b(ternyata|akhirnya|kesimpulannya|hasilnya|intinya|jadi|makanya|oleh karena itu|itulah sebabnya|turns out|in the end|the point is|which means|that'?s why|so the result)\b/i;
+var PAYOFF_RE = /\b(ternyata|akhirnya|kesimpulannya|hasilnya|intinya|oleh karena itu|itulah sebabnya|turns out|in the end|the point is|which means|that'?s why|so the result)\b/i;
+var WEAK_PAYOFF_RE = /\b(jadi|makanya)\b/i;
+var RESULT_WORD_RE = /\b(hasil|intinya|kesimpulan|total|akhirnya|ternyata)\b/i;
 var CONTRAST_RE = /\b(tapi|namun|tetapi|padahal|masalahnya|sebaliknya|the problem|but|however|instead|ironically)\b/i;
 var STAKES_RE = /\b(rugi|hilang|gagal|bahaya|salah|bohong|kehilangan|taruhan|nyawa|loss|lose|fail|danger|wrong|risk|stake)\b/i;
 var FILLER_RE = /\b(um+|uh+|eh|hmm|kayak gitu|gitu-gitu|ya kan|you know|like i said|anyway|oke jadi|so yeah)\b/gi;
@@ -1437,7 +1439,7 @@ function analyzeWindow(text, seconds) {
   const tags = [];
   let score = 38;
   const hasQuestion = text.includes("?") || QUESTION_START_RE.test(lower);
-  const hasPayoff = PAYOFF_RE.test(lower);
+  const hasPayoff = PAYOFF_RE.test(lower) || WEAK_PAYOFF_RE.test(lower) && RESULT_WORD_RE.test(lower);
   if (hasQuestion) {
     score += 12;
     tags.push("question");
@@ -1475,7 +1477,9 @@ function analyzeWindow(text, seconds) {
     score += 7;
     tags.push("stakes");
   }
-  if (hasQuestion && hasPayoff && lower.search(PAYOFF_RE) > lower.search(/\?|^(apa|apakah|kenapa|how|what|why)/)) {
+  const payoffIndex = PAYOFF_RE.test(lower) ? lower.search(PAYOFF_RE) : lower.search(WEAK_PAYOFF_RE);
+  const questionIndex = lower.search(/\?|^(apa|apakah|kenapa|how|what|why)/);
+  if (hasQuestion && hasPayoff && payoffIndex > Math.max(questionIndex, lower.length * 0.4)) {
     score += 5;
     tags.push("arc");
   }
@@ -1886,7 +1890,15 @@ function applyRerank(clips, verdicts, count) {
 }
 async function refineClips(env, clips, segments, count) {
   if (!env?.AI || clips.length < 3) return { clips, applied: false };
-  const excerpt = (clip) => segments.filter((segment) => segment.end > clip.start && segment.start < clip.end).slice(0, 3).map((segment) => segment.text).join(" ").slice(0, 260);
+  const excerpt = (clip) => {
+    const inside = segments.filter((segment) => segment.end > clip.start && segment.start < clip.end).map((segment) => segment.text);
+    const full = inside.join(" ");
+    if (full.length <= 900) return full;
+    return `${inside.slice(0, 2).join(" ")} \u2026 ${inside.slice(-3).join(" ")}`.slice(
+      0,
+      900
+    );
+  };
   const payload = clips.map((clip, index) => ({
     i: index,
     start: Math.round(clip.start),
@@ -3088,7 +3100,9 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
               duration,
               batchCount,
               range,
-              blockedNow
+              blockedNow,
+              scenes,
+              badVisual
             );
             if (batchClips.length === 0) lastError = "empty result";
           } catch (e) {

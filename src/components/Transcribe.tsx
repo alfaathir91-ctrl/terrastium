@@ -295,7 +295,11 @@ export default function Transcribe() {
   const [previewRange, setPreviewRange] = React.useState<{
     start: number;
     end: number;
+    title?: string;
   } | null>(null);
+  const [clipLayouts, setClipLayouts] = React.useState<Record<string, string>>(
+    {}
+  );
   const [genSettings, setGenSettings] =
     React.useState<GenSettings>(loadGenSettings);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
@@ -1058,7 +1062,7 @@ export default function Transcribe() {
     }
   }
 
-  function previewClip(start: number, end: number) {
+  function previewClip(start: number, end: number, title?: string) {
     const hasYoutubeEmbed =
       source?.kind === "youtube" &&
       Boolean(source.youtubeId) &&
@@ -1074,7 +1078,7 @@ export default function Transcribe() {
       return;
     }
     setError("");
-    setPreviewRange({ start, end });
+    setPreviewRange({ start, end, title });
   }
 
   function openHistory(entry: HistoryEntry) {
@@ -2155,6 +2159,7 @@ export default function Transcribe() {
                           : source?.url || null
                       }
                       mediaKind={source?.kind ?? null}
+                      clipLayouts={clipLayouts}
                     />
                   )}
                 </div>
@@ -2214,6 +2219,12 @@ export default function Transcribe() {
           segments={result?.segments ?? []}
           aspectRatio={genSettings.aspect}
           initialStyle={genSettings.style}
+          onLayoutDetected={(layout) =>
+            setClipLayouts((prev) => ({
+              ...prev,
+              [`${exportTarget.start}-${exportTarget.end}`]: layout,
+            }))
+          }
           onClose={() => setExportTarget(null)}
         />
       )}
@@ -2233,7 +2244,7 @@ export default function Transcribe() {
         <ClipPreviewModal
           start={previewRange.start}
           end={previewRange.end}
-          title={source.name}
+          title={previewRange.title || source.name}
           youtubeId={
             source.kind === "youtube" ? source.youtubeId ?? null : null
           }

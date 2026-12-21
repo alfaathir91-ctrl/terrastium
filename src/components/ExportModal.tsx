@@ -34,6 +34,8 @@ type Props = {
   segments: Segment[];
   aspectRatio?: "9:16" | "1:1" | "16:9";
   initialStyle?: CaptionStyle;
+  /** Reports the layout actually used, so the clip card can show it. */
+  onLayoutDetected?: (layout: LayoutKind) => void;
   onClose: () => void;
 };
 

@@ -38,7 +38,7 @@ type Props = {
   autoRun?: boolean;
   /** Skip the local result cache, e.g. when the user asks for a fresh roll. */
   force?: boolean;
-  onPreview: (start: number, end: number) => void;
+  onPreview: (start: number, end: number, title?: string) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
   onClipsChange?: (clips: HighlightClip[]) => void;
@@ -52,6 +52,8 @@ type Props = {
   /** Local object URL (or stream URL) used to grab a frame per clip. */
   mediaUrl?: string | null;
   mediaKind?: "audio" | "video" | "youtube" | null;
+  /** Layout actually used by the last export of each clip (keyed start-end). */
+  clipLayouts?: Record<string, string>;
 };
 
 /**
@@ -65,6 +67,7 @@ function ClipThumb({
   poster,
   mediaUrl,
   mediaKind,
+  durationLabel,
   onPlay,
   playLabel,
 }: {
@@ -73,6 +76,7 @@ function ClipThumb({
   poster?: string | null;
   mediaUrl?: string | null;
   mediaKind?: "audio" | "video" | "youtube" | null;
+  durationLabel: string;
   onPlay: () => void;
   playLabel: string;
 }) {
@@ -154,6 +158,7 @@ function ClipThumb({
   }, [poster, mediaUrl, mediaKind, start, inView]);
 
   const duration = Math.max(1, Math.round(end - start));
+  void duration;
   return (
     <button
       type="button"
@@ -177,7 +182,7 @@ function ClipThumb({
         <Icon name="play" size={13} />
       </span>
       <span className="clip-thumb-meta mono" aria-hidden="true">
-        {formatTime(start)} · {duration}s
+        {formatTime(start)} · {durationLabel}
       </span>
     </button>
   );
@@ -207,8 +212,12 @@ function rememberHighlights(
 
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
-  const m = Math.floor(safe / 60);
+  const h = Math.floor(safe / 3600);
+  const m = Math.floor((safe % 3600) / 60);
   const s = safe % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
@@ -279,6 +288,7 @@ export default function Highlights({
   poster,
   mediaUrl,
   mediaKind,
+  clipLayouts,
 }: Props) {
   const { t } = useLanguage();
   const [clips, setClips] = React.useState<Clip[]>(() => initialClips ?? []);
@@ -709,9 +719,19 @@ export default function Highlights({
 
       {clips.length > 0 && (
         <ul className="highlight-list">
-          {orderedEntries.map(({ clip, index }) => {
+          {orderedEntries.map(({ clip, index }, position) => {
             const tStart = clip.start;
             const tEnd = clip.end;
+            const clipKey = `${tStart}-${tEnd}`;
+            const usedLayout = clipLayouts?.[clipKey];
+            const spokenText = segments
+              .filter(
+                (segment) => segment.end > tStart && segment.start < tEnd
+              )
+              .map((segment) => segment.text)
+              .join(" ")
+              .replace(/\s+/g, " ")
+              .trim();
             return (
               <li
                 className={`highlight clip-card ${
@@ -729,11 +749,9 @@ export default function Highlights({
                 </label>
 
                 <div className="clip-card-top">
-                  <span className="clip-rank">{String(index + 1).padStart(2, "0")}</span>
+                  <span className="clip-rank">{String(position + 1).padStart(2, "0")}</span>
                   <span className="clip-meta mono">
                     {formatTime(tStart)} – {formatTime(tEnd)}
-                    <i />
-                    {Math.max(1, Math.round(tEnd - tStart))}s
                   </span>
                   <span
                     className={`virality-badge band-${viralityBand(clip.virality)}`}
@@ -750,7 +768,9 @@ export default function Highlights({
                   </span>
                   <span className="layout-chip" title={t("layout.autoHint")}>
                     <Icon name="layers" size={12} />
-                    {t("layout.autoChip")}
+                    {usedLayout
+                      ? t(`layout.${usedLayout}`)
+                      : t("layout.autoChip")}
                   </span>
                 </div>
 
@@ -764,7 +784,10 @@ export default function Highlights({
                   poster={poster}
                   mediaUrl={mediaUrl}
                   mediaKind={mediaKind}
-                  onPlay={() => onPreview(tStart, tEnd)}
+                  durationLabel={t("highlights.duration", {
+                    n: Math.max(1, Math.round(tEnd - tStart)),
+                  })}
+                  onPlay={() => onPreview(tStart, tEnd, clip.title)}
                   playLabel={t("highlights.preview")}
                 />
 
@@ -772,6 +795,12 @@ export default function Highlights({
                   <span className="clip-emoji">{clip.emoji || "🎬"}</span>
                   <strong>{clip.title}</strong>
                 </div>
+
+                {spokenText && (
+                  <p className="clip-subtitle-text" title={spokenText}>
+                    {spokenText}
+                  </p>
+                )}
 
                 {clip.hook && (
                   <p className="hook">
@@ -844,7 +873,7 @@ export default function Highlights({
                   <button
                     type="button"
                     className="btn ghost"
-                    onClick={() => onPreview(tStart, tEnd)}
+                    onClick={() => onPreview(tStart, tEnd, clip.title)}
                     disabled={!canPreview}
                     title={
                       canPreview

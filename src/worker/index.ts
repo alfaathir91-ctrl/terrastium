@@ -1157,7 +1157,11 @@ const SECOND_PERSON_RE = /\b(kamu|anda|kau|kalian|lo|lu|you|your)\b/;
 const EMOTION_RE = /\b(mengejutkan|kaget|takut|marah|sedih|senang|cinta|benci|gila|luar biasa|mantap|parah|sulit|bangga|malu|haru|shocking|crazy|amazing|hate|love|afraid|angry|sad|happy)\b/;
 const QUESTION_START_RE = /^(apa|apakah|kenapa|mengapa|bagaimana|gimana|siapa|kapan|berapa|where|why|how|what|who|when|which|do|does|did|have|has|can|could|would|should|is|are)\b/;
 const PAYOFF_RE =
-  /\b(ternyata|akhirnya|kesimpulannya|hasilnya|intinya|jadi|makanya|oleh karena itu|itulah sebabnya|turns out|in the end|the point is|which means|that'?s why|so the result)\b/i;
+  /\b(ternyata|akhirnya|kesimpulannya|hasilnya|intinya|oleh karena itu|itulah sebabnya|turns out|in the end|the point is|which means|that'?s why|so the result)\b/i;
+// "jadi"/"makanya" are common fillers in Indonesian, so they only count as a
+// payoff when a result word follows.
+const WEAK_PAYOFF_RE = /\b(jadi|makanya)\b/i;
+const RESULT_WORD_RE = /\b(hasil|intinya|kesimpulan|total|akhirnya|ternyata)\b/i;
 const CONTRAST_RE =
   /\b(tapi|namun|tetapi|padahal|masalahnya|sebaliknya|the problem|but|however|instead|ironically)\b/i;
 const STAKES_RE =
@@ -1192,7 +1196,9 @@ export function analyzeWindow(text: string, seconds: number) {
   let score = 38;
 
   const hasQuestion = text.includes("?") || QUESTION_START_RE.test(lower);
-  const hasPayoff = PAYOFF_RE.test(lower);
+  const hasPayoff =
+    PAYOFF_RE.test(lower) ||
+    (WEAK_PAYOFF_RE.test(lower) && RESULT_WORD_RE.test(lower));
   if (hasQuestion) {
     score += 12;
     tags.push("question");
@@ -1234,7 +1240,15 @@ export function analyzeWindow(text: string, seconds: number) {
     tags.push("stakes");
   }
   // A question in the first half answered later is the classic short arc.
-  if (hasQuestion && hasPayoff && lower.search(PAYOFF_RE) > lower.search(/\?|^(apa|apakah|kenapa|how|what|why)/)) {
+  const payoffIndex = PAYOFF_RE.test(lower)
+    ? lower.search(PAYOFF_RE)
+    : lower.search(WEAK_PAYOFF_RE);
+  const questionIndex = lower.search(/\?|^(apa|apakah|kenapa|how|what|why)/);
+  if (
+    hasQuestion &&
+    hasPayoff &&
+    payoffIndex > Math.max(questionIndex, lower.length * 0.4)
+  ) {
     score += 5;
     tags.push("arc");
   }
@@ -1889,13 +1903,19 @@ async function refineClips(
   count: number
 ): Promise<{ clips: ClipCandidate[]; applied: boolean }> {
   if (!env?.AI || clips.length < 3) return { clips, applied: false };
-  const excerpt = (clip: ClipCandidate) =>
-    segments
+  const excerpt = (clip: ClipCandidate) => {
+    const inside = segments
       .filter((segment) => segment.end > clip.start && segment.start < clip.end)
-      .slice(0, 3)
-      .map((segment) => segment.text)
-      .join(" ")
-      .slice(0, 260);
+      .map((segment) => segment.text);
+    const full = inside.join(" ");
+    if (full.length <= 900) return full;
+    // Keep the setup and the payoff: the QC pass must be able to judge whether
+    // the clip actually completes.
+    return `${inside.slice(0, 2).join(" ")} … ${inside.slice(-3).join(" ")}`.slice(
+      0,
+      900
+    );
+  };
   const payload = clips.map((clip, index) => ({
     i: index,
     start: Math.round(clip.start),
@@ -3435,7 +3455,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
               duration,
               batchCount,
               range,
-              blockedNow
+              blockedNow,
+              scenes,
+              badVisual
             );
             if (batchClips.length === 0) lastError = "empty result";
           } catch (e: any) {

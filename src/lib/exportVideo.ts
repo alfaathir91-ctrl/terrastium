@@ -394,10 +394,10 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     color: "#ffffff",
     accentColor: "#ffd60a",
     strokeColor: "#000000",
-    strokeWidth: 0,
-    shadow: false,
-    shadowColor: "rgba(0,0,0,0.4)",
-    shadowBlur: 4,
+    strokeWidth: 2,
+    shadow: true,
+    shadowColor: "rgba(0,0,0,0.65)",
+    shadowBlur: 6,
     shadowOffsetX: 1,
     shadowOffsetY: 1,
     glow: false,
@@ -744,7 +744,7 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     fontWeight: 700,
     fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
     color: "#151515",
-    accentColor: "#151515",
+    accentColor: "#c0392b",
     strokeColor: "#000000",
     strokeWidth: 0,
     shadow: false,
@@ -1352,6 +1352,55 @@ function getCaptionOptions(style: CaptionStyle, custom?: Partial<CaptionOptions>
   return { ...base, ...(window ? { wordWindow: window } : {}), ...custom };
 }
 
+export type CaptionToken = { text: string; start: number; end: number };
+
+const cleanToken = (word: string) => word.replace(/[.,!?;:]+$/, "").trim();
+
+/**
+ * One tokenizer shared by buildCues and buildWordCues, so their word counts
+ * can never drift apart. Tokens outside the clip are dropped (not squeezed
+ * into the clip), real Whisper timings are used when they match the text, and
+ * otherwise time is distributed by token weight so the words fill the segment
+ * exactly (the old length-only split ended ~20% early).
+ */
+export function segmentTokens(
+  segment: Segment,
+  clipStart: number,
+  clipEnd: number
+): CaptionToken[] {
+  const text = segment.text.replace(/\s+/g, " ").trim();
+  const raw = text.split(" ").filter(Boolean);
+  if (!raw.length) return [];
+  const timed =
+    segment.words && segment.words.length === raw.length ? segment.words : null;
+  const duration = Math.max(0, segment.end - segment.start);
+  const totalWeight =
+    raw.reduce((sum, word, i) => sum + word.length + (i < raw.length - 1 ? 1 : 0), 0) ||
+    1;
+  let cursor = segment.start;
+  const tokens: CaptionToken[] = [];
+  raw.forEach((word, i) => {
+    let start: number;
+    let end: number;
+    if (timed) {
+      start = timed[i].start;
+      end = timed[i].end;
+    } else {
+      const weight = word.length + (i < raw.length - 1 ? 1 : 0);
+      const share = (weight / totalWeight) * duration;
+      start = cursor;
+      end = cursor + share;
+      cursor += share;
+    }
+    if (!cleanToken(word)) return;
+    const clampedStart = Math.max(start, clipStart);
+    const clampedEnd = Math.min(end, clipEnd);
+    if (clampedEnd - clampedStart <= 0.02) return;
+    tokens.push({ text: word, start: clampedStart, end: clampedEnd });
+  });
+  return tokens;
+}
+
 export function buildCues(
   segments: Segment[],
   clipStart: number,
@@ -1361,40 +1410,28 @@ export function buildCues(
   let wordCursor = 0;
 
   for (const segment of segments) {
-    const start = Math.max(segment.start, clipStart);
-    const end = Math.min(segment.end, clipEnd);
-    if (end - start < 0.2) continue;
-
-    const text = segment.text.replace(/\s+/g, " ").trim();
-    if (!text) continue;
-
-    const chunks: string[] = [];
-    let current = "";
-    for (const word of text.split(" ")) {
-      const candidate = current ? `${current} ${word}` : word;
-      if (candidate.length > MAX_CUE_CHARS && current) {
-        chunks.push(current);
-        current = word;
-      } else {
-        current = candidate;
-      }
-    }
-    if (current) chunks.push(current);
-
-    const totalChars = chunks.reduce((n, chunk) => n + chunk.length, 0) || 1;
-    const duration = end - start;
-    let cursor = start;
-    for (const chunk of chunks) {
-      const share = (chunk.length / totalChars) * duration;
+    const tokens = segmentTokens(segment, clipStart, clipEnd);
+    if (!tokens.length) continue;
+    let chunk: CaptionToken[] = [];
+    const flush = () => {
+      if (!chunk.length) return;
       cues.push({
-        start: cursor,
-        end: cursor + share,
-        text: chunk,
+        start: chunk[0].start,
+        end: chunk[chunk.length - 1].end,
+        text: chunk.map((token) => token.text).join(" "),
         wordStart: wordCursor,
       });
-      wordCursor += chunk.split(/\s+/).filter(Boolean).length;
-      cursor += share;
+      wordCursor += chunk.length;
+      chunk = [];
+    };
+    for (const token of tokens) {
+      const candidate = chunk.length
+        ? `${chunk.map((item) => item.text).join(" ")} ${token.text}`
+        : token.text;
+      if (candidate.length > MAX_CUE_CHARS && chunk.length) flush();
+      chunk.push(token);
     }
+    flush();
   }
 
   return cues;
@@ -1406,45 +1443,15 @@ export function buildWordCues(
   clipEnd: number
 ): WordCue[] {
   const cues: WordCue[] = [];
-
   for (const segment of segments) {
-    const start = Math.max(segment.start, clipStart);
-    const end = Math.min(segment.end, clipEnd);
-    if (end - start < 0.2) continue;
-
-    const text = segment.text.replace(/\s+/g, " ").trim();
-    const words = text.split(/\s+/).filter(Boolean);
-    if (!words.length) continue;
-
-    // Real Whisper word timings beat interpolation, but only when they cover
-    // exactly the same words as the text; otherwise the active-word index
-    // would drift against the drawn caption.
-    const timed = segment.words;
-    if (timed && timed.length === words.length) {
-      for (const word of timed) {
-        const ws = Math.max(word.start, clipStart);
-        const we = Math.min(word.end, clipEnd);
-        if (we - ws <= 0.02) continue;
-        cues.push({
-          start: ws,
-          end: we,
-          text: word.word.replace(/[.,!?;:]$/, "").trim() || word.word,
-        });
-      }
-      continue;
-    }
-
-    const duration = end - start;
-    let cursor = start;
-    for (const word of words) {
-      const clean = word.replace(/[.,!?;:]$/, "").trim();
-      if (!clean) continue;
-      const share = (clean.length / text.length) * duration;
-      cues.push({ start: cursor, end: cursor + share, text: clean });
-      cursor += share;
+    for (const token of segmentTokens(segment, clipStart, clipEnd)) {
+      cues.push({
+        start: token.start,
+        end: token.end,
+        text: cleanToken(token.text) || token.text,
+      });
     }
   }
-
   return cues;
 }
 
@@ -3408,11 +3415,28 @@ function readableTextOn(color: string): string {
           .map((c) => c + c)
           .join("")
       : hex[1];
-  const r = parseInt(value.slice(0, 2), 16);
-  const g = parseInt(value.slice(2, 4), 16);
-  const b = parseInt(value.slice(4, 6), 16);
-  const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-  return luminance > 150 ? "#151827" : "#ffffff";
+  const rgb = [
+    parseInt(value.slice(0, 2), 16),
+    parseInt(value.slice(2, 4), 16),
+    parseInt(value.slice(4, 6), 16),
+  ];
+  const luminance = (channels: number[]) => {
+    const [r, g, b] = channels.map((channel) => {
+      const c = channel / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const contrast = (a: number[], b: number[]) => {
+    const [hi, lo] =
+      luminance(a) > luminance(b)
+        ? [luminance(a), luminance(b)]
+        : [luminance(b), luminance(a)];
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const white = [255, 255, 255];
+  const dark = [21, 24, 39];
+  return contrast(rgb, white) >= contrast(rgb, dark) ? "#ffffff" : "#151827";
 }
 
 function getAnimationScale(animation: CaptionAnimation, wordPop: boolean, active: boolean, time: number): number {
@@ -3520,10 +3544,15 @@ function drawCaptionLine(
 
   words.forEach((word, wi) => {
     const wordWidth = wordWidths[wi];
+    const wordPop =
+      options.animation === "pop" ||
+      options.animation === "bounce" ||
+      options.animation === "scale";
     const active =
       (options.style === "karaoke" ||
         options.highlightKeywords ||
-        Boolean(options.wordUnderline)) &&
+        Boolean(options.wordUnderline) ||
+        wordPop) &&
       activeWordIndex !== null &&
       wi === activeWordIndex;
     const key = options.highlightKeywords && isKeyword(word.replace(/[^\w]/g, ""), keywords);
@@ -3642,7 +3671,27 @@ function drawCaption(
   captionOptions?: Partial<CaptionOptions>,
   time: number = 0
 ) {
-  const options = getCaptionOptions(style, captionOptions);
+  const baseOptions = getCaptionOptions(style, captionOptions);
+  // Presets are designed for a 720-wide frame: scale every pixel metric with
+  // the export size so 1080p (and the half-resolution fast mode) look the same.
+  const k = Math.min(width, height) / 720;
+  const options: CaptionOptions =
+    Math.abs(k - 1) < 0.001
+      ? baseOptions
+      : {
+          ...baseOptions,
+          fontSize: baseOptions.fontSize * k,
+          strokeWidth: baseOptions.strokeWidth * k,
+          letterSpacing: baseOptions.letterSpacing * k,
+          shadowBlur: baseOptions.shadowBlur * k,
+          shadowOffsetX: baseOptions.shadowOffsetX * k,
+          shadowOffsetY: baseOptions.shadowOffsetY * k,
+          wordBoxPadding: baseOptions.wordBoxPadding * k,
+          wordBoxRadius: baseOptions.wordBoxRadius * k,
+          lineBackgroundPadding:
+            (baseOptions.lineBackgroundPadding ?? 0) * k,
+          lineBackgroundRadius: (baseOptions.lineBackgroundRadius ?? 0) * k,
+        };
 
   // Keep only a few words around the active one, like OpusClip.
   let captionText = text;
@@ -4137,12 +4186,14 @@ export async function exportClip(
 
       let activeWord: number | null = null;
       // Word timing drives the word window, progressive reveal, keyword
-      // emphasis and word animations for every style, not just karaoke.
+      // emphasis and word animations for every style. Resolve to the latest
+      // word that has started (not the first matching one) so boundaries and
+      // pauses never flicker back to the previous word.
       if (wordCues) {
-        const idx = wordCues.findIndex(
-          (item) => time >= item.start - 0.03 && time <= item.end + 0.03
-        );
-        activeWord = idx >= 0 ? idx : null;
+        for (let i = 0; i < wordCues.length; i++) {
+          if (wordCues[i].start - 0.03 <= time) activeWord = i;
+          else break;
+        }
       }
 
       const cue = cues.find(
@@ -4174,13 +4225,22 @@ export async function exportClip(
           captionY !== baseY
             ? { ...options.captionOptions, yPosition: captionY }
             : options.captionOptions;
+        const cueWordCount = cue.text.split(/\s+/).filter(Boolean).length;
+        const baseWord = cue.wordStart ?? 0;
+        const relativeWord =
+          activeWord === null
+            ? null
+            : Math.min(
+                Math.max(activeWord - baseWord, 0),
+                Math.max(0, cueWordCount - 1)
+              );
         drawCaption(
           ctx,
           cue.text,
           style,
           width,
           height,
-          activeWord === null ? null : activeWord - (cue.wordStart ?? 0),
+          relativeWord,
           keywords,
           splitCaption,
           time
@@ -4754,10 +4814,10 @@ export async function exportMultiClip(
         // Word timing drives the word window, progressive reveal, keyword
         // emphasis and word animations for every style.
         if (clip.wordCues) {
-          const idx = clip.wordCues.findIndex(
-            (item) => time >= item.start - 0.03 && time <= item.end + 0.03
-          );
-          activeWord = idx >= 0 ? idx : null;
+          for (let i = 0; i < clip.wordCues.length; i++) {
+            if (clip.wordCues[i].start - 0.03 <= time) activeWord = i;
+            else break;
+          }
         }
 
         const cue = clip.cues.find(
@@ -4794,13 +4854,22 @@ export async function exportMultiClip(
             captionY !== baseY
               ? { ...clip.captionOptions, yPosition: captionY }
               : clip.captionOptions;
+          const cueWordCount = cue.text.split(/\s+/).filter(Boolean).length;
+          const baseWord = cue.wordStart ?? 0;
+          const relativeWord =
+            activeWord === null
+              ? null
+              : Math.min(
+                  Math.max(activeWord - baseWord, 0),
+                  Math.max(0, cueWordCount - 1)
+                );
           drawCaption(
             ctx,
             cue.text,
             clip.style,
             size.width,
             size.height,
-            activeWord === null ? null : activeWord - (cue.wordStart ?? 0),
+            relativeWord,
             clip.keywords,
             splitCaption,
             time
