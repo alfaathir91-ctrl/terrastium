@@ -1739,7 +1739,7 @@ export function normalizeClips(
       (isOutro(segments[window.endIndex].text) ||
         OUTRO_ANYWHERE.test(segments[window.endIndex].text))
     ) {
-      const endIndex = window.endIndex - 1;
+      const endIndex: number = window.endIndex - 1;
       if (segments[endIndex].end - window.start < 5) break;
       window = { ...window, endIndex, end: segments[endIndex].end };
     }
@@ -1747,7 +1747,7 @@ export function normalizeClips(
       window.startIndex < window.endIndex &&
       isGreeting(segments[window.startIndex].text)
     ) {
-      const startIndex = window.startIndex + 1;
+      const startIndex: number = window.startIndex + 1;
       if (window.end - segments[startIndex].start < 5) break;
       window = { ...window, startIndex, start: segments[startIndex].start };
     }
