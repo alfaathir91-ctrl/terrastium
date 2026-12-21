@@ -637,6 +637,67 @@ function topicIndexFor(blocks, seconds) {
   }
   return blocks.length - 1;
 }
+var CONTINUATION_OPEN_RE = /^(?:dan|tapi|jadi|karena|itu|ini|dia|mereka|hal ini|and|but|so|because|this|that|it|they|he|she)\b/i;
+var QUESTION_WORD_RE = /^(?:apa|apakah|kenapa|mengapa|bagaimana|gimana|siapa|kapan|berapa|where|why|how|what|who|when|which|do|does|did|have|has|can|could|would|should|is|are)\b/i;
+var STANDALONE_PAYOFF_RE = /\b(?:ternyata|akhirnya|hasilnya|intinya|kesimpulannya|turns out|in the end|that'?s why)\b/i;
+function standaloneScore(segments, startIndex, endIndex, cased = true) {
+  const reasons = [];
+  let score = 0.5;
+  if (!segments?.length) return { score, reasons };
+  const start = Math.max(0, Math.min(Math.floor(startIndex), segments.length - 1));
+  const end = Math.max(start, Math.min(Math.floor(endIndex), segments.length - 1));
+  const window = segments.slice(start, end + 1);
+  const firstText = String(window[0].text || "").trim();
+  const lastText = String(window[window.length - 1].text || "").trim();
+  if (CONTINUATION_OPEN_RE.test(firstText)) {
+    score -= 0.25;
+    reasons.push("continues");
+  }
+  const core = firstText.replace(/^[^\p{L}\p{N}]+/u, "");
+  if (cased && /^\p{Ll}/u.test(core)) {
+    score -= 0.15;
+    reasons.push("mid-thought");
+  }
+  if (lastText && !/[.!?…]["'”’)\]]?$/.test(lastText)) {
+    score -= 0.2;
+    reasons.push("unfinished");
+  }
+  let questionAt = -1;
+  let payoffAt = -1;
+  let cursor = 0;
+  for (const segment of window) {
+    const text = String(segment.text || "");
+    if (questionAt === -1) {
+      const mark = text.search(/\?/);
+      if (mark >= 0) questionAt = cursor + mark;
+      else if (QUESTION_WORD_RE.test(text.trim())) questionAt = cursor;
+    }
+    if (payoffAt === -1) {
+      const match = text.search(STANDALONE_PAYOFF_RE);
+      if (match >= 0) payoffAt = cursor + match;
+    }
+    cursor += text.length + 1;
+  }
+  const totalLength = Math.max(1, cursor - 1);
+  const hasQuestion = questionAt >= 0;
+  const answeredLater = hasQuestion && questionAt < totalLength / 2 && payoffAt > questionAt;
+  if (payoffAt >= 0 || answeredLater) {
+    score += 0.2;
+    reasons.push("payoff");
+  }
+  if (window.length >= 3) {
+    score += 0.1;
+    reasons.push("enough-context");
+  }
+  if (hasQuestion && !(payoffAt > questionAt)) {
+    score -= 0.1;
+    reasons.push("open-question");
+  }
+  return {
+    score: Math.round(Math.max(0, Math.min(1, score)) * 100) / 100,
+    reasons
+  };
+}
 
 // src/worker/index.ts
 var MAX_AUDIO_SECONDS = 300;
@@ -1876,15 +1937,25 @@ function topicSpanBonus(blocks, start, end) {
 }
 function rankClips(list, count, blocked = [], segments, badVisual = [], energyPeaks = [], posePeaks = []) {
   const hookBonus = /* @__PURE__ */ new Map();
+  const standalone = /* @__PURE__ */ new Map();
   if (segments?.length) {
     const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
       const line = segments.find((segment) => segment.end > clip.start);
       hookBonus.set(clip, hookStrength(line?.text || "", cased));
+      standalone.set(
+        clip,
+        standaloneScore(
+          segments,
+          indexFromSeconds(segments, clip.start),
+          endIndexFromSeconds(segments, clip.end),
+          cased
+        )
+      );
     }
   }
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
-  const effectiveScore = (clip) => clip.virality + (hookBonus.get(clip) ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) + topicSpanBonus(topicBlocks, clip.start, clip.end);
+  const effectiveScore = (clip) => clip.virality + (hookBonus.get(clip) ?? 0) + 8 * (standalone.get(clip)?.score ?? 0) + (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) + (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) + topicSpanBonus(topicBlocks, clip.start, clip.end);
   const sorted = [...list].sort(
     (a, b) => effectiveScore(b) - effectiveScore(a)
   );
@@ -1920,6 +1991,7 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
     for (const clip of sorted) {
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
+      if ((standalone.get(clip)?.score ?? 1) < 0.15) continue;
       const bucket = Math.floor(clip.start / bucketSeconds);
       if ((buckets.get(bucket) ?? 0) >= bucketCap) continue;
       if (speechDensity(clip.start, clip.end, segments) < 0.5) continue;

@@ -38,12 +38,14 @@ import {
   peakOverlapFraction,
   segmentTopics,
   speechDensity,
+  standaloneScore,
   summarizeObjectRanges,
   topicIndexFor,
   trigramSimilarity,
   type BadVisualRange,
   type ClipSpan,
   type ObjectProfileEntry,
+  type StandaloneResult,
   type TopicBlock,
 } from "../lib/clipIntelligence";
 
@@ -1661,17 +1663,30 @@ export function rankClips(
 ) {
   // Prefer clips whose first spoken line works as a stand-alone hook.
   const hookBonus = new Map<ClipCandidate, number>();
+  // One explicit stand-alone quality score per candidate (complete thought,
+  // payoff, enough context) replaces the scattered opener/ending heuristics.
+  const standalone = new Map<ClipCandidate, StandaloneResult>();
   if (segments?.length) {
     const cased = segments.some((segment) => hasCasing(segment.text));
     for (const clip of list) {
       const line = segments.find((segment) => segment.end > clip.start);
       hookBonus.set(clip, hookStrength(line?.text || "", cased));
+      standalone.set(
+        clip,
+        standaloneScore(
+          segments,
+          indexFromSeconds(segments, clip.start),
+          endIndexFromSeconds(segments, clip.end),
+          cased
+        )
+      );
     }
   }
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
   const effectiveScore = (clip: ClipCandidate) =>
     clip.virality +
     (hookBonus.get(clip) ?? 0) +
+    8 * (standalone.get(clip)?.score ?? 0) +
     (energyPeaks.length ? 8 * peakOverlapFraction(clip, energyPeaks) : 0) +
     (posePeaks.length ? 6 * peakOverlapFraction(clip, posePeaks) : 0) +
     topicSpanBonus(topicBlocks, clip.start, clip.end);
@@ -1727,6 +1742,7 @@ export function rankClips(
     for (const clip of sorted) {
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
+      if ((standalone.get(clip)?.score ?? 1) < 0.15) continue;
       const bucket = Math.floor(clip.start / bucketSeconds);
       if ((buckets.get(bucket) ?? 0) >= bucketCap) continue;
       if (speechDensity(clip.start, clip.end, segments) < 0.5) continue;

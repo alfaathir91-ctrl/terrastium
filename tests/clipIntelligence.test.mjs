@@ -18,6 +18,7 @@ import {
   trigramSimilarity,
   segmentTopics,
   topicIndexFor,
+  standaloneScore,
 } from "../.test-build/clipIntelligence.mjs";
 
 const segments = [
@@ -357,6 +358,58 @@ test("segmentTopics respects minSegments and maxSegments", () => {
   for (let i = 0; i < floored.length - 1; i++) {
     assert.ok(floored[i].endIndex - floored[i].startIndex + 1 >= 4);
   }
+});
+
+test("standaloneScore rates a clean full thought highly", () => {
+  const clean = [
+    { start: 0, end: 3, text: "Kenapa banyak bisnis kecil gagal di tahun pertama?" },
+    { start: 3, end: 6, text: "Mereka menghitung modal tapi lupa biaya hidup." },
+    { start: 6, end: 9, text: "Ternyata arus kas yang habis adalah penyebab utamanya." },
+  ];
+  const result = standaloneScore(clean, 0, 2);
+  assert.ok(result.score >= 0.7, `score ${result.score}`);
+  assert.ok(result.reasons.includes("payoff"));
+  assert.ok(result.reasons.includes("enough-context"));
+  assert.ok(!result.reasons.includes("open-question"));
+});
+
+test("standaloneScore flags a clip that opens mid-thought", () => {
+  const continued = [
+    { start: 0, end: 3, text: "Dan itu sebabnya kita lanjut ke bagian berikutnya." },
+    { start: 3, end: 6, text: "Semua sudah dijelaskan dengan lengkap." },
+  ];
+  const result = standaloneScore(continued, 0, 1);
+  assert.ok(result.reasons.includes("continues"));
+  assert.ok(result.score <= 0.35, `score ${result.score}`);
+  // Lowercase ASR output only counts as mid-thought when casing is trusted.
+  const lower = [{ start: 0, end: 3, text: "dan itu sebabnya kita lanjut." }];
+  assert.ok(standaloneScore(lower, 0, 0).reasons.includes("mid-thought"));
+  assert.ok(!standaloneScore(lower, 0, 0, false).reasons.includes("mid-thought"));
+});
+
+test("standaloneScore penalizes an unfinished ending", () => {
+  const unfinished = [
+    { start: 0, end: 3, text: "Kita bahas cara menyeduh kopi yang enak." },
+    { start: 3, end: 6, text: "Pertama panaskan air sampai" },
+  ];
+  const result = standaloneScore(unfinished, 0, 1);
+  assert.ok(result.reasons.includes("unfinished"));
+  assert.ok(
+    !standaloneScore([{ start: 0, end: 3, text: "Kopi selesai." }], 0, 0).reasons.includes(
+      "unfinished"
+    )
+  );
+});
+
+test("standaloneScore penalizes a question left open", () => {
+  const open = [
+    { start: 0, end: 3, text: "Kenapa kopi terasa pahit?" },
+    { start: 3, end: 6, text: "Kita akan bahas nanti di video lain." },
+  ];
+  const result = standaloneScore(open, 0, 1);
+  assert.ok(result.reasons.includes("open-question"));
+  assert.ok(!result.reasons.includes("payoff"));
+  assert.ok(result.score < 0.5, `score ${result.score}`);
 });
 
 test("topicIndexFor finds the block for a time and clamps", () => {

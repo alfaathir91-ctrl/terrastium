@@ -539,3 +539,91 @@ export function topicIndexFor(blocks: TopicBlock[], seconds: number): number {
   }
   return blocks.length - 1;
 }
+
+export type StandaloneResult = { score: number; reasons: string[] };
+
+/** A line opening with one of these only makes sense with the previous line in mind. */
+const CONTINUATION_OPEN_RE =
+  /^(?:dan|tapi|jadi|karena|itu|ini|dia|mereka|hal ini|and|but|so|because|this|that|it|they|he|she)\b/i;
+
+const QUESTION_WORD_RE =
+  /^(?:apa|apakah|kenapa|mengapa|bagaimana|gimana|siapa|kapan|berapa|where|why|how|what|who|when|which|do|does|did|have|has|can|could|would|should|is|are)\b/i;
+
+const STANDALONE_PAYOFF_RE =
+  /\b(?:ternyata|akhirnya|hasilnya|intinya|kesimpulannya|turns out|in the end|that'?s why)\b/i;
+
+/**
+ * How well the segment window [startIndex, endIndex] reads on its own: a
+ * complete thought with a payoff scores high, a continuation opener or a
+ * dangling ending scores low. `cased` is false for all-lowercase ASR output,
+ * where a lowercase first letter says nothing about starting mid-thought.
+ */
+export function standaloneScore(
+  segments: IntelligenceSegment[],
+  startIndex: number,
+  endIndex: number,
+  cased = true
+): StandaloneResult {
+  const reasons: string[] = [];
+  let score = 0.5;
+  if (!segments?.length) return { score, reasons };
+  const start = Math.max(0, Math.min(Math.floor(startIndex), segments.length - 1));
+  const end = Math.max(start, Math.min(Math.floor(endIndex), segments.length - 1));
+  const window = segments.slice(start, end + 1);
+  const firstText = String(window[0].text || "").trim();
+  const lastText = String(window[window.length - 1].text || "").trim();
+
+  if (CONTINUATION_OPEN_RE.test(firstText)) {
+    score -= 0.25;
+    reasons.push("continues");
+  }
+  const core = firstText.replace(/^[^\p{L}\p{N}]+/u, "");
+  if (cased && /^\p{Ll}/u.test(core)) {
+    score -= 0.15;
+    reasons.push("mid-thought");
+  }
+  if (lastText && !/[.!?…]["'”’)\]]?$/.test(lastText)) {
+    score -= 0.2;
+    reasons.push("unfinished");
+  }
+
+  // Character offsets of the first question and the first payoff marker.
+  let questionAt = -1;
+  let payoffAt = -1;
+  let cursor = 0;
+  for (const segment of window) {
+    const text = String(segment.text || "");
+    if (questionAt === -1) {
+      const mark = text.search(/\?/);
+      if (mark >= 0) questionAt = cursor + mark;
+      else if (QUESTION_WORD_RE.test(text.trim())) questionAt = cursor;
+    }
+    if (payoffAt === -1) {
+      const match = text.search(STANDALONE_PAYOFF_RE);
+      if (match >= 0) payoffAt = cursor + match;
+    }
+    cursor += text.length + 1;
+  }
+  const totalLength = Math.max(1, cursor - 1);
+  const hasQuestion = questionAt >= 0;
+  const answeredLater =
+    hasQuestion && questionAt < totalLength / 2 && payoffAt > questionAt;
+
+  if (payoffAt >= 0 || answeredLater) {
+    score += 0.2;
+    reasons.push("payoff");
+  }
+  if (window.length >= 3) {
+    score += 0.1;
+    reasons.push("enough-context");
+  }
+  if (hasQuestion && !(payoffAt > questionAt)) {
+    score -= 0.1;
+    reasons.push("open-question");
+  }
+
+  return {
+    score: Math.round(Math.max(0, Math.min(1, score)) * 100) / 100,
+    reasons,
+  };
+}

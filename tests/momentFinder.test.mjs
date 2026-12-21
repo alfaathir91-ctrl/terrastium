@@ -131,6 +131,21 @@ test("rankClips never returns overlapping clips", () => {
   }
 });
 
+test("rankClips prefers the cleaner stand-alone thought", () => {
+  // Same virality, same opener, same topic block: only the ending differs.
+  // The first candidate dangles mid-sentence, the second is finished.
+  const segments = [
+    { start: 0, end: 4, text: "Kopi robusta punya rasa yang kuat" },
+    { start: 4, end: 8, text: "dan rasanya bertahan sampai cangkir terakhir" },
+    { start: 20, end: 24, text: "Kopi robusta punya rasa yang kuat." },
+  ];
+  const rough = candidate(0, 8, "Potongan menggantung");
+  const clean = candidate(20, 24, "Kalimat utuh");
+  const kept = rankClips([rough, clean], 1, [], segments);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].title, "Kalimat utuh");
+});
+
 test("heuristicClips returns ordered, non-overlapping clips across the video", () => {
   const lines = [];
   for (let i = 0; i < 60; i++) {
