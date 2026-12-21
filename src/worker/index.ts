@@ -70,7 +70,7 @@ export function tokenLimitFor(
 const MAX_TRANSCRIPT_CHARS = 10_000_000;
 const MAX_TRANSCRIPT_SEGMENTS = 200_000;
 const MAX_SEGMENT_CHARS = 20_000;
-const AI_TRANSCRIPT_CHARS = 11_000; // fit one Workers AI prompt; larger transcripts are sampled across the timeline
+const AI_TRANSCRIPT_CHARS = 24_000; // fit one Workers AI prompt; larger transcripts are sampled across the timeline
 
 const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const HIGHLIGHT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -1062,18 +1062,45 @@ async function addTokenUsage(
 }
 
 function extractJson(raw: string): any {
-  const objectStart = raw.indexOf("{");
-  const arrayStart = raw.indexOf("[");
-  const useArray =
-    arrayStart !== -1 && (objectStart === -1 || arrayStart < objectStart);
-  const start = useArray ? arrayStart : objectStart;
-  const end = useArray ? raw.lastIndexOf("]") : raw.lastIndexOf("}");
-  if (start === -1 || end <= start) return null;
-  try {
-    return JSON.parse(raw.slice(start, end + 1));
-  } catch {
-    return null;
+  // Collect every balanced {...} / [...] span, ignoring brackets inside
+  // strings (with escapes), then return the last one that parses. Model
+  // replies often echo an example before the real answer, so the last
+  // valid span is the one to trust.
+  const spans: string[] = [];
+  const stack: Array<{ open: string; start: number }> = [];
+  let inString = false;
+  let escaped = false;
+  for (let i = 0; i < raw.length; i++) {
+    const char = raw[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === "\\") escaped = true;
+      else if (char === '"') inString = false;
+      continue;
+    }
+    if (char === '"') {
+      inString = true;
+    } else if (char === "{" || char === "[") {
+      stack.push({ open: char, start: i });
+    } else if (char === "}" || char === "]") {
+      const top = stack[stack.length - 1];
+      if (!top || (top.open === "{" ? char !== "}" : char !== "]")) {
+        // Unbalanced: drop the broken run and keep scanning.
+        stack.length = 0;
+        continue;
+      }
+      stack.pop();
+      spans.push(raw.slice(top.start, i + 1));
+    }
   }
+  for (let i = spans.length - 1; i >= 0; i--) {
+    try {
+      return JSON.parse(spans[i]);
+    } catch {
+      // Not JSON: try the span before it.
+    }
+  }
+  return null;
 }
 
 function cleanText(value: unknown, maxLength: number) {
@@ -1084,10 +1111,14 @@ function cleanText(value: unknown, maxLength: number) {
 }
 
 function extractClipObjects(raw: string) {
+  // Only scan the tail after the last "clips" key: anything before it is an
+  // echoed prompt example, not a real clip.
+  const clipsAt = raw.lastIndexOf('"clips"');
+  const tail = clipsAt === -1 ? raw : raw.slice(clipsAt);
   const items: any[] = [];
   const pattern = /\{[^{}]*"(?:start|start_index|start_time|start_seconds)[^{}]*\}/g;
   let match: RegExpExecArray | null;
-  while ((match = pattern.exec(raw)) !== null) {
+  while ((match = pattern.exec(tail)) !== null) {
     try {
       items.push(JSON.parse(match[0]));
     } catch {
@@ -1922,10 +1953,10 @@ export function normalizeClips(
       .join(" ");
     const signal = analyzeWindow(text, window.end - window.start);
     const rawScore = Number(item?.virality_score ?? meta?.virality_score);
-    const modelScore = Number.isFinite(rawScore)
-      ? Math.max(0, Math.min(100, rawScore))
-      : 55;
-    const score = modelScore * 0.65 + signal.score * 0.35;
+    const adjust = Math.max(-8, Math.min(8, (signal.score - 55) * 0.25));
+    const score = Number.isFinite(rawScore)
+      ? Math.max(0, Math.min(100, Math.max(0, Math.min(100, rawScore)) + adjust))
+      : signal.score;
 
     const rawKeywords = Array.isArray(item?.keywords)
       ? item.keywords
@@ -2063,10 +2094,10 @@ async function refineClips(
           role: "user",
           content:
             JSON.stringify(payload) +
-            `\nKeep at most ${count} clips. Return {clips:[{i, keep, score, why}]} for every candidate i.`,
+            `\nKeep at most ${count} clips. Return {clips:[{i, keep, score}]} for every candidate i.`,
         },
       ],
-      max_tokens: 900,
+      max_tokens: Math.min(2000, 160 + clips.length * 40),
       temperature: 0.2,
     });
     const raw =
@@ -2258,7 +2289,7 @@ function nvidiaModel(env: any) {
 
 async function nvidiaHighlight(
   env: any,
-  messages: Array<{ role: "system" | "user"; content: string }>,
+  messages: Array<{ role: "system" | "user" | "assistant"; content: string }>,
   maxTokens: number
 ): Promise<{ text: string; model: string }> {
   const key = nvidiaApiKey(env);
@@ -2269,7 +2300,7 @@ async function nvidiaHighlight(
     model,
     messages,
     max_tokens: maxTokens,
-    temperature: 0.35,
+    temperature: 0.2,
     stream: false,
   };
   // Nemotron 3 reasons by default; hide the thinking trace so it cannot eat
@@ -3183,18 +3214,46 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       // video can still produce clips. Validation below uses all segments.
       let promptSegments = segments;
       if (transcriptChars > AI_TRANSCRIPT_CHARS) {
-        const stride = transcriptChars / AI_TRANSCRIPT_CHARS;
-        let budget = 0;
-        const picked: Segment[] = [];
-        for (const item of segments) {
-          budget += item.text.length;
-          if (budget >= stride) {
-            picked.push(item);
-            budget = 0;
+        // Two lines per pick (the line and one neighbour), so the average
+        // segment length times two sets how many picks fit the budget.
+        const averageChars = transcriptChars / segments.length;
+        const targetPicks = Math.max(
+          1,
+          Math.floor(AI_TRANSCRIPT_CHARS / Math.max(1, averageChars * 2))
+        );
+        const step = segments.length / targetPicks;
+        const chosen = new Set<number>();
+        let used = 0;
+        for (let pick = 0; pick < targetPicks; pick++) {
+          const index = Math.min(
+            segments.length - 1,
+            Math.floor(pick * step)
+          );
+          if (chosen.has(index)) continue;
+          const item = segments[index];
+          if (used + item.text.length > AI_TRANSCRIPT_CHARS) continue;
+          chosen.add(index);
+          used += item.text.length;
+          // Keep the pick with its immediate neighbour (previous or next,
+          // whichever fits) so runs stay contiguous instead of isolated.
+          for (const neighbour of [index - 1, index + 1]) {
+            if (
+              neighbour < 0 ||
+              neighbour >= segments.length ||
+              chosen.has(neighbour)
+            )
+              continue;
+            const text = segments[neighbour].text;
+            if (used + text.length > AI_TRANSCRIPT_CHARS) continue;
+            chosen.add(neighbour);
+            used += text.length;
+            break;
           }
         }
-        if (!picked.length) picked.push(segments[0]);
-        promptSegments = picked;
+        if (!chosen.size) chosen.add(0);
+        promptSegments = [...chosen]
+          .sort((a, b) => a - b)
+          .map((index) => segments[index]);
       }
       const transcript = promptSegments
         .map(
@@ -3510,6 +3569,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       // One model call returns reliable JSON for about 8 clips, so larger
       // requests run in batches that avoid the moments already picked.
       const BATCH_SIZE = 8;
+      let emptyBatches = 0;
       for (
         let offset = 0;
         offset < count && clips.length < count;
@@ -3531,14 +3591,14 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           if (batchClips.length > 0) break;
           try {
             if (attempt.provider === "nvidia") {
-              const result = await nvidiaHighlight(
-                env,
-                [
-                  { role: "system", content: systemPrompt },
-                  { role: "user", content: userPrompt },
-                ],
-                maxTokens
-              );
+              const messages: Array<{
+                role: "system" | "user" | "assistant";
+                content: string;
+              }> = [
+                { role: "system", content: systemPrompt },
+                { role: "user", content: userPrompt },
+              ];
+              const result = await nvidiaHighlight(env, messages, maxTokens);
               aiResponded = true;
               rawText = result.text;
               modelUsed = `nvidia:${result.model}`;
@@ -3552,35 +3612,70 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
                 scenes,
                 badVisual
               );
-              if (batchClips.length === 0) lastError = "empty result";
+              if (batchClips.length === 0) {
+                lastError = "empty result";
+                if (rawText.trim().length > 0) {
+                  const repaired = await nvidiaHighlight(
+                    env,
+                    [
+                      ...messages,
+                      { role: "assistant", content: rawText.slice(0, 2000) },
+                      {
+                        role: "user",
+                        content:
+                          "That reply was not valid JSON. Return ONLY the JSON object matching the requested schema, no prose.",
+                      },
+                    ],
+                    maxTokens
+                  );
+                  if (repaired.text.trim().length > 0) {
+                    rawText = repaired.text;
+                    batchClips = normalizeClips(
+                      rawText,
+                      segments,
+                      duration,
+                      batchCount,
+                      range,
+                      blockedNow,
+                      scenes,
+                      badVisual
+                    );
+                  }
+                }
+              }
               continue;
             }
 
-            const result: any = await env.AI.run(attempt.model, {
-              messages: [
-                { role: "system", content: systemPrompt },
-                { role: "user", content: userPrompt },
-              ],
-              max_tokens: maxTokens,
-              temperature: 0.35,
-              ...(attempt.jsonMode
-                ? {
-                    response_format: {
-                      type: "json_schema",
-                      json_schema: clipSchema,
-                    },
-                  }
-                : {}),
-            });
-            aiResponded = true;
-
-            const responseValue = result?.response;
-            rawText =
-              typeof responseValue === "string" && responseValue.length > 0
+            const messages: Array<{ role: string; content: string }> = [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPrompt },
+            ];
+            const runAttempt = async (
+              turns: Array<{ role: string; content: string }>
+            ) => {
+              const result: any = await env.AI.run(attempt.model, {
+                messages: turns,
+                max_tokens: maxTokens,
+                temperature: 0.2,
+                ...(attempt.jsonMode
+                  ? {
+                      response_format: {
+                        type: "json_schema",
+                        json_schema: clipSchema,
+                      },
+                    }
+                  : {}),
+              });
+              const responseValue = result?.response;
+              return typeof responseValue === "string" &&
+                responseValue.length > 0
                 ? responseValue
                 : responseValue && typeof responseValue === "object"
                   ? JSON.stringify(responseValue)
                   : String(result?.choices?.[0]?.message?.content ?? "");
+            };
+            rawText = await runAttempt(messages);
+            aiResponded = true;
             modelUsed = `workers-ai:${attempt.model}`;
             batchClips = normalizeClips(
               rawText,
@@ -3592,13 +3687,44 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
               scenes,
               badVisual
             );
-            if (batchClips.length === 0) lastError = "empty result";
+            if (batchClips.length === 0) {
+              lastError = "empty result";
+              if (rawText.trim().length > 0) {
+                const repaired = await runAttempt([
+                  ...messages,
+                  { role: "assistant", content: rawText.slice(0, 2000) },
+                  {
+                    role: "user",
+                    content:
+                      "That reply was not valid JSON. Return ONLY the JSON object matching the requested schema, no prose.",
+                  },
+                ]);
+                if (repaired.trim().length > 0) {
+                  rawText = repaired;
+                  batchClips = normalizeClips(
+                    rawText,
+                    segments,
+                    duration,
+                    batchCount,
+                    range,
+                    blockedNow,
+                    scenes,
+                    badVisual
+                  );
+                }
+              }
+            }
           } catch (e: any) {
             lastError = String(e?.message || e);
           }
         }
 
-        if (batchClips.length === 0) break;
+        if (batchClips.length === 0) {
+          emptyBatches++;
+          if (emptyBatches >= 2) break;
+          continue;
+        }
+        emptyBatches = 0;
         clips = rankClips([...clips, ...batchClips], count, blocked, segments, badVisual, energyPeaks, posePeaks);
       }
 
@@ -3643,8 +3769,25 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
 
       // Final quality gate: one extra AI pass reranks and prunes weak clips.
+      const preQc = clips;
       const qc = await refineClips(env, clips, segments, count);
       clips = qc.clips;
+      // The QC pass may prune more than it should: top the list back up from
+      // the pre-QC picks, in order, skipping overlaps, up to the requested count.
+      if (qc.applied && clips.length < count) {
+        for (const candidate of preQc) {
+          if (clips.length >= count) break;
+          if (
+            clips.some(
+              (clip) =>
+                candidate.start < clip.end && candidate.end > clip.start
+            )
+          ) {
+            continue;
+          }
+          clips.push(candidate);
+        }
+      }
 
       const hasHeuristic = clips.some((clip) => clip.origin === "heuristic");
       const hasAi = clips.some((clip) => clip.origin !== "heuristic");

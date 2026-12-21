@@ -29,7 +29,6 @@ export type CaptionStyle =
   | "quote"
   | "opusSimpleBg"
   | "opusKaraokeFill"
-  | "opusKaraokeBg"
   | "opusKaraoke"
   | "opusSimple"
   | "opusGameplay"
@@ -65,7 +64,6 @@ export const CAPTION_STYLES: CaptionStyle[] = [
   "quote",
   "opusSimpleBg",
   "opusKaraokeFill",
-  "opusKaraokeBg",
   "opusKaraoke",
   "opusSimple",
   "opusGameplay",
@@ -575,37 +573,6 @@ const DEFAULT_CAPTION_OPTIONS: Record<CaptionStyle, CaptionOptions> = {
     wordBoxColor: "#04f827",
     wordBoxPadding: 8,
     wordBoxRadius: 8,
-    highlightKeywords: true,
-    highlightColor: "#04f827",
-    uppercase: false,
-    letterSpacing: 0,
-    lineHeight: 1.25,
-    maxLines: 2,
-    yPosition: 0.8,
-    xPosition: 0.5,
-  },
-  opusKaraokeBg: {
-    style: "opusKaraokeBg",
-    animation: "pop",
-    emojiMode: "none",
-    fontSize: 48,
-    fontWeight: 800,
-    fontFamily: 'system-ui, "Segoe UI", Arial, sans-serif',
-    color: "#ffffff",
-    accentColor: "#04f827",
-    strokeColor: "#000000",
-    strokeWidth: 0,
-    shadow: true,
-    shadowColor: "rgba(0,0,0,0.55)",
-    shadowBlur: 5,
-    shadowOffsetX: 1,
-    shadowOffsetY: 2,
-    glow: false,
-    glowColor: "#04f827",
-    wordBox: true,
-    wordBoxColor: "#04f827",
-    wordBoxPadding: 10,
-    wordBoxRadius: 10,
     highlightKeywords: true,
     highlightColor: "#04f827",
     uppercase: false,
@@ -1327,7 +1294,6 @@ const WORD_WINDOW: Partial<Record<CaptionStyle, number>> = {
   glass: 4,
   opusSimpleBg: 4,
   opusKaraokeFill: 4,
-  opusKaraokeBg: 4,
   opusKaraoke: 4,
   opusSimple: 1,
   opusGameplay: 3,
@@ -4106,6 +4072,9 @@ export async function exportClip(
   let mime = "";
   let raf = 0;
   let syncTimer = 0;
+  let rvfcHandle = 0;
+  let lastPresented: { mediaTime: number; presentedFrames: number } | null =
+    null;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
   let lastFrameAt = performance.now();
@@ -4125,6 +4094,11 @@ export async function exportClip(
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
+    const video = media as HTMLVideoElement;
+    if (rvfcHandle && typeof video.cancelVideoFrameCallback === "function") {
+      video.cancelVideoFrameCallback(rvfcHandle);
+      rvfcHandle = 0;
+    }
     if (faceTimer) window.clearInterval(faceTimer);
     if (syncTimer) window.clearInterval(syncTimer);
     void mp4Sink?.abort();
@@ -4530,33 +4504,72 @@ export async function exportClip(
     loop();
 
     await new Promise<void>((resolve) => {
-      const tick = window.setInterval(() => {
+      const video = media as HTMLVideoElement;
+      const canObserveFrames =
+        typeof video.requestVideoFrameCallback === "function";
+      let settled = false;
+      let tick = 0;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearInterval(tick);
+        if (
+          rvfcHandle &&
+          typeof video.cancelVideoFrameCallback === "function"
+        ) {
+          video.cancelVideoFrameCallback(rvfcHandle);
+          rvfcHandle = 0;
+        }
+        resolve();
+      };
+      const beginCapture = () => {
+        if (capturing) return;
+        capturing = true;
+        mp4Sink?.resumeAudio();
+        captureClock = performance.now();
+        lastMp4At = 0;
+      };
+      tick = window.setInterval(() => {
         const time = media.currentTime;
         // Start the capture clock when the media actually advances, not when
         // play() was called: play can take a few hundred ms to begin.
-        if (!capturing && time > start + 0.01) {
-          capturing = true;
-          mp4Sink?.resumeAudio();
-          captureClock = performance.now();
-          lastMp4At = 0;
-        }
+        if (time > start + 0.01) beginCapture();
         onProgress?.(
           Math.min(100, ((time - start) / (end - start)) * 100)
         );
         if (
           aborted ||
           media.ended ||
+          (lastPresented !== null && lastPresented.mediaTime >= end) ||
           time >= end - 0.03 ||
           (media as HTMLMediaElement).error
         ) {
-          window.clearInterval(tick);
-          resolve();
+          finish();
         }
       }, 100);
 
+      // Observe presented frames when the browser supports it: capture starts
+      // on the first frame at/after `start` and the playback window closes as
+      // soon as a frame at/after `end` is presented, instead of waiting for the
+      // next 100 ms poll. Audio-only sources keep the poll as the only clock.
+      if (canObserveFrames) {
+        const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
+          lastPresented = {
+            mediaTime: metadata.mediaTime,
+            presentedFrames: metadata.presentedFrames,
+          };
+          if (metadata.mediaTime >= start - 0.001) beginCapture();
+          if (metadata.mediaTime >= end) {
+            finish();
+            return;
+          }
+          rvfcHandle = video.requestVideoFrameCallback(onFrame);
+        };
+        rvfcHandle = video.requestVideoFrameCallback(onFrame);
+      }
+
       media.play().catch(() => {
-        window.clearInterval(tick);
-        resolve();
+        finish();
       });
       if (audioEl) {
         void audioEl.play().catch(() => {
@@ -4776,6 +4789,9 @@ export async function exportMultiClip(
   let capturing = false;
   let mime = "";
   let raf = 0;
+  let rvfcHandleA = 0;
+  let lastPresentedA: { mediaTime: number; presentedFrames: number } | null =
+    null;
   let currentFace: FaceBox | null = null;
   let faceDetectFrame = 0;
   let lastFrameAtA = performance.now();
@@ -4798,11 +4814,20 @@ export async function exportMultiClip(
   let deadAirMs = 0;
   let deadAirActive = false;
   let deadAirPaused = false;
+  let deadAirStartedAt: number | null = null;
   let activeClip: MultiClipSegment | null = null;
   let transitionProgress: number | null = null;
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
+    const video = mediaA as HTMLVideoElement;
+    if (
+      rvfcHandleA &&
+      typeof video.cancelVideoFrameCallback === "function"
+    ) {
+      video.cancelVideoFrameCallback(rvfcHandleA);
+      rvfcHandleA = 0;
+    }
     if (faceTimerA) window.clearInterval(faceTimerA);
     if (syncTimerA) window.clearInterval(syncTimerA);
     void mp4Sink?.abort();
@@ -5225,15 +5250,20 @@ export async function exportMultiClip(
     // elapsed time is subtracted from the frame clock so the output stays
     // continuous instead of repeating a frozen frame.
     const beginDeadAir = () => {
+      if (deadAirActive) return;
       deadAirActive = true;
-      if (!capturing) return null;
+      if (!capturing) return;
+      deadAirStartedAt = performance.now();
       deadAirPaused = true;
       mp4Sink?.pauseAudio();
-      return performance.now();
     };
-    const endDeadAir = (startedAt: number | null) => {
+    const endDeadAir = () => {
+      if (!deadAirActive) return;
       deadAirActive = false;
-      if (startedAt !== null) deadAirMs += performance.now() - startedAt;
+      if (deadAirStartedAt !== null) {
+        deadAirMs += performance.now() - deadAirStartedAt;
+        deadAirStartedAt = null;
+      }
     };
 
     let played = 0;
@@ -5244,12 +5274,12 @@ export async function exportMultiClip(
       if (clipDuration <= 0.001) continue;
       activeClip = clip;
 
-      const deadStarted = beginDeadAir();
+      beginDeadAir();
       try {
         await seekTo(mediaA, clip.start);
       } catch {
         // A clip that cannot seek is skipped instead of killing the export.
-        endDeadAir(deadStarted);
+        endDeadAir();
         continue;
       }
       faceTrackerA?.resetMotion();
@@ -5266,23 +5296,44 @@ export async function exportMultiClip(
       }
 
       await new Promise<void>((resolve) => {
-        const tick = window.setInterval(() => {
-          const elapsed = mediaA.currentTime - clip.start;
-          if (elapsed > 0.01) {
-            if (deadAirActive) {
-              endDeadAir(deadStarted);
-              if (deadAirPaused) {
-                deadAirPaused = false;
-                mp4Sink?.resumeAudio();
-              }
-            }
-            if (!capturing) {
+        const video = mediaA as HTMLVideoElement;
+        const canObserveFrames =
+          typeof video.requestVideoFrameCallback === "function";
+        let settled = false;
+        let tick = 0;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          window.clearInterval(tick);
+          if (
+            rvfcHandleA &&
+            typeof video.cancelVideoFrameCallback === "function"
+          ) {
+            video.cancelVideoFrameCallback(rvfcHandleA);
+            rvfcHandleA = 0;
+          }
+          resolve();
+        };
+        const beginCapture = () => {
+          if (capturing) return;
+          mp4Sink?.resumeAudio();
+          captureClock = performance.now();
+          lastMp4At = 0;
+          capturing = true;
+        };
+        const startPlayback = () => {
+          if (deadAirActive) {
+            endDeadAir();
+            if (deadAirPaused) {
+              deadAirPaused = false;
               mp4Sink?.resumeAudio();
-              captureClock = performance.now();
-              lastMp4At = 0;
-              capturing = true;
             }
           }
+          beginCapture();
+        };
+        tick = window.setInterval(() => {
+          const elapsed = mediaA.currentTime - clip.start;
+          if (elapsed > 0.01) startPlayback();
           onProgress?.(
             Math.min(
               100,
@@ -5293,17 +5344,37 @@ export async function exportMultiClip(
             aborted ||
             signal?.aborted ||
             mediaA.ended ||
+            (lastPresentedA !== null && lastPresentedA.mediaTime >= clip.end) ||
             elapsed >= clipDuration - 0.03 ||
             (mediaA as HTMLMediaElement).error
           ) {
-            window.clearInterval(tick);
-            resolve();
+            finish();
           }
         }, 100);
 
+        // Same presented-frame window as exportClip: capture starts on the
+        // first frame at/after the clip start and the playback promise stops
+        // at the clip end. Reset per clip so a stale frame from the previous
+        // clip cannot end this one early. Audio-only sources keep the poll.
+        lastPresentedA = null;
+        if (canObserveFrames) {
+          const onFrame: VideoFrameRequestCallback = (_now, metadata) => {
+            lastPresentedA = {
+              mediaTime: metadata.mediaTime,
+              presentedFrames: metadata.presentedFrames,
+            };
+            if (metadata.mediaTime >= clip.start - 0.001) startPlayback();
+            if (metadata.mediaTime >= clip.start + clipDuration) {
+              finish();
+              return;
+            }
+            rvfcHandleA = video.requestVideoFrameCallback(onFrame);
+          };
+          rvfcHandleA = video.requestVideoFrameCallback(onFrame);
+        }
+
         mediaA.play().catch(() => {
-          window.clearInterval(tick);
-          resolve();
+          finish();
         });
         if (audioA) {
           void audioA.play().catch(() => {
@@ -5323,7 +5394,12 @@ export async function exportMultiClip(
           }, 1000);
         }
       });
-      if (deadAirActive) endDeadAir(deadStarted);
+
+      // Close the capture window as soon as the clip's playback window ends:
+      // frames presented between here and the next seek would land past the
+      // clip end and duplicate the next clip's opening. The dead air stays
+      // active through the transition/seek and ends when playback resumes.
+      beginDeadAir();
 
       played += clipDuration;
       mediaA.pause();
@@ -5336,7 +5412,7 @@ export async function exportMultiClip(
 
       const isLast = i === clips.length - 1;
       if (!isLast && transition !== "none" && transitionSeconds > 0) {
-        const transitionStarted = beginDeadAir();
+        beginDeadAir();
         const frames = Math.max(1, Math.round(fps * transitionSeconds));
         for (let f = 0; f < frames; f++) {
           if (aborted || signal?.aborted) break;
@@ -5344,7 +5420,7 @@ export async function exportMultiClip(
           await new Promise((resolve) => setTimeout(resolve, 1000 / fps));
         }
         transitionProgress = null;
-        endDeadAir(transitionStarted);
+        endDeadAir();
       }
     }
 
