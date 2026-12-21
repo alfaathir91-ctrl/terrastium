@@ -1868,8 +1868,8 @@ async function refineClips(
   clips: ClipCandidate[],
   segments: Segment[],
   count: number
-): Promise<ClipCandidate[]> {
-  if (!env?.AI || clips.length < 3) return clips;
+): Promise<{ clips: ClipCandidate[]; applied: boolean }> {
+  if (!env?.AI || clips.length < 3) return { clips, applied: false };
   const excerpt = (clip: ClipCandidate) =>
     segments
       .filter((segment) => segment.end > clip.start && segment.start < clip.end)
@@ -1921,9 +1921,10 @@ async function refineClips(
       : Array.isArray(parsed)
         ? parsed
         : [];
-    return applyRerank(clips, verdicts, count);
+    if (!verdicts.length) return { clips, applied: false };
+    return { clips: applyRerank(clips, verdicts, count), applied: true };
   } catch {
-    return clips;
+    return { clips, applied: false };
   }
 }
 
@@ -3435,7 +3436,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
 
       // Final quality gate: one extra AI pass reranks and prunes weak clips.
-      clips = await refineClips(env, clips, segments, count);
+      const qc = await refineClips(env, clips, segments, count);
+      clips = qc.clips;
 
       const hasHeuristic = clips.some((clip) => clip.origin === "heuristic");
       const hasAi = clips.some((clip) => clip.origin !== "heuristic");
@@ -3459,6 +3461,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         source,
         ...(clips.length ? {} : { warning: "no_valid_clips" }),
         model: modelUsed,
+        qc: qc.applied ? "applied" : "skipped",
         unlimited: UNLIMITED_TOKENS,
         highlight_remaining: UNLIMITED_TOKENS
           ? tokensLimit

@@ -1877,7 +1877,7 @@ var rerankSchema = {
   required: ["clips"]
 };
 async function refineClips(env, clips, segments, count) {
-  if (!env?.AI || clips.length < 3) return clips;
+  if (!env?.AI || clips.length < 3) return { clips, applied: false };
   const excerpt = (clip) => segments.filter((segment) => segment.end > clip.start && segment.start < clip.end).slice(0, 3).map((segment) => segment.text).join(" ").slice(0, 260);
   const payload = clips.map((clip, index) => ({
     i: index,
@@ -1909,9 +1909,10 @@ Keep at most ${count} clips. Return {clips:[{i, keep, score, why}]} for every ca
     const raw = typeof result?.response === "string" ? result.response : JSON.stringify(result?.response ?? "");
     const parsed = extractJson(raw);
     const verdicts = Array.isArray(parsed?.clips) ? parsed.clips : Array.isArray(parsed) ? parsed : [];
-    return applyRerank(clips, verdicts, count);
+    if (!verdicts.length) return { clips, applied: false };
+    return { clips: applyRerank(clips, verdicts, count), applied: true };
   } catch {
-    return clips;
+    return { clips, applied: false };
   }
 }
 function heuristicClips(segments, duration, count, range, blocked = [], badVisual = [], energyPeaks = [], posePeaks = [], scenes = []) {
@@ -3102,7 +3103,8 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
         extrasCount = extras.length;
         clips = rankClips([...clips, ...extras], count, blocked, segments, badVisual, energyPeaks, posePeaks);
       }
-      clips = await refineClips(env, clips, segments, count);
+      const qc = await refineClips(env, clips, segments, count);
+      clips = qc.clips;
       const hasHeuristic = clips.some((clip) => clip.origin === "heuristic");
       const hasAi = clips.some((clip) => clip.origin !== "heuristic");
       const source = clips.length === 0 ? "" : hasHeuristic ? hasAi ? "mixed" : "heuristic" : "ai";
@@ -3116,6 +3118,7 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
         source,
         ...clips.length ? {} : { warning: "no_valid_clips" },
         model: modelUsed,
+        qc: qc.applied ? "applied" : "skipped",
         unlimited: UNLIMITED_TOKENS,
         highlight_remaining: UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost),
         tokens_remaining: UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost)
