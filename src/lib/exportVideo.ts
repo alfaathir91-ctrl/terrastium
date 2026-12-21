@@ -4109,10 +4109,9 @@ export async function exportClip(
       }
 
       let activeWord: number | null = null;
-      // Active word for karaoke, pop, bounce, scale animations
-      const animatedStyles: CaptionStyle[] = ["karaoke", "hormozi", "mrbeast", "tiktok", "highlight", "box"];
-      const shouldAnimate = animatedStyles.includes(style);
-      if (shouldAnimate && wordCues) {
+      // Word timing drives the word window, progressive reveal, keyword
+      // emphasis and word animations for every style, not just karaoke.
+      if (wordCues) {
         const idx = wordCues.findIndex(
           (item) => time >= item.start - 0.03 && time <= item.end + 0.03
         );
@@ -4725,16 +4724,9 @@ export async function exportMultiClip(
         }
 
         let activeWord: number | null = null;
-        const animatedStyles: CaptionStyle[] = [
-          "karaoke",
-          "hormozi",
-          "mrbeast",
-          "tiktok",
-          "highlight",
-          "box",
-        ];
-        const shouldAnimate = animatedStyles.includes(clip.style);
-        if (shouldAnimate && clip.wordCues) {
+        // Word timing drives the word window, progressive reveal, keyword
+        // emphasis and word animations for every style.
+        if (clip.wordCues) {
           const idx = clip.wordCues.findIndex(
             (item) => time >= item.start - 0.03 && time <= item.end + 0.03
           );

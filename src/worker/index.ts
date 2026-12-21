@@ -38,6 +38,7 @@ import {
   peakOverlapFraction,
   speechDensity,
   summarizeObjectRanges,
+  trigramSimilarity,
   type BadVisualRange,
   type ClipSpan,
   type ObjectProfileEntry,
@@ -1259,6 +1260,28 @@ function firstSentence(text: string, maxLength: number) {
   return truncateAtWord(sentence, maxLength);
 }
 
+/**
+ * Most intriguing sentence of a clip, used when the model gave no hook.
+ * Scoring every sentence beats always taking the first one, which is often
+ * just the setup line.
+ */
+export function bestHookSentence(text: string, maxLength: number): string {
+  const sentences = text
+    .split(/(?<=[.!?…])\s+|\n+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 12);
+  let best = "";
+  let bestScore = -Infinity;
+  for (const sentence of sentences.slice(0, 10)) {
+    const score = hookStrength(sentence);
+    if (score > bestScore) {
+      bestScore = score;
+      best = sentence;
+    }
+  }
+  return truncateAtWord(best || text.trim(), maxLength);
+}
+
 function topKeywords(text: string, limit: number) {
   const counts = new Map<string, number>();
   const matches = text.toLowerCase().match(/\p{L}[\p{L}\p{N}'-]{2,}/gu) || [];
@@ -1474,11 +1497,11 @@ function buildCandidate(params: {
     end: Math.round(params.end * 10) / 10,
     title:
       truncateAtWord(cleanText(params.title, 300), 70) ||
-      firstSentence(params.text, 70) ||
+      bestHookSentence(params.text, 70) ||
       "Highlight",
     hook:
       truncateAtWord(cleanText(params.hook, 500), 140) ||
-      firstSentence(params.text, 140),
+      bestHookSentence(params.text, 140),
     reason: cleanText(params.reason, 160),
     virality: Math.max(0, Math.min(100, Math.round(params.score))),
     emoji: cleanText(params.emoji, 10) || emojiForTags(params.tags),
@@ -1531,6 +1554,7 @@ export function rankClips(
   // the same clip under a new title.
   if (segments?.length) {
     const keptWords: Set<string>[] = [];
+    const keptTexts: string[] = [];
     for (const clip of sorted) {
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
@@ -1553,11 +1577,19 @@ export function rankClips(
       ) {
         continue;
       }
+      const clipText = segments
+        .filter((segment) => segment.end > clip.start && segment.start < clip.end)
+        .map((segment) => segment.text)
+        .join(" ");
+      if (keptTexts.some((text) => trigramSimilarity(text, clipText) >= 0.65)) {
+        continue;
+      }
       if (kept.some((other) => isDuplicateTitle(other.title, clip.title))) {
         continue;
       }
       kept.push(clip);
       keptWords.push(words);
+      keptTexts.push(clipText);
       buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
     }
   }
@@ -1936,12 +1968,21 @@ export function heuristicClips(
     while (endIdx + 1 < segments.length && end - start < range.min) {
       if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
       if (isOutro(segments[endIdx + 1].text)) break;
+      // Do not stretch a clip across a long pause once it is already long
+      // enough to stand alone: a natural ending beats a longer window.
+      if (
+        segments[endIdx + 1].start - segments[endIdx].end > 0.9 &&
+        end - start >= Math.min(range.min, 8)
+      ) {
+        break;
+      }
       endIdx++;
       end = Math.min(segments[endIdx].end, duration);
     }
     while (endIdx + 1 < segments.length && end - start < target) {
       if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
       if (isOutro(segments[endIdx + 1].text)) break;
+      if (segments[endIdx + 1].start - segments[endIdx].end > 0.9) break;
       const nextEnd = Math.min(segments[endIdx + 1].end, duration);
       if (nextEnd - start > range.max) break;
       endIdx++;

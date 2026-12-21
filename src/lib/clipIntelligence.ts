@@ -335,3 +335,27 @@ export function isDuplicateTitle(a: string, b: string): boolean {
   if (!x || !y) return false;
   return x === y || (x.length > 8 && y.includes(x)) || (y.length > 8 && x.includes(y));
 }
+
+/**
+ * Character-trigram similarity (0..1). Unlike word-set overlap this still
+ * recognises the same moment retold with slightly different wording or
+ * inflections, which is how duplicate clips usually sneak in.
+ */
+export function trigramSimilarity(a: string, b: string): number {
+  const grams = (value: string) => {
+    const clean = ` ${value
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .replace(/\s+/g, " ")
+      .trim()} `;
+    const set = new Set<string>();
+    for (let i = 0; i + 3 <= clean.length; i++) set.add(clean.slice(i, i + 3));
+    return set;
+  };
+  const x = grams(a || "");
+  const y = grams(b || "");
+  if (!x.size || !y.size) return 0;
+  let shared = 0;
+  for (const gram of x) if (y.has(gram)) shared += 1;
+  return shared / Math.min(x.size, y.size);
+}

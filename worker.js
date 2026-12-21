@@ -493,6 +493,20 @@ function isDuplicateTitle(a, b) {
   if (!x || !y) return false;
   return x === y || x.length > 8 && y.includes(x) || y.length > 8 && x.includes(y);
 }
+function trigramSimilarity(a, b) {
+  const grams = (value) => {
+    const clean = ` ${value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").replace(/\s+/g, " ").trim()} `;
+    const set = /* @__PURE__ */ new Set();
+    for (let i = 0; i + 3 <= clean.length; i++) set.add(clean.slice(i, i + 3));
+    return set;
+  };
+  const x = grams(a || "");
+  const y = grams(b || "");
+  if (!x.size || !y.size) return 0;
+  let shared = 0;
+  for (const gram of x) if (y.has(gram)) shared += 1;
+  return shared / Math.min(x.size, y.size);
+}
 
 // src/worker/index.ts
 var MAX_AUDIO_SECONDS = 300;
@@ -1483,11 +1497,18 @@ function truncateAtWord(text, maxLength) {
   const base = lastSpace > maxLength * 0.5 ? sliced.slice(0, lastSpace) : sliced;
   return `${base.trimEnd()}\u2026`;
 }
-function firstSentence(text, maxLength) {
-  const clean = cleanText(text, 800);
-  const match = clean.match(/^.+?[.!?](?:\s|$)/);
-  const sentence = (match ? match[0] : clean).replace(/[.!?]+\s*$/, "");
-  return truncateAtWord(sentence, maxLength);
+function bestHookSentence(text, maxLength) {
+  const sentences = text.split(/(?<=[.!?…])\s+|\n+/).map((sentence) => sentence.trim()).filter((sentence) => sentence.length >= 12);
+  let best = "";
+  let bestScore = -Infinity;
+  for (const sentence of sentences.slice(0, 10)) {
+    const score = hookStrength(sentence);
+    if (score > bestScore) {
+      bestScore = score;
+      best = sentence;
+    }
+  }
+  return truncateAtWord(best || text.trim(), maxLength);
 }
 function topKeywords(text, limit) {
   const counts = /* @__PURE__ */ new Map();
@@ -1630,8 +1651,8 @@ function buildCandidate(params) {
   return {
     start: Math.round(params.start * 10) / 10,
     end: Math.round(params.end * 10) / 10,
-    title: truncateAtWord(cleanText(params.title, 300), 70) || firstSentence(params.text, 70) || "Highlight",
-    hook: truncateAtWord(cleanText(params.hook, 500), 140) || firstSentence(params.text, 140),
+    title: truncateAtWord(cleanText(params.title, 300), 70) || bestHookSentence(params.text, 70) || "Highlight",
+    hook: truncateAtWord(cleanText(params.hook, 500), 140) || bestHookSentence(params.text, 140),
     reason: cleanText(params.reason, 160),
     virality: Math.max(0, Math.min(100, Math.round(params.score))),
     emoji: cleanText(params.emoji, 10) || emojiForTags(params.tags),
@@ -1659,6 +1680,7 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
   const buckets = /* @__PURE__ */ new Map();
   if (segments?.length) {
     const keptWords = [];
+    const keptTexts = [];
     for (const clip of sorted) {
       if (kept.length >= count) break;
       if (unusable(clip, kept)) continue;
@@ -1674,11 +1696,16 @@ function rankClips(list, count, blocked = [], segments, badVisual = [], energyPe
       )) {
         continue;
       }
+      const clipText = segments.filter((segment) => segment.end > clip.start && segment.start < clip.end).map((segment) => segment.text).join(" ");
+      if (keptTexts.some((text) => trigramSimilarity(text, clipText) >= 0.65)) {
+        continue;
+      }
       if (kept.some((other) => isDuplicateTitle(other.title, clip.title))) {
         continue;
       }
       kept.push(clip);
       keptWords.push(words);
+      keptTexts.push(clipText);
       buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
     }
   }
@@ -1912,12 +1939,16 @@ function heuristicClips(segments, duration, count, range, blocked = [], badVisua
     while (endIdx + 1 < segments.length && end - start < range.min) {
       if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
       if (isOutro(segments[endIdx + 1].text)) break;
+      if (segments[endIdx + 1].start - segments[endIdx].end > 0.9 && end - start >= Math.min(range.min, 8)) {
+        break;
+      }
       endIdx++;
       end = Math.min(segments[endIdx].end, duration);
     }
     while (endIdx + 1 < segments.length && end - start < target) {
       if (stopAtNewTopic && startsNewTopic(segments[endIdx + 1].text)) break;
       if (isOutro(segments[endIdx + 1].text)) break;
+      if (segments[endIdx + 1].start - segments[endIdx].end > 0.9) break;
       const nextEnd = Math.min(segments[endIdx + 1].end, duration);
       if (nextEnd - start > range.max) break;
       endIdx++;
@@ -3111,6 +3142,7 @@ Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps
 export {
   analyzeWindow,
   applyRerank,
+  bestHookSentence,
   index_default as default,
   heuristicClips,
   hookStrength,

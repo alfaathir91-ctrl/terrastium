@@ -171,10 +171,7 @@ export default function ExportModal({
     const customCaptionOptions = emojiMode
       ? { emojiMode: emojiMode as EmojiMode }
       : undefined;
-    const wordCues =
-      styleRef.current === "karaoke"
-        ? buildWordCues(segments, trimStart, trimEnd)
-        : undefined;
+    const wordCues = buildWordCues(segments, trimStart, trimEnd);
 
     try {
       const { blob } = await exportClip({

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   analyzeWindow,
   applyRerank,
+  bestHookSentence,
   heuristicClips,
   hookStrength,
   normalizeClips,
@@ -74,20 +75,30 @@ const candidate = (start, end, title, virality = 70) => ({
 });
 
 test("rankClips spreads picks across the timeline instead of one region", () => {
+  const token = (n) => {
+    const alpha = "abcdefghijklmnopqrstuvwxyz";
+    let s = "";
+    let v = n * 3 + 1;
+    for (let k = 0; k < 6; k++) {
+      s += alpha[v % 26];
+      v = Math.floor(v / 26) + 7;
+    }
+    return s;
+  };
   const segments = [];
   for (let t = 0; t < 500; t += 4) {
-    const block = Math.floor(t / 20);
+    const block = Math.floor(t / 40);
     segments.push({
       start: t,
       end: t + 4,
-      text: `blok${block} unik${block} istilah${block} penjelasan${block} lengkap${block}`,
+      text: `${token(block)} ${token(block + 100)} ${token(block + 200)}`,
     });
   }
   const near = [
     candidate(10, 30, "dekat satu"),
-    candidate(40, 60, "dekat dua"),
-    candidate(70, 90, "dekat tiga"),
-    candidate(100, 120, "dekat empat"),
+    candidate(50, 70, "dekat dua"),
+    candidate(90, 110, "dekat tiga"),
+    candidate(130, 150, "dekat empat"),
   ];
   const far = candidate(400, 420, "jauh satu");
   const kept = rankClips([...near, far], 3, [], segments);
@@ -252,6 +263,46 @@ test("applyRerank ignores invalid verdicts", () => {
     applyRerank(clips, [{ i: 7, keep: false, score: 1 }], 1),
     clips
   );
+});
+
+test("bestHookSentence picks the most intriguing line, not the first", () => {
+  const text =
+    "Halo semuanya, selamat datang di channel ini. Hari ini kita bahas bisnis. Kenapa 90% bisnis kecil mati di tahun pertama? Ternyata masalahnya bukan modal.";
+  const hook = bestHookSentence(text, 100);
+  assert.ok(
+    hook.includes("Kenapa") || hook.includes("Ternyata"),
+    `weak hook picked: ${hook}`
+  );
+  assert.ok(!hook.startsWith("Halo"));
+});
+
+test("heuristicClips does not stretch across long pauses", () => {
+  const segments = [];
+  let t = 0;
+  for (let i = 0; i < 30; i++) {
+    if (i === 12) t += 5; // a long pause between topics
+    segments.push({
+      start: t,
+      end: t + 4,
+      text:
+        i % 5 === 0
+          ? `Kenapa bagian ${i} ini penting? Ternyata banyak yang salah paham dan rugi besar.`
+          : `Bagian ${i} menjelaskan detail langkah supaya kamu paham dan bisa langsung coba.`,
+    });
+    t += 4;
+  }
+  const duration = segments[segments.length - 1].end;
+  const gapStart = segments[11].end;
+  const gapEnd = segments[12].start;
+  const clips = heuristicClips(segments, duration, 4, { min: 15, max: 45 });
+  assert.ok(clips.length > 0);
+  for (const clip of clips) {
+    const spansGap = clip.start < gapStart - 0.01 && clip.end > gapEnd + 0.01;
+    assert.ok(
+      !spansGap,
+      `clip ${clip.start}-${clip.end} spans the pause ${gapStart}-${gapEnd}`
+    );
+  }
 });
 
 test("token limits still switch cleanly", () => {

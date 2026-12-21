@@ -133,10 +133,7 @@ export default function ExportMultiModal({
       end: c.end,
       title: c.title,
       cues: buildCues(segments, c.start, c.end),
-      wordCues:
-        styleRef.current === "karaoke"
-          ? buildWordCues(segments, c.start, c.end)
-          : undefined,
+      wordCues: buildWordCues(segments, c.start, c.end),
       style: styleRef.current,
       captionOptions: emojiMode ? { emojiMode: emojiMode as EmojiMode } : undefined,
       keywords: c.keywords,

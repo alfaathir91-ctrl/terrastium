@@ -14,6 +14,7 @@ import {
   findEnergyPeaks,
   summarizeObjectRanges,
   overlapCoefficient,
+  trigramSimilarity,
 } from "../.test-build/clipIntelligence.mjs";
 
 const segments = [
@@ -175,4 +176,16 @@ test("isDuplicateTitle catches retitled clips", () => {
   assert.equal(isDuplicateTitle("Tips Kopi Ace root", "tips kopi ace root!"), true);
   assert.equal(isDuplicateTitle("Tips kopi", "Cara menyeduh di rumah untuk pemula"), false);
   assert.equal(isDuplicateTitle("", "anything"), false);
+});
+
+test("trigramSimilarity catches retold duplicates", () => {
+  assert.equal(trigramSimilarity("hello world", "hello world"), 1);
+  assert.ok(
+    trigramSimilarity(
+      "bisnis kecil sering mati karena kas habis",
+      "bisnis kecil biasanya mati gara-gara kas habis"
+    ) > 0.5
+  );
+  assert.ok(trigramSimilarity("resep kopi susu", "cara investasi saham") < 0.2);
+  assert.equal(trigramSimilarity("", "apa"), 0);
 });
