@@ -3831,6 +3831,7 @@ export async function exportClip(
     throw new Error("CLIP_TOO_LONG");
   }
   const bitrate = videoBitrate ?? exportBitrate(width, height, fps);
+  const frameInterval = 1 / Math.max(1, Math.min(60, fps));
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -4249,20 +4250,25 @@ export async function exportClip(
 
       if (mp4Sink && capturing) {
         const now = (performance.now() - captureClock) / 1000;
-        if (now > lastMp4At) {
+        if (now - lastMp4At >= frameInterval - 0.004) {
           lastMp4At = now;
-          await mp4Sink.addFrame(now, 1 / fps);
+          await mp4Sink.addFrame(now, frameInterval);
         }
       }
     };
 
     let frameBusy = false;
+    let drawError: unknown = null;
     const loop = () => {
-      if (!frameBusy) {
+      if (!frameBusy && !drawError) {
         frameBusy = true;
-        void drawFrame().finally(() => {
-          frameBusy = false;
-        });
+        void drawFrame()
+          .catch((err) => {
+            drawError = err;
+          })
+          .finally(() => {
+            frameBusy = false;
+          });
       }
       raf = window.requestAnimationFrame(loop);
     };
@@ -4307,7 +4313,7 @@ export async function exportClip(
         syncTimer = window.setInterval(() => {
           if (!audioEl || !media) return;
           const drift = media.currentTime - audioEl.currentTime;
-          if (Math.abs(drift) > 0.25) {
+          if (Math.abs(drift) > 0.08) {
             try { audioEl.currentTime = media.currentTime; } catch { /* ignore */ }
           }
         }, 1000);
@@ -4323,6 +4329,7 @@ export async function exportClip(
     }
     media.pause();
     if (audioEl) audioEl.pause();
+    if (drawError) throw drawError;
 
     if (aborted && mp4Sink) {
       mp4Sink.abort();
@@ -4432,6 +4439,8 @@ export async function exportMultiClip(
     transition = "fade",
     transitionSeconds = 1,
     aspectRatio = "9:16",
+    width,
+    height,
     fps = 30,
     detectFaces = false,
     splitScreen = true,
@@ -4458,7 +4467,14 @@ export async function exportMultiClip(
   if (totalDuration <= 0) throw new Error("NO_CLIPS");
   if (totalDuration > MAX_EXPORT_SECONDS) throw new Error("CLIP_TOO_LONG");
 
-  const size = ASPECT_SIZES[aspectRatio] ?? ASPECT_SIZES["9:16"];
+  const size = (() => {
+    const fallback = ASPECT_SIZES[aspectRatio] ?? ASPECT_SIZES["9:16"];
+    return {
+      width: width ?? fallback.width,
+      height: height ?? fallback.height,
+    };
+  })();
+  const frameInterval = 1 / Math.max(1, Math.min(60, fps));
   const bitrate = videoBitrate ?? exportBitrate(size.width, size.height, fps);
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
@@ -4889,20 +4905,25 @@ export async function exportMultiClip(
 
       if (mp4Sink && capturing) {
         const now = (performance.now() - captureClock) / 1000;
-        if (now > lastMp4At) {
+        if (now - lastMp4At >= frameInterval - 0.004) {
           lastMp4At = now;
-          await mp4Sink.addFrame(now, 1 / fps);
+          await mp4Sink.addFrame(now, frameInterval);
         }
       }
     };
 
     let frameBusy = false;
+    let drawError: unknown = null;
     const loop = () => {
-      if (!frameBusy) {
+      if (!frameBusy && !drawError) {
         frameBusy = true;
-        void drawFrame().finally(() => {
-          frameBusy = false;
-        });
+        void drawFrame()
+          .catch((err) => {
+            drawError = err;
+          })
+          .finally(() => {
+            frameBusy = false;
+          });
       }
       raf = window.requestAnimationFrame(loop);
     };
@@ -4964,6 +4985,7 @@ export async function exportMultiClip(
       played += clipDuration;
       mediaA.pause();
       if (audioA) audioA.pause();
+      if (drawError) throw drawError;
 
       const isLast = i === clips.length - 1;
       if (!isLast && transition !== "none" && transitionSeconds > 0) {

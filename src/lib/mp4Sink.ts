@@ -118,6 +118,7 @@ export async function createMp4Sink(options: {
     }
 
     let settled = false;
+    let frames = 0;
     const startedAt = performance.now();
     // Hold audio until playback actually starts: mediabunny's synced-zero
     // basis is the first captured audio chunk, so this makes the audio clock
@@ -138,11 +139,13 @@ export async function createMp4Sink(options: {
       },
       addFrame(timestamp: number, duration = 0) {
         if (settled) return Promise.resolve();
+        frames += 1;
         return videoSource.add(timestamp, duration);
       },
       async finish() {
         if (settled) throw new Error("MP4_CLOSED");
         settled = true;
+        if (frames === 0) throw new Error("NO_VIDEO_FRAMES");
         // Stop live audio capture first so the file ends with the last frame
         // instead of trailing silence while finalize() flushes.
         audioSource?.close();
