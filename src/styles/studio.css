@@ -1320,6 +1320,59 @@
   text-transform: uppercase;
 }
 
+.clip-visual {
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.clip-score-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.clip-score-breakdown .eyebrow {
+  margin-bottom: 0.1rem;
+}
+
+.score-meter {
+  display: grid;
+  grid-template-columns: 4.4rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.score-meter-label {
+  color: var(--muted);
+  font-size: 0.62rem;
+}
+
+.score-meter-track {
+  display: block;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.score-meter-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent-soft), var(--accent));
+}
+
+.score-meter-value {
+  color: var(--text);
+  font-size: 0.6rem;
+  text-align: right;
+}
+
 .keyword-chips {
   display: flex;
   flex-wrap: wrap;

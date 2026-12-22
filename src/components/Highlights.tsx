@@ -852,6 +852,49 @@ export default function Highlights({
                       </p>
                     )}
 
+                    {clip.subScores && (
+                      <div className="clip-score-breakdown">
+                        <span className="eyebrow">
+                          {t("highlights.subScores")}
+                        </span>
+                        {(
+                          ["hook", "flow", "value", "emotion"] as const
+                        ).map((key) => {
+                          const value = clip.subScores?.[key];
+                          if (value === undefined) return null;
+                          return (
+                            <div className="score-meter" key={key}>
+                              <span className="score-meter-label">
+                                {t(`highlights.subScore.${key}`)}
+                              </span>
+                              <span
+                                className="score-meter-track"
+                                role="meter"
+                                aria-label={t(`highlights.subScore.${key}`)}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                                aria-valuenow={value}
+                              >
+                                <span style={{ width: `${value}%` }} />
+                              </span>
+                              <span className="score-meter-value mono">
+                                {value}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {clip.visual && (
+                      <p className="clip-visual">
+                        <span className="clip-reason-label">
+                          {t("highlights.brollIdea")}
+                        </span>
+                        {clip.visual}
+                      </p>
+                    )}
+
                     {clip.signals && clip.signals.length > 0 && (
                       <div className="keyword-chips clip-signals">
                         {clip.signals.map((signal) => (

@@ -303,6 +303,14 @@
     "copied": "Tersalin!",
     "copy": "Salin",
     "reason": "Alasan",
+    "subScores": "Rincian AI",
+    "subScore": {
+      "hook": "Pembuka",
+      "flow": "Alur",
+      "value": "Nilai",
+      "emotion": "Emosi"
+    },
+    "brollIdea": "Ide B-roll",
     "virality": "Potensi viral",
     "viralityScale": "Skor viral 1–100",
     "viralityHint": "Estimasi potensi hook dari sinyal audio dan teks. Bukan jaminan jumlah tayangan.",
@@ -394,6 +402,7 @@
     "fastHint": "Resolusi setengah — selesai lebih cepat.",
     "roughCut": "Potong rapi otomatis",
     "roughCutHint": "Menghapus filler dan jeda panjang. Hanya ekspor MP4.",
+    "roughCutSaves": "Menghapus {seconds} dtk filler dan jeda panjang.",
     "roughCutUnavailable": "Potong rapi butuh MP4 (WebCodecs); browser ini mengekspor WebM.",
     "quality": "Kualitas",
     "quality720": "720p",

@@ -303,6 +303,14 @@
     "copied": "Copied!",
     "copy": "Copy",
     "reason": "Why this clip",
+    "subScores": "AI breakdown",
+    "subScore": {
+      "hook": "Hook",
+      "flow": "Flow",
+      "value": "Value",
+      "emotion": "Emotion"
+    },
+    "brollIdea": "B-roll idea",
     "virality": "Virality",
     "viralityScale": "Virality score 1–100",
     "viralityHint": "Estimated hook potential from audio and text signals. Not a guarantee of views.",
@@ -394,6 +402,7 @@
     "fastHint": "Half resolution — finishes sooner.",
     "roughCut": "Auto rough cut",
     "roughCutHint": "Removes fillers and long pauses. MP4 export only.",
+    "roughCutSaves": "Removes {seconds}s of fillers and long pauses.",
     "roughCutUnavailable": "Rough cut needs MP4 (WebCodecs); this browser exports WebM.",
     "quality": "Quality",
     "quality720": "720p",

@@ -15,6 +15,7 @@ import {
   planBrollPlacements,
   type BrollAssetFile,
 } from "../lib/broll";
+import { findTightenCuts } from "../lib/tightenCuts";
 import StylePicker from "./StylePicker";
 import Icon from "./Icon";
 import type { HighlightClip } from "./Highlights";
@@ -134,6 +135,19 @@ export default function ExportModal({
     clip.visual,
     clip.keywords,
   ]);
+
+  // How much dead air and filler the rough cut would remove from this export,
+  // so the toggle shows a real number instead of a promise.
+  const roughCutSeconds = React.useMemo(() => {
+    if (!roughCut || kind !== "video") return 0;
+    const words = buildWordCues(segments, trimStart, trimEnd);
+    if (!words.length) return 0;
+    return findTightenCuts({
+      words,
+      clipStart: trimStart,
+      clipEnd: trimEnd,
+    }).reduce((sum, range) => sum + (range.end - range.start), 0);
+  }, [roughCut, kind, segments, trimStart, trimEnd]);
 
   function onTrimStart(value: number) {
     setTrimStart(Math.min(Math.max(0, value), trimEnd - 0.5));
@@ -648,7 +662,13 @@ export default function ExportModal({
               />
               <span className="export-toggle-copy">
                 <strong>{t("export.roughCut")}</strong>
-                <span className="muted tiny">{t("export.roughCutHint")}</span>
+                <span className="muted tiny">
+                  {roughCutSeconds >= 0.5
+                    ? t("export.roughCutSaves", {
+                        seconds: roughCutSeconds.toFixed(1),
+                      })
+                    : t("export.roughCutHint")}
+                </span>
               </span>
             </label>
 
