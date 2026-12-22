@@ -79,7 +79,7 @@ export function tokenLimitFor(
 const MAX_TRANSCRIPT_CHARS = 10_000_000;
 const MAX_TRANSCRIPT_SEGMENTS = 200_000;
 const MAX_SEGMENT_CHARS = 20_000;
-const AI_TRANSCRIPT_CHARS = 24_000; // fit one Workers AI prompt; larger transcripts are sampled across the timeline
+const AI_TRANSCRIPT_CHARS = 36_000; // fit one Workers AI prompt; larger transcripts are sampled across the timeline
 
 const WHISPER_MODEL = "@cf/openai/whisper-large-v3-turbo";
 const HIGHLIGHT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
@@ -3749,6 +3749,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           "Never return two clips built on the same idea, the same anecdote, or the same lines. " +
           "Rank moments on hook strength, emotional stakes, practical value, story completeness and quotability. " +
           "Optimize for standalone value: the first spoken line should already intrigue (a question, a number, a bold claim, or direct address), and the clip should end after the payoff, not on a trailing thought. " +
+          "Good clips look like: (a) a question asked and answered inside the clip; (b) a concrete claim with a number or proof; (c) a personal story that reaches a resolution or lesson. " +
+          "Reject clips that: (a) open mid-thought or on a pronoun with no antecedent; (b) only raise a question and never answer it; (c) repeat an idea another clip already covers. " +
           "Skip greetings, channel plugs, intros, and pure filler; if a great moment needs one setup line, include it. " +
           (blockedNow.length
             ? `Do not return clips that overlap these existing time ranges: ${blockedNow
