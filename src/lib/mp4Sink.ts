@@ -200,6 +200,36 @@ export async function createMp4Sink(options: {
 /** Input formats the offline renderer can demux (same set as fastExtract). */
 const OFFLINE_INPUT_FORMATS = [MP4, QTFF, WEBM, MATROSKA, WAVE, OGG, MP3, FLAC];
 
+/**
+ * A decoded b-roll frame, structurally the part of a mediabunny VideoSample
+ * that the drawing code needs. Keeping it structural avoids pulling mediabunny
+ * into the main bundle just for a type.
+ */
+export type OfflineBrollFrame = {
+  displayWidth: number;
+  displayHeight: number;
+  draw(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    sw: number,
+    sh: number,
+    dx: number,
+    dy: number,
+    dw: number,
+    dh: number
+  ): void;
+};
+
+/** One stock overlay: source-time window plus the clip it comes from. */
+export type OfflineBroll = {
+  start: number;
+  end: number;
+  blob: Blob;
+  /** Seconds into the stock clip where the overlay starts. */
+  offset?: number;
+};
+
 export type OfflineMp4Options = {
   /** Original media file. It is decoded locally and never leaves the device. */
   source: Blob;
@@ -216,19 +246,32 @@ export type OfflineMp4Options = {
   cutRanges?: TimeRange[];
   /** Level the audio toward a consistent streaming loudness (default on). */
   normalizeAudio?: boolean;
+  /** Stock overlays drawn over the source, decoded frame-exactly too. */
+  broll?: OfflineBroll[];
   /**
    * Draws one output frame at `mediaTime`. `image` is the decoded frame
    * exposed as a video-like canvas (videoWidth/videoHeight/readyState), so the
-   * existing drawing code can be reused unchanged.
+   * existing drawing code can be reused unchanged. `broll` is the decoded
+   * stock frame active at that time, when an overlay is on.
    */
   drawFrame: (
     mediaTime: number,
-    image: HTMLVideoElement
+    image: HTMLVideoElement,
+    broll?: OfflineBrollFrame | null
   ) => void | Promise<void>;
   onFormat?: (format: ExportFormatInfo) => void;
   onProgress?: (pct: number) => void;
   onWarning?: (code: string) => void;
   signal?: AbortSignal;
+};
+
+type BrollState = {
+  spec: OfflineBroll;
+  input: Input | null;
+  iterator: AsyncIterator<VideoSample> | null;
+  pending: IteratorResult<VideoSample> | null;
+  current: VideoSample | null;
+  failed: boolean;
 };
 
 /**
@@ -257,6 +300,7 @@ export async function renderMp4Offline(
     end,
     cutRanges = [],
     normalizeAudio = true,
+    broll = [],
     drawFrame,
     onFormat,
     onProgress,
@@ -270,6 +314,72 @@ export async function renderMp4Offline(
   if (!(await canEncodeVideo("avc", { width, height, bitrate: videoBitrate }))) {
     return null;
   }
+
+  // Stock overlays decode through their own inputs, lazily, one sample at a
+  // time: memory stays flat even with several b-roll cuts in one export.
+  const brollStates: BrollState[] = broll.map((spec) => ({
+    spec,
+    input: null,
+    iterator: null,
+    pending: null,
+    current: null,
+    failed: false,
+  }));
+
+  const openBroll = async (state: BrollState): Promise<boolean> => {
+    if (state.failed) return false;
+    let brollInput: Input | null = null;
+    try {
+      brollInput = new Input({
+        source: new BlobSource(state.spec.blob),
+        formats: OFFLINE_INPUT_FORMATS,
+      });
+      const track = await brollInput.getPrimaryVideoTrack();
+      if (!track || !(await track.canDecode())) {
+        state.failed = true;
+        brollInput.dispose();
+        return false;
+      }
+      const offset = Math.max(0, state.spec.offset ?? 0);
+      state.input = brollInput;
+      state.iterator = new VideoSampleSink(track).samples(
+        offset,
+        offset + (state.spec.end - state.spec.start)
+      );
+      state.pending = await state.iterator.next();
+      return true;
+    } catch {
+      state.failed = true;
+      try {
+        brollInput?.dispose();
+      } catch {
+        // Already released.
+      }
+      return false;
+    }
+  };
+
+  // The latest decoded stock frame for this output time, or null.
+  const brollFrameAt = async (
+    mediaTime: number
+  ): Promise<VideoSample | null> => {
+    let found: VideoSample | null = null;
+    for (const state of brollStates) {
+      if (mediaTime < state.spec.start || mediaTime >= state.spec.end) continue;
+      if (!state.iterator && !(await openBroll(state))) continue;
+      const assetTime =
+        Math.max(0, state.spec.offset ?? 0) + (mediaTime - state.spec.start);
+      while (state.pending && !state.pending.done) {
+        const next = state.pending.value;
+        if (next.timestamp > assetTime + 1e-6) break;
+        state.current?.close();
+        state.current = next;
+        state.pending = await state.iterator!.next();
+      }
+      if (state.current) found = state.current;
+    }
+    return found;
+  };
 
   let input: Input | null = null;
   let output: Output | null = null;
@@ -449,7 +559,11 @@ export async function renderMp4Offline(
           frameCtx.fillStyle = "#000000";
           frameCtx.fillRect(0, 0, w, h);
         }
-        await drawFrame(frame.mediaTime, image as unknown as HTMLVideoElement);
+        await drawFrame(
+          frame.mediaTime,
+          image as unknown as HTMLVideoElement,
+          await brollFrameAt(frame.mediaTime)
+        );
         await videoSource.add(kept / rate, 1 / rate);
         kept += 1;
         onProgress?.(
@@ -490,6 +604,16 @@ export async function renderMp4Offline(
       input?.dispose();
     } catch {
       // Already released.
+    }
+    for (const state of brollStates) {
+      state.current?.close();
+      if (state.pending && !state.pending.done) state.pending.value.close();
+      await state.iterator?.return(undefined).catch(() => undefined);
+      try {
+        state.input?.dispose();
+      } catch {
+        // Already released.
+      }
     }
   }
 }

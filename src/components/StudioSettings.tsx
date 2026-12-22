@@ -4,6 +4,7 @@ import { useAuth } from "../hooks/useAuth";
 import Icon from "./Icon";
 import StylePicker from "./StylePicker";
 import type { GenSettings } from "./GenerationSettings";
+import type { BrollAssetFile } from "../lib/broll";
 
 type Quota = {
   tokens_remaining: number;
@@ -18,6 +19,10 @@ type Props = {
   quota: Quota;
   onApply: (settings: GenSettings) => void;
   onPickSource: () => void;
+  brollAssets: BrollAssetFile[];
+  onAddBroll: (files: File[]) => void | Promise<void>;
+  onRemoveBroll: (id: string) => void;
+  onUpdateBrollTags: (id: string, tags: string[]) => void;
 };
 
 const ASPECTS: GenSettings["aspect"][] = ["9:16", "1:1", "16:9"];
@@ -28,6 +33,10 @@ export default function StudioSettings({
   quota,
   onApply,
   onPickSource,
+  brollAssets,
+  onAddBroll,
+  onRemoveBroll,
+  onUpdateBrollTags,
 }: Props) {
   const { t } = useLanguage();
   const { user, logout } = useAuth();
@@ -215,6 +224,84 @@ export default function StudioSettings({
             labelId="studio-style-label"
           />
         </div>
+      </section>
+
+      <section className="settings-card settings-broll">
+        <header className="settings-head">
+          <span className="overview-label">
+            {t("studio.settings.broll.title")}
+          </span>
+          <p className="muted tiny">{t("studio.settings.broll.body")}</p>
+        </header>
+
+        <label className="btn btn-glass broll-add">
+          <input
+            type="file"
+            accept="video/*"
+            multiple
+            hidden
+            onChange={(event) => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = "";
+              void onAddBroll(files);
+            }}
+          />
+          <Icon name="upload" size={15} />
+          {t("studio.settings.broll.add")}
+        </label>
+
+        {brollAssets.length === 0 ? (
+          <p className="muted tiny">{t("studio.settings.broll.empty")}</p>
+        ) : (
+          <ul className="broll-list">
+            {brollAssets.map((asset) => (
+              <li className="broll-item" key={asset.id}>
+                <div className="broll-item-head">
+                  <span className="broll-name" title={asset.name}>
+                    {asset.name}
+                  </span>
+                  {asset.duration ? (
+                    <span className="muted tiny mono">
+                      {asset.duration.toFixed(1)}s
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={t("studio.settings.broll.remove")}
+                    onClick={() => onRemoveBroll(asset.id)}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
+                <label className="broll-tags">
+                  <span className="muted tiny">
+                    {t("studio.settings.broll.tags")}
+                  </span>
+                  <input
+                    className="trim-input"
+                    defaultValue={asset.tags.join(", ")}
+                    onBlur={(event) =>
+                      onUpdateBrollTags(
+                        asset.id,
+                        event.target.value
+                          .split(",")
+                          .map((tag) => tag.trim())
+                          .filter(Boolean)
+                      )
+                    }
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                    }}
+                  />
+                </label>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="muted tiny settings-hint">
+          {t("studio.settings.broll.session")}
+        </p>
       </section>
 
       <section className="settings-card settings-limit">

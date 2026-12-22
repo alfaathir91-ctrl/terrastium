@@ -700,6 +700,16 @@
   cursor: pointer;
 }
 
+.export-broll {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.export-broll-idea {
+  margin: 0 0.2rem;
+}
+
 .export-toggle-copy {
   display: flex;
   flex-direction: column;

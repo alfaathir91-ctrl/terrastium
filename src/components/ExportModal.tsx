@@ -11,6 +11,10 @@ import {
   type ExportQuality,
 } from "../lib/exportVideo";
 import type { ExportFormatInfo } from "../lib/mp4Sink";
+import {
+  planBrollPlacements,
+  type BrollAssetFile,
+} from "../lib/broll";
 import StylePicker from "./StylePicker";
 import Icon from "./Icon";
 import type { HighlightClip } from "./Highlights";
@@ -37,6 +41,8 @@ type Props = {
   segments: Segment[];
   aspectRatio?: "9:16" | "1:1" | "16:9";
   initialStyle?: CaptionStyle;
+  /** Stock clips from the studio library; the AI idea decides placement. */
+  brollAssets?: BrollAssetFile[];
   /** Reports the layout actually used, so the clip card can show it. */
   onLayoutDetected?: (layout: LayoutKind) => void;
   onClose: () => void;
@@ -59,6 +65,7 @@ export default function ExportModal({
   segments,
   aspectRatio = "9:16",
   initialStyle = "clean",
+  brollAssets,
   onLayoutDetected,
   onClose,
 }: Props) {
@@ -75,6 +82,7 @@ export default function ExportModal({
   const [offsetX, setOffsetX] = React.useState(0);
   const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
   const [censor, setCensor] = React.useState(false);
+  const [brollOn, setBrollOn] = React.useState(true);
   const [headline, setHeadline] = React.useState(clip.title || "");
   const [cueTexts, setCueTexts] = React.useState<string[] | null>(null);
   const [running, setRunning] = React.useState(false);
@@ -106,6 +114,26 @@ export default function ExportModal({
   React.useEffect(() => {
     setCueTexts(null);
   }, [trimStart, trimEnd, segments]);
+
+  // Stock overlays: the AI's idea and keywords steer which asset matches, the
+  // transcript decides where it is allowed to appear.
+  const brollPlacements = React.useMemo(() => {
+    if (!brollOn || !brollAssets?.length) return [];
+    return planBrollPlacements(segments, brollAssets, {
+      clipStart: trimStart,
+      clipEnd: trimEnd,
+      visual: clip.visual,
+      keywords: clip.keywords,
+    });
+  }, [
+    brollOn,
+    brollAssets,
+    segments,
+    trimStart,
+    trimEnd,
+    clip.visual,
+    clip.keywords,
+  ]);
 
   function onTrimStart(value: number) {
     setTrimStart(Math.min(Math.max(0, value), trimEnd - 0.5));
@@ -206,6 +234,21 @@ export default function ExportModal({
         offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
         tightenCuts: kind === "video" && roughCut,
+        broll: brollPlacements.flatMap((placement) => {
+          const asset = brollAssets?.find(
+            (item) => item.id === placement.assetId
+          );
+          return asset
+            ? [
+                {
+                  start: placement.start,
+                  end: placement.end,
+                  blob: asset.blob,
+                  offset: placement.offset,
+                },
+              ]
+            : [];
+        }),
         layout: kind === "video" ? layoutMode : undefined,
         onLayout: (item) => {
           setDetectedLayout(item);
@@ -620,6 +663,34 @@ export default function ExportModal({
                 <strong>{t("export.censor")}</strong>
               </span>
             </label>
+
+            {brollAssets && brollAssets.length > 0 && (
+              <div className="export-broll">
+                <label className="export-toggle">
+                  <input
+                    type="checkbox"
+                    checked={brollOn}
+                    onChange={(event) => setBrollOn(event.target.checked)}
+                    disabled={running}
+                  />
+                  <span className="export-toggle-copy">
+                    <strong>{t("export.broll")}</strong>
+                    <span className="muted tiny">
+                      {brollPlacements.length
+                        ? t("export.brollCount", {
+                            count: brollPlacements.length,
+                          })
+                        : t("export.brollNone")}
+                    </span>
+                  </span>
+                </label>
+                {brollOn && clip.visual ? (
+                  <p className="muted tiny export-broll-idea">
+                    {t("export.brollIdea", { idea: clip.visual })}
+                  </p>
+                ) : null}
+              </div>
+            )}
           </div>
         </details>
 

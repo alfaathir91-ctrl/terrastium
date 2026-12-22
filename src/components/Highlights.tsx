@@ -17,6 +17,15 @@ export type HighlightClip = {
   virality: number;
   emoji: string;
   keywords: string[];
+  /** Short b-roll idea from the AI. */
+  visual?: string;
+  /** AI breakdown of the clip's score, when the model returned it. */
+  subScores?: {
+    hook?: number;
+    flow?: number;
+    value?: number;
+    emotion?: number;
+  };
   signals?: string[];
   origin?: "ai" | "heuristic";
 };

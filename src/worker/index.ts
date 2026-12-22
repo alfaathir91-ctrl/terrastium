@@ -1156,6 +1156,8 @@ type ClipCandidate = {
   virality: number;
   emoji: string;
   keywords: string[];
+  /** Short b-roll idea (what to show on screen), when the model suggests one. */
+  visual?: string;
   signals: string[];
   origin: ClipOrigin;
   /** Model or local sub-scores when available; never required by callers. */
@@ -1753,6 +1755,7 @@ function buildCandidate(params: {
   reason?: string;
   emoji?: string;
   keywords?: string[];
+  visual?: string;
   subScores?: ClipSubScores;
 }): ClipCandidate {
   return {
@@ -1771,6 +1774,9 @@ function buildCandidate(params: {
     keywords: params.keywords?.length
       ? params.keywords.slice(0, 5)
       : topKeywords(params.text, 5),
+    ...(cleanText(params.visual, 80)
+      ? { visual: cleanText(params.visual, 80) }
+      : {}),
     signals: params.tags.slice(0, 4),
     origin: params.origin,
     ...(params.subScores ? { subScores: params.subScores } : {}),
@@ -2371,6 +2377,7 @@ export function normalizeClips(
         reason: item?.reason ?? meta?.reason,
         emoji: item?.emoji ?? meta?.emoji,
         keywords,
+        visual: item?.visual ?? meta?.visual,
         subScores: mergedSubScores,
       })
     );
@@ -3856,6 +3863,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
                 emotion_score: { type: "number" },
                 emoji: { type: "string" },
                 keywords: { type: "array", items: { type: "string" } },
+                visual: { type: "string" },
               },
               required: [
                 "start",
@@ -3933,7 +3941,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           'Example: {"clips":[{"candidate_id":1,"start":0,"end":25,"title":"...","hook":"...","reason":"...","virality_score":75,"hook_score":80,"flow_score":70,"value_score":72,"emotion_score":55,"emoji":"🔥","keywords":["kata","kunci"]}]}. ' +
           "title max 60 chars, hook max 100 chars, reason max 120 chars. " +
           "virality_score is 0-100 and must be calibrated: 90+ only for exceptional clips. " +
-          "emoji is a single emoji. keywords is up to 5 short words copied from the transcript." +
+          "emoji is a single emoji. keywords is up to 5 short words copied from the transcript. " +
+          "visual is a 2-5 word b-roll idea for this clip (what to show on screen, e.g. 'laptop typing at night'), written in the transcript's language." +
           silenceGuidance +
           sceneGuidance +
           visualGuidance +

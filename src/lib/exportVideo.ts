@@ -6,7 +6,11 @@ import {
   type LayoutMode,
   type LayoutSample,
 } from "./layoutEngine";
-import type { ExportFormatInfo, Mp4Sink } from "./mp4Sink";
+import type {
+  ExportFormatInfo,
+  Mp4Sink,
+  OfflineBrollFrame,
+} from "./mp4Sink";
 import { findTightenCuts, type CutRange } from "./tightenCuts";
 import { maskProfanity, normalizeCaptionText } from "./captionText";
 
@@ -152,6 +156,16 @@ type Segment = {
   words?: Array<{ word: string; start: number; end: number }>;
 };
 
+/** One stock overlay drawn over the clip, in source-timeline seconds. */
+export type BrollOverlay = {
+  start: number;
+  end: number;
+  /** The stock clip itself; it never leaves the device. */
+  blob: Blob;
+  /** Seconds into the stock clip where the overlay starts. */
+  offset?: number;
+};
+
 export type ExportOptions = {
   sourceUrl: string;
   /**
@@ -169,6 +183,8 @@ export type ExportOptions = {
   wordCues?: WordCue[];
   /** Rough-cut filler words and long pauses on export (MP4 path only). */
   tightenCuts?: boolean;
+  /** Stock b-roll overlays (already placed on the source timeline). */
+  broll?: BrollOverlay[];
   style: CaptionStyle;
   captionOptions?: Partial<CaptionOptions>;
   title?: string;
@@ -4191,6 +4207,41 @@ export function drawCaptionPreview(
   });
 }
 
+/**
+ * Draws a stock overlay as a full-frame cover crop. The source is either a
+ * live video element (realtime export) or a decoded VideoSample (offline MP4
+ * export), both exposing a size and a draw path.
+ */
+function drawBrollCover(
+  ctx: CanvasRenderingContext2D,
+  source: HTMLVideoElement | OfflineBrollFrame,
+  width: number,
+  height: number,
+  alpha: number
+) {
+  const isFrame = typeof (source as OfflineBrollFrame).draw === "function";
+  const sw = isFrame
+    ? (source as OfflineBrollFrame).displayWidth
+    : (source as HTMLVideoElement).videoWidth;
+  const sh = isFrame
+    ? (source as OfflineBrollFrame).displayHeight
+    : (source as HTMLVideoElement).videoHeight;
+  if (!sw || !sh) return;
+  const scale = Math.max(width / sw, height / sh);
+  const dw = sw * scale;
+  const dh = sh * scale;
+  const dx = (width - dw) / 2;
+  const dy = (height - dh) / 2;
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  if (isFrame) {
+    (source as OfflineBrollFrame).draw(ctx, 0, 0, sw, sh, dx, dy, dw, dh);
+  } else {
+    ctx.drawImage(source as HTMLVideoElement, dx, dy, dw, dh);
+  }
+  ctx.restore();
+}
+
 export async function exportClip(
   options: ExportOptions
 ): Promise<{ blob: Blob; mime: string }> {
@@ -4204,6 +4255,7 @@ export async function exportClip(
     cues,
     wordCues,
     tightenCuts = false,
+    broll = [],
     style,
     captionOptions,
     title,
@@ -4302,6 +4354,12 @@ export async function exportClip(
   let lastLayoutReported: LayoutKind | null = null;
   let lastFacecamBox: FaceBox | null = null;
   let faceTimer = 0;
+  // Live b-roll elements for the realtime path; empty in the offline path.
+  let brollVideos: Array<{
+    overlay: BrollOverlay;
+    video: HTMLVideoElement;
+    url: string;
+  }> = [];
 
   const cleanup = () => {
     if (raf) window.cancelAnimationFrame(raf);
@@ -4319,6 +4377,16 @@ export async function exportClip(
     } catch {
       // ignore
     }
+    for (const entry of brollVideos) {
+      try {
+        entry.video.pause();
+      } catch {
+        // ignore
+      }
+      entry.video.removeAttribute("src");
+      URL.revokeObjectURL(entry.url);
+    }
+    brollVideos = [];
     canvasStream?.getTracks().forEach((track) => track.stop());
     mediaStream?.getTracks().forEach((track) => track.stop());
     audioStream?.getTracks().forEach((track) => track.stop());
@@ -4463,7 +4531,7 @@ export async function exportClip(
       );
     };
 
-    const drawFrame = async () => {
+    const drawFrame = async (brollFrame?: OfflineBrollFrame | null) => {
       // The offline renderer sets virtualFrame: draw the decoded frame at its
       // exact media time instead of whatever the live element shows.
       const time = virtualFrame ? virtualFrame.time : media.currentTime;
@@ -4646,6 +4714,51 @@ export async function exportClip(
         ctx.fillRect(0, height * 0.55, width, height * 0.45);
       }
 
+      // B-roll: stock footage covers the frame with a short crossfade on both
+      // edges. Captions and the title stay on top of it.
+      if (broll.length || brollVideos.length) {
+        for (const entry of brollVideos) {
+          const active =
+            time >= entry.overlay.start && time < entry.overlay.end;
+          if (!active) {
+            if (!entry.video.paused) entry.video.pause();
+            continue;
+          }
+          const target =
+            (entry.overlay.offset ?? 0) + (time - entry.overlay.start);
+          try {
+            if (
+              entry.video.readyState >= 2 &&
+              Math.abs(entry.video.currentTime - target) > 0.3
+            ) {
+              entry.video.currentTime = target;
+            }
+            if (entry.video.paused) {
+              void entry.video.play().catch(() => undefined);
+            }
+          } catch {
+            // A stock clip that cannot play is simply left out.
+          }
+        }
+        const overlay = broll.find(
+          (item) => time >= item.start - 0.001 && time < item.end
+        );
+        if (overlay) {
+          const fade = Math.min(
+            1,
+            Math.max(0, (time - overlay.start) / 0.25),
+            Math.max(0, (overlay.end - time) / 0.25)
+          );
+          const live = brollVideos.find(
+            (entry) => entry.overlay === overlay
+          )?.video;
+          const source = brollFrame ?? live;
+          if (source && fade > 0.001) {
+            drawBrollCover(ctx, source, width, height, fade);
+          }
+        }
+      }
+
       if (title && time - start < 3) {
         ctx.font = '700 30px system-ui, "Segoe UI", Arial, sans-serif';
         ctx.textAlign = "left";
@@ -4750,14 +4863,20 @@ export async function exportClip(
           start,
           end,
           cutRanges,
+          broll: broll.map((item) => ({
+            start: item.start,
+            end: item.end,
+            blob: item.blob,
+            offset: item.offset,
+          })),
           onFormat,
           onWarning,
           onProgress,
           signal,
-          drawFrame: async (mediaTime, image) => {
+          drawFrame: async (mediaTime, image, stockFrame) => {
             virtualFrame = { time: mediaTime, video: image };
             try {
-              await drawFrame();
+              await drawFrame(stockFrame);
             } finally {
               virtualFrame = null;
             }
@@ -4786,6 +4905,21 @@ export async function exportClip(
         lastLayoutReported = null;
         lastFacecamBox = null;
       }
+    }
+
+    // Realtime fallback (or realtime-only source): the stock clips play in
+    // hidden muted elements and are drawn by the same overlay code.
+    if (kind === "video" && broll.length) {
+      brollVideos = broll.map((overlay) => {
+        const video = document.createElement("video");
+        const url = URL.createObjectURL(overlay.blob);
+        video.src = url;
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "auto";
+        video.load();
+        return { overlay, video, url };
+      });
     }
 
     let frameBusy = false;

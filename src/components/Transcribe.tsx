@@ -13,6 +13,10 @@ import ExportMultiModal from "./ExportMultiModal";
 import ClipPreviewModal from "./ClipPreviewModal";
 import type { GenSettings } from "./GenerationSettings";
 import { CAPTION_STYLES } from "../lib/exportVideo";
+import {
+  assetTagsFromName,
+  type BrollAssetFile,
+} from "../lib/broll";
 import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
@@ -301,6 +305,8 @@ export default function Transcribe() {
   const [clipLayouts, setClipLayouts] = React.useState<Record<string, string>>(
     {}
   );
+  const [brollAssets, setBrollAssets] = React.useState<BrollAssetFile[]>([]);
+  const brollUrlsRef = React.useRef<string[]>([]);
   const [genSettings, setGenSettings] =
     React.useState<GenSettings>(loadGenSettings);
   const [regenerateCount, setRegenerateCount] = React.useState(0);
@@ -328,6 +334,63 @@ export default function Transcribe() {
       // Storage unavailable; settings still apply for this session.
     }
   }, [genSettings]);
+
+  // Stock b-roll library. Files stay on the device and live for this session;
+  // tags come from the file name and can be edited to match what is said.
+  const addBrollFiles = React.useCallback(async (files: File[]) => {
+    const added: BrollAssetFile[] = [];
+    for (const file of files) {
+      if (!file.type.startsWith("video/")) continue;
+      const url = URL.createObjectURL(file);
+      brollUrlsRef.current.push(url);
+      const duration = await new Promise<number | undefined>((resolve) => {
+        const probe = document.createElement("video");
+        probe.preload = "metadata";
+        probe.onloadedmetadata = () => {
+          resolve(Number.isFinite(probe.duration) ? probe.duration : undefined);
+          probe.src = "";
+        };
+        probe.onerror = () => resolve(undefined);
+        probe.src = url;
+      });
+      added.push({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: file.name,
+        tags: assetTagsFromName(file.name),
+        duration,
+        blob: file,
+        url,
+      });
+    }
+    if (added.length) setBrollAssets((prev) => [...prev, ...added]);
+  }, []);
+
+  const removeBrollAsset = React.useCallback((id: string) => {
+    setBrollAssets((prev) => {
+      const target = prev.find((asset) => asset.id === id);
+      if (target?.url) {
+        URL.revokeObjectURL(target.url);
+        brollUrlsRef.current = brollUrlsRef.current.filter(
+          (url) => url !== target.url
+        );
+      }
+      return prev.filter((asset) => asset.id !== id);
+    });
+  }, []);
+
+  const updateBrollTags = React.useCallback((id: string, tags: string[]) => {
+    setBrollAssets((prev) =>
+      prev.map((asset) => (asset.id === id ? { ...asset, tags } : asset))
+    );
+  }, []);
+
+  React.useEffect(
+    () => () => {
+      for (const url of brollUrlsRef.current) URL.revokeObjectURL(url);
+      brollUrlsRef.current = [];
+    },
+    []
+  );
 
   const maxRequestSeconds = quota?.max_request_seconds ?? 300;
   const maxRequestBytes = quota?.max_bytes ?? 5 * 1024 * 1024;
@@ -2264,6 +2327,10 @@ export default function Transcribe() {
                 <StudioSettings
                   settings={genSettings}
                   quota={quota}
+                  brollAssets={brollAssets}
+                  onAddBroll={addBrollFiles}
+                  onRemoveBroll={removeBrollAsset}
+                  onUpdateBrollTags={updateBrollTags}
                   onApply={(next) => {
                     setGenSettings(next);
                     if (
@@ -2293,6 +2360,7 @@ export default function Transcribe() {
           segments={result?.segments ?? []}
           aspectRatio={genSettings.aspect}
           initialStyle={genSettings.style}
+          brollAssets={brollAssets}
           onLayoutDetected={(layout) =>
             setClipLayouts((prev) => ({
               ...prev,

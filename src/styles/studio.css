@@ -2089,6 +2089,59 @@
   padding: 1rem 1.1rem;
 }
 
+.studio-panel .settings-broll .broll-add {
+  margin: 0 1.1rem 0.8rem;
+}
+
+.broll-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0 1.1rem 0.8rem;
+  padding: 0;
+  list-style: none;
+}
+
+.broll-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+}
+
+.broll-item-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.broll-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.78rem;
+}
+
+.broll-tags {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.broll-tags .trim-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-broll > p.muted {
+  margin: 0 1.1rem 0.9rem;
+}
+
 .studio-panel .settings-quota-row {
   padding: 1rem 1.1rem;
 }
