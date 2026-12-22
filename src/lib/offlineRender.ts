@@ -194,6 +194,45 @@ export function cutDurationBefore(
   return Math.max(0, total);
 }
 
+export type AudioLevel = {
+  /** RMS amplitude in 0..1 (linear). */
+  rms: number;
+  /** Absolute peak amplitude in 0..1 (linear). */
+  peak: number;
+};
+
+export type AudioGainOptions = {
+  /** Target RMS level (linear). Defaults to -16 dBFS. */
+  targetRms?: number;
+  /** Highest allowed peak after gain. Defaults to 0.89 (-1 dBFS). */
+  ceiling?: number;
+  /** Maximum boost. Defaults to 4x (+12 dB). */
+  maxGain?: number;
+};
+
+/**
+ * Gain that brings a clip's speech closer to a consistent streaming level.
+ * Quiet recordings are lifted, loud ones are lowered, and the peak ceiling
+ * always wins so the boost never clips. Silence stays untouched.
+ */
+export function audioGainForLevel(
+  level: AudioLevel,
+  options: AudioGainOptions = {}
+): number {
+  const targetRms = options.targetRms ?? 0.158; // about -16 dBFS
+  const ceiling = options.ceiling ?? 0.89; // about -1 dBFS
+  const maxGain = options.maxGain ?? 4;
+  const rms = Number.isFinite(level?.rms) ? Math.max(0, level.rms) : 0;
+  const peak = Number.isFinite(level?.peak) ? Math.max(0, level.peak) : 0;
+  if (rms < 1e-5 || peak < 1e-5) return 1;
+  const wanted = targetRms / rms;
+  const headroom = ceiling / peak;
+  // The peak ceiling wins over the target, and the floor keeps extreme
+  // loudness from being crushed by a single noisy sample.
+  const gain = Math.min(wanted, headroom, maxGain);
+  return Math.max(0.25, Math.min(maxGain, gain));
+}
+
 /** `range` minus the cuts, as the list of kept pieces (in order). */
 export function subtractRanges(
   range: TimeRange,

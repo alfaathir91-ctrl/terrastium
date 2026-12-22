@@ -184,13 +184,22 @@ export class LayoutPlanner {
     this.pendingConfidence = Math.max(this.pendingConfidence, decision.confidence);
     const held = t - this.currentSince;
     const sustained = t - this.pendingSince;
+    // Before the first switch the planner may have committed a neutral
+    // fallback ("fit" while the first face is still being detected), so it
+    // settles faster in the opening seconds instead of letterboxing a couple
+    // of seconds of every clip.
+    const warmup = this.entries.length === 0 && t < 4;
+    const minHold = warmup ? Math.min(this.minHold, 1) : this.minHold;
+    const pendingHold = warmup
+      ? Math.min(this.pendingHold, 0.6)
+      : this.pendingHold;
     // A hard scene cut is a natural place to change framing, so it may switch
     // sooner when the evidence is strong; otherwise both holds must pass.
     const sceneSwitch =
       t - this.lastSceneCut <= 1 &&
       this.pendingConfidence >= 0.7 &&
       held >= 1.2;
-    if ((sustained >= this.pendingHold && held >= this.minHold) || sceneSwitch) {
+    if ((sustained >= pendingHold && held >= minHold) || sceneSwitch) {
       this.commit(decision.layout, t, this.pendingSince);
     }
   }

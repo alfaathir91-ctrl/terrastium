@@ -143,6 +143,18 @@ test("gameplay seam sits between the panels for vertical output", () => {
   assert.equal(layoutCaptionY("gameplay", 0.82, 720, 1280), seam);
 });
 
+test("planner settles a neutral opening layout quickly once a face appears", () => {
+  const p = new LayoutPlanner({ minHold: 2.4, pendingHold: 1.4 });
+  // First sample has no face yet: landscape fallback is fit.
+  p.update({ ...base, t: 0, landscape: true });
+  assert.equal(p.layout, "fit");
+  // A face is detected right after: it should not letterbox for 2.4s.
+  for (let t = 0.2; t <= 1.2; t += 0.2) {
+    p.update({ ...base, t, faces: 1, speaking: 1, landscape: true });
+  }
+  assert.equal(p.layout, "fill");
+});
+
 test("finalize is idempotent and reset clears the plan and layout", () => {
   const p = new LayoutPlanner({ minHold: 1, pendingHold: 0.4 });
   for (let t = 0; t < 3; t += 0.1) p.update({ ...base, t, faces: 1, speaking: 1 });

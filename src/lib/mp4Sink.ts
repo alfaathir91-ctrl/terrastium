@@ -19,16 +19,18 @@ import {
   WEBM,
   canEncodeAudio,
   canEncodeVideo,
-  type AudioSample,
+  AudioSample,
   type VideoSample,
 } from "mediabunny";
 import {
+  audioGainForLevel,
   cutDurationBefore,
   isTimeInRanges,
   mergeCutRanges,
   planFrames,
   snapCutRanges,
   subtractRanges,
+  type AudioLevel,
   type TimeRange,
 } from "./offlineRender";
 
@@ -212,6 +214,8 @@ export type OfflineMp4Options = {
   end: number;
   /** Source-time ranges to drop (rough cuts); snapped to whole frames. */
   cutRanges?: TimeRange[];
+  /** Level the audio toward a consistent streaming loudness (default on). */
+  normalizeAudio?: boolean;
   /**
    * Draws one output frame at `mediaTime`. `image` is the decoded frame
    * exposed as a video-like canvas (videoWidth/videoHeight/readyState), so the
@@ -252,6 +256,7 @@ export async function renderMp4Offline(
     start,
     end,
     cutRanges = [],
+    normalizeAudio = true,
     drawFrame,
     onFormat,
     onProgress,
@@ -357,6 +362,18 @@ export async function renderMp4Offline(
     // Audio first: encoded audio packets are small, while encoding video first
     // would make the muxer hold the whole video in memory waiting to interleave.
     if (audioSource && audioTrack) {
+      // Measure the clip once before encoding so quiet recordings can be
+      // lifted and loud ones tamed without clipping. A failed measurement
+      // falls back to the original level, never to a broken export.
+      let audioGain = 1;
+      if (normalizeAudio) {
+        try {
+          const level = await measureAudioLevel(audioTrack, start, end);
+          audioGain = audioGainForLevel(level);
+        } catch {
+          audioGain = 1;
+        }
+      }
       const audioSink = new AudioSampleSink(audioTrack);
       // Start one second early so a sample overlapping the clip start is
       // decoded too; addOfflineAudioSample trims it back to the window.
@@ -370,6 +387,7 @@ export async function renderMp4Offline(
             start,
             end,
             cuts,
+            gain: audioGain,
           });
         } finally {
           sample.close();
@@ -478,12 +496,18 @@ export async function renderMp4Offline(
 
 /**
  * Trims one decoded audio sample to the clip window, removes the rough-cut
- * ranges and re-times the kept pieces onto the export clock.
+ * ranges, applies the level gain and re-times the kept pieces onto the export
+ * clock.
  */
 async function addOfflineAudioSample(
   sample: AudioSample,
   source: AudioSampleSource,
-  { start, end, cuts }: { start: number; end: number; cuts: TimeRange[] }
+  {
+    start,
+    end,
+    cuts,
+    gain = 1,
+  }: { start: number; end: number; cuts: TimeRange[]; gain?: number }
 ) {
   const sampleRate = sample.sampleRate;
   const from = Math.max(sample.timestamp, start);
@@ -506,13 +530,102 @@ async function addOfflineAudioSample(
     );
     if (last <= first) continue;
     const trimmed = sample.trim(first, last);
+    const leveled =
+      Math.abs(gain - 1) > 0.001 ? scaleAudioSample(trimmed, gain) : null;
     try {
-      trimmed.setTimestamp(
+      const output = leveled ?? trimmed;
+      output.setTimestamp(
         Math.max(0, piece.start - start - cutDurationBefore(piece.start, cuts))
       );
-      await source.add(trimmed);
+      await source.add(output);
     } finally {
+      leveled?.close();
       trimmed.close();
     }
+  }
+}
+
+/**
+ * Measures RMS and peak amplitude inside the clip window. This is a light
+ * loudness estimate (not an EBU R128 meter): enough to level speech between
+ * exports without adding a limiter or changing the character of the audio.
+ */
+async function measureAudioLevel(
+  audioTrack: any,
+  start: number,
+  end: number
+): Promise<AudioLevel> {
+  const sink = new AudioSampleSink(audioTrack);
+  let sumSquares = 0;
+  let count = 0;
+  let peak = 0;
+  for await (const sample of sink.samples(Math.max(0, start - 1), end)) {
+    try {
+      const frames = sample.numberOfFrames;
+      const channels = sample.numberOfChannels;
+      const first = Math.max(
+        0,
+        Math.ceil((start - sample.timestamp) * sample.sampleRate)
+      );
+      const last = Math.min(
+        frames,
+        Math.floor((end - sample.timestamp) * sample.sampleRate)
+      );
+      const length = last - first;
+      if (length <= 0) continue;
+      for (let channel = 0; channel < channels; channel++) {
+        const plane = new Float32Array(length);
+        sample.copyTo(plane, {
+          planeIndex: channel,
+          format: "f32-planar",
+          frameOffset: first,
+          frameCount: length,
+        });
+        for (let i = 0; i < length; i++) {
+          const value = plane[i];
+          sumSquares += value * value;
+          const abs = Math.abs(value);
+          if (abs > peak) peak = abs;
+        }
+      }
+      count += length * channels;
+    } finally {
+      sample.close();
+    }
+  }
+  return {
+    rms: count > 0 ? Math.sqrt(sumSquares / count) : 0,
+    peak,
+  };
+}
+
+/** Returns a gained copy of a sample, or null when it cannot be created. */
+function scaleAudioSample(sample: AudioSample, gain: number): AudioSample | null {
+  try {
+    const channels = sample.numberOfChannels;
+    const frames = sample.numberOfFrames;
+    if (!channels || !frames) return null;
+    const data = new Float32Array(frames * channels);
+    for (let channel = 0; channel < channels; channel++) {
+      const plane = new Float32Array(frames);
+      sample.copyTo(plane, {
+        planeIndex: channel,
+        format: "f32-planar",
+      });
+      const offset = channel * frames;
+      for (let i = 0; i < frames; i++) {
+        const value = plane[i] * gain;
+        data[offset + i] = value > 1 ? 1 : value < -1 ? -1 : value;
+      }
+    }
+    return new AudioSample({
+      data,
+      format: "f32-planar",
+      numberOfChannels: channels,
+      sampleRate: sample.sampleRate,
+      timestamp: sample.timestamp,
+    });
+  } catch {
+    return null;
   }
 }

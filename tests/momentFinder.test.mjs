@@ -5,12 +5,15 @@ import {
   applyQualityFloor,
   applyRerank,
   bestHookSentence,
+  candidatePromptLines,
   clipSubScores,
   heuristicClips,
   hookStrength,
   normalizeClips,
   openingHookScore,
+  parseClipSubScores,
   rankClips,
+  subScoreComposite,
   tokenLimitFor,
   topicSpanBonus,
 } from "../.test-build/worker.mjs";
@@ -452,4 +455,136 @@ test("quality floor drops weak clips but always keeps one", () => {
     ["a", "c"]
   );
   assert.equal(applyQualityFloor([candidate(0, 20, "solo", 10)]).length, 1);
+});
+
+test("subScoreComposite follows weights and renormalises partial replies", () => {
+  assert.equal(
+    subScoreComposite({ hook: 80, flow: 70, value: 60, emotion: 50 }),
+    Math.round(80 * 0.35 + 70 * 0.3 + 60 * 0.25 + 50 * 0.1)
+  );
+  assert.equal(subScoreComposite({ hook: 80, flow: 60 }), 71);
+  assert.equal(subScoreComposite(null), null);
+  assert.equal(subScoreComposite({}), null);
+});
+
+test("parseClipSubScores reads clip fields and falls back to the parent", () => {
+  assert.deepEqual(
+    parseClipSubScores({
+      hook_score: 88,
+      flowScore: "70",
+      value_score: 120,
+      emotion_score: -4,
+    }),
+    { hook: 88, flow: 70, value: 100, emotion: 0 }
+  );
+  assert.deepEqual(parseClipSubScores({}, { scores: { hook: 60 } }), { hook: 60 });
+  assert.equal(parseClipSubScores({}, {}), null);
+});
+
+test("candidatePromptLines numbers candidates with times and opening line", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+    { start: 4, end: 8, text: "Ternyata masalahnya bukan modal." },
+    { start: 20, end: 24, text: "Ini rahasia yang jarang dibahas." },
+  ];
+  const lines = candidatePromptLines(
+    [candidate(0, 8, "a", 78), candidate(20, 24, "b", 64)],
+    segments,
+    2
+  );
+  assert.equal(lines.length, 2);
+  assert.match(lines[0], /^1\. 0-8s \(8s, score 78\) "Kenapa 90%/);
+  assert.match(lines[1], /^2\. 20-24s \(4s, score 64\) "Ini rahasia/);
+});
+
+test("normalizeClips honours candidate_id and rejects unrelated windows", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Oke kita mulai dari pembahasan santai hari ini." },
+    { start: 4, end: 8, text: "Sebelum itu saya cerita sedikit dulu." },
+    { start: 10, end: 14, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+    { start: 14, end: 18, text: "Ternyata masalahnya bukan modal." },
+    { start: 18, end: 22, text: "Kuncinya adalah konsistensi kecil setiap hari." },
+    { start: 22, end: 26, text: "Itu yang paling terbukti." },
+    { start: 40, end: 44, text: "Bagian lain yang sama sekali tidak terkait." },
+  ];
+  const anchor = candidate(10, 26, "Kebiasaan", 70);
+  // The model picks candidate 1 but pastes a timestamp from somewhere else:
+  // the candidate window must win.
+  const raw = JSON.stringify({
+    clips: [
+      {
+        candidate_id: 1,
+        start: 40,
+        end: 46,
+        title: "Kebiasaan",
+        virality_score: 80,
+      },
+    ],
+  });
+  const out = normalizeClips(
+    raw,
+    segments,
+    60,
+    1,
+    { min: 10, max: 45 },
+    [],
+    [],
+    [],
+    [anchor]
+  );
+  assert.equal(out.length, 1);
+  assert.ok(out[0].start >= 10 && out[0].end <= 26, `${out[0].start}-${out[0].end}`);
+  assert.equal(out[0].subScores?.hook, clipSubScores(segments, out[0].start, out[0].end).hook);
+});
+
+test("normalizeClips uses model sub-scores when virality_score is omitted", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+    { start: 4, end: 8, text: "Ternyata masalahnya bukan modal, tapi konsistensi." },
+    { start: 8, end: 12, text: "Mulai dari satu langkah kecil setiap hari." },
+  ];
+  const raw = JSON.stringify({
+    clips: [
+      {
+        start: 0,
+        end: 12,
+        title: "Kebiasaan",
+        hook_score: 90,
+        flow_score: 80,
+        value_score: 70,
+        emotion_score: 60,
+      },
+    ],
+  });
+  const out = normalizeClips(raw, segments, 12, 1, { min: 8, max: 30 });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].subScores.hook, 90);
+  assert.equal(out[0].subScores.emotion, 60);
+  // The composite (80) is blended with the local signal nudge, so it lands
+  // near 80 instead of the flat fallback score.
+  assert.ok(out[0].virality >= 70 && out[0].virality <= 90, `score ${out[0].virality}`);
+});
+
+test("rankClips keeps at most one clip per topic when topics outnumber picks", () => {
+  const block = (base, words, question) => [
+    { start: base, end: base + 4, text: question },
+    { start: base + 4, end: base + 8, text: `Ternyata ${words} butuh langkah kecil setiap hari.` },
+    { start: base + 8, end: base + 12, text: `Itu sebabnya ${words} sangat penting.` },
+  ];
+  const segments = [
+    ...block(0, "alpha beta gamma", "Kenapa alpha beta gamma selalu gagal?"),
+    ...block(16, "omega sigma tau", "Kenapa omega sigma tau selalu gagal?"),
+    ...block(32, "kappa lambda mu", "Kenapa kappa lambda mu selalu gagal?"),
+  ];
+  const clips = [
+    candidate(0, 12, "Alpha satu", 95),
+    candidate(16, 28, "Omega satu", 80),
+    candidate(32, 44, "Kappa satu", 75),
+    candidate(4, 16, "Alpha dua", 90),
+  ];
+  const kept = rankClips(clips, 3, [], segments);
+  assert.equal(kept.length, 3);
+  const topicOf = (clip) => (clip.start < 16 ? 0 : clip.start < 32 ? 1 : 2);
+  const topics = kept.map(topicOf);
+  assert.equal(new Set(topics).size, 3, `expected 3 topics, got ${topics}`);
 });

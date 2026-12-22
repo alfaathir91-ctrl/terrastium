@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  audioGainForLevel,
   cutDurationBefore,
   isTimeInRanges,
   mergeCutRanges,
@@ -121,4 +122,26 @@ test("subtracts cuts from an audio range", () => {
   assert.deepEqual(subtractRanges({ start: 2.5, end: 6 }, [{ start: 2, end: 3 }, { start: 5, end: 7 }]), [
     { start: 3, end: 5 },
   ]);
+});
+
+test("audio gain lifts quiet speech toward the target level", () => {
+  const gain = audioGainForLevel({ rms: 0.04, peak: 0.2 });
+  assert.ok(gain > 3 && gain <= 4, `gain ${gain}`);
+  assert.ok(Math.abs(gain * 0.04 - 0.158) < 0.01);
+});
+
+test("audio gain respects the peak ceiling and the boost cap", () => {
+  // Loud peaks cap the gain even when RMS is low.
+  const capped = audioGainForLevel({ rms: 0.05, peak: 0.8 });
+  assert.ok(Math.abs(capped - 0.89 / 0.8) < 1e-6, `gain ${capped}`);
+  // Very quiet input never boosts more than 4x.
+  const maxed = audioGainForLevel({ rms: 0.001, peak: 0.01 });
+  assert.equal(maxed, 4);
+});
+
+test("audio gain tames loud clips and leaves silence alone", () => {
+  const loud = audioGainForLevel({ rms: 0.5, peak: 0.9 });
+  assert.ok(loud < 0.5 && loud > 0.25, `gain ${loud}`);
+  assert.equal(audioGainForLevel({ rms: 0, peak: 0 }), 1);
+  assert.equal(audioGainForLevel({ rms: 0.158, peak: 0.5 }), 1);
 });

@@ -1140,6 +1140,13 @@ function extractClipObjects(raw: string) {
 type ClipRange = { min: number; max: number };
 type ClipOrigin = "ai" | "heuristic";
 
+type ClipSubScores = {
+  hook?: number;
+  flow?: number;
+  value?: number;
+  emotion?: number;
+};
+
 type ClipCandidate = {
   start: number;
   end: number;
@@ -1151,6 +1158,8 @@ type ClipCandidate = {
   keywords: string[];
   signals: string[];
   origin: ClipOrigin;
+  /** Model or local sub-scores when available; never required by callers. */
+  subScores?: ClipSubScores;
 };
 
 type TimeRange = { start: number; end: number };
@@ -1744,6 +1753,7 @@ function buildCandidate(params: {
   reason?: string;
   emoji?: string;
   keywords?: string[];
+  subScores?: ClipSubScores;
 }): ClipCandidate {
   return {
     start: Math.round(params.start * 10) / 10,
@@ -1763,7 +1773,86 @@ function buildCandidate(params: {
       : topKeywords(params.text, 5),
     signals: params.tags.slice(0, 4),
     origin: params.origin,
+    ...(params.subScores ? { subScores: params.subScores } : {}),
   };
+}
+
+function scorePart(value: unknown): number | undefined {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return undefined;
+  return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+/** Reads the model's optional 0-100 sub-scores from either clip or parent. */
+export function parseClipSubScores(
+  item: any,
+  meta: any = null
+): ClipSubScores | null {
+  const read = (key: string) =>
+    scorePart(
+      item?.[`${key}_score`] ??
+        item?.[`${key}Score`] ??
+        item?.scores?.[key] ??
+        meta?.[`${key}_score`] ??
+        meta?.[`${key}Score`] ??
+        meta?.scores?.[key]
+    );
+  const scores: ClipSubScores = {};
+  const hook = read("hook");
+  const flow = read("flow");
+  const value = read("value");
+  const emotion = read("emotion");
+  if (hook !== undefined) scores.hook = hook;
+  if (flow !== undefined) scores.flow = flow;
+  if (value !== undefined) scores.value = value;
+  if (emotion !== undefined) scores.emotion = emotion;
+  return Object.keys(scores).length ? scores : null;
+}
+
+/**
+ * Weighted 0-100 composite of the model's sub-scores. Missing dimensions are
+ * skipped and the weights renormalise, so a partial reply still scores.
+ */
+export function subScoreComposite(
+  scores: ClipSubScores | null | undefined
+): number | null {
+  if (!scores) return null;
+  const weights: Array<[keyof ClipSubScores, number]> = [
+    ["hook", 0.35],
+    ["flow", 0.3],
+    ["value", 0.25],
+    ["emotion", 0.1],
+  ];
+  let total = 0;
+  let weight = 0;
+  for (const [key, w] of weights) {
+    const value = scores[key];
+    if (value === undefined || !Number.isFinite(value)) continue;
+    total += value * w;
+    weight += w;
+  }
+  return weight > 0 ? Math.round(total / weight) : null;
+}
+
+/**
+ * Numbered candidate list for the selection prompt. The model picks an id
+ * instead of inventing timestamps, and sees the real opening line.
+ */
+export function candidatePromptLines(
+  candidates: ClipCandidate[],
+  segments: Segment[],
+  limit = 14
+): string[] {
+  return candidates.slice(0, Math.max(0, limit)).map((clip, index) => {
+    const opening =
+      segments.find((segment) => segment.end > clip.start)?.text || clip.hook;
+    return `${index + 1}. ${clip.start.toFixed(0)}-${clip.end.toFixed(
+      0
+    )}s (${Math.round(clip.end - clip.start)}s, score ${clip.virality}) "${truncateAtWord(
+      cleanText(opening, 180),
+      90
+    )}"`;
+  });
 }
 
 /**
@@ -1832,6 +1921,11 @@ export function rankClips(
   const openingTerm = (clip: ClipCandidate) =>
     10 * Math.max(-1, Math.min(1, (openingHook.get(clip) ?? 0) / 20));
   const topicBlocks = segments?.length ? segmentTopics(segments) : [];
+  // When the video has at least as many topics as requested clips, the first
+  // pass takes at most one clip per topic so five picks do not retell the same
+  // segment. The fill pass can still add a second clip when the video is short.
+  const topicDiverse = topicBlocks.length >= count;
+  const topicPicks = new Map<number, number>();
   const effectiveScore = (clip: ClipCandidate) => {
     const quality = composite.get(clip);
     const base =
@@ -1912,6 +2006,11 @@ export function rankClips(
         continue;
       }
       if (isDuplicate(clip)) continue;
+      if (topicDiverse) {
+        const topic = topicIndexFor(topicBlocks, clip.start);
+        if ((topicPicks.get(topic) ?? 0) >= 1) continue;
+        topicPicks.set(topic, 1);
+      }
       remember(clip);
       buckets.set(bucket, (buckets.get(bucket) ?? 0) + 1);
     }
@@ -1953,7 +2052,8 @@ export function normalizeClips(
   range: ClipRange,
   blocked: TimeRange[] = [],
   scenes: number[] = [],
-  badVisual: BadVisualRange[] = []
+  badVisual: BadVisualRange[] = [],
+  candidates: ClipCandidate[] = []
 ) {
   const parsed = extractJson(raw);
   const extracted = extractClipObjects(raw);
@@ -1977,6 +2077,9 @@ export function normalizeClips(
   const cased = segments.some((segment) => hasCasing(segment.text));
   // Real word timings, when the transcript provides them.
   const words: WordTiming[] = segments.flatMap((segment) => segment.words ?? []);
+  // Candidate ids are 1-based so they match the numbered prompt list.
+  const candidateById = new Map<number, ClipCandidate>();
+  candidates.forEach((clip, index) => candidateById.set(index + 1, clip));
 
   for (const [itemIndex, item] of list.entries()) {
     const meta =
@@ -1984,10 +2087,25 @@ export function normalizeClips(
     let startIndex: number;
     let endIndex: number;
 
-    const rawStart = Number(
+    const candidateId = Number(
+      item?.candidate_id ?? item?.candidateId ?? item?.candidate
+    );
+    const anchor = Number.isInteger(candidateId)
+      ? candidateById.get(candidateId)
+      : undefined;
+    let rawStart = Number(
       item?.start ?? item?.start_time ?? item?.start_seconds
     );
-    const rawEnd = Number(item?.end ?? item?.end_time ?? item?.end_seconds);
+    let rawEnd = Number(item?.end ?? item?.end_time ?? item?.end_seconds);
+    if (
+      anchor &&
+      (!Number.isFinite(rawStart) ||
+        !Number.isFinite(rawEnd) ||
+        rawEnd <= rawStart)
+    ) {
+      rawStart = anchor.start;
+      rawEnd = anchor.end;
+    }
     if (
       Number.isFinite(rawStart) &&
       Number.isFinite(rawEnd) &&
@@ -2017,6 +2135,23 @@ export function normalizeClips(
     if (!Number.isInteger(startIndex) || !Number.isInteger(endIndex)) continue;
     if (startIndex < 0 || endIndex < startIndex || endIndex >= segments.length) {
       continue;
+    }
+
+    // A chosen candidate keeps its local-analysis window unless the model only
+    // tightened it by one line. This stops a candidate id from being attached
+    // to an unrelated moment while still allowing a sentence-level trim.
+    if (anchor) {
+      const anchorStart = indexFromSeconds(segments, anchor.start);
+      const anchorEnd = endIndexFromSeconds(segments, anchor.end);
+      const within =
+        startIndex >= anchorStart - 1 &&
+        endIndex <= anchorEnd + 1 &&
+        startIndex <= anchorEnd &&
+        endIndex >= anchorStart;
+      if (!within) {
+        startIndex = anchorStart;
+        endIndex = anchorEnd;
+      }
     }
 
     let window = fitWindow(segments, startIndex, endIndex, duration, range, cased);
@@ -2172,9 +2307,30 @@ export function normalizeClips(
     const signal = analyzeWindow(text, window.end - window.start);
     const rawScore = Number(item?.virality_score ?? meta?.virality_score);
     const adjust = Math.max(-8, Math.min(8, (signal.score - 55) * 0.25));
-    const score = Number.isFinite(rawScore)
-      ? Math.max(0, Math.min(100, Math.max(0, Math.min(100, rawScore)) + adjust))
-      : signal.score;
+    const modelSubScores = parseClipSubScores(item, meta);
+    const subComposite = subScoreComposite(modelSubScores);
+    const localScores = clipSubScores(segments, window.start, window.end, cased);
+    const mergedSubScores: ClipSubScores = {
+      hook: modelSubScores?.hook ?? localScores.hook,
+      flow: modelSubScores?.flow ?? localScores.flow,
+      value: modelSubScores?.value ?? localScores.value,
+      ...(modelSubScores?.emotion !== undefined
+        ? { emotion: modelSubScores.emotion }
+        : {}),
+    };
+    const modelScore = Number.isFinite(rawScore)
+      ? Math.max(0, Math.min(100, rawScore))
+      : null;
+    // The model's overall score and its own breakdown are blended, then the
+    // local signal analysis nudges the result. A missing virality_score no
+    // longer falls back to a flat local score when a breakdown exists.
+    const base =
+      modelScore === null
+        ? subComposite ?? signal.score
+        : subComposite === null
+          ? modelScore
+          : modelScore * 0.6 + subComposite * 0.4;
+    const score = Math.max(0, Math.min(100, base + adjust));
 
     const rawKeywords = Array.isArray(item?.keywords)
       ? item.keywords
@@ -2215,6 +2371,7 @@ export function normalizeClips(
         reason: item?.reason ?? meta?.reason,
         emoji: item?.emoji ?? meta?.emoji,
         keywords,
+        subScores: mergedSubScores,
       })
     );
   }
@@ -3686,12 +3843,17 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
             items: {
               type: "object",
               properties: {
+                candidate_id: { type: "number" },
                 start: { type: "number" },
                 end: { type: "number" },
                 title: { type: "string" },
                 hook: { type: "string" },
                 reason: { type: "string" },
                 virality_score: { type: "number" },
+                hook_score: { type: "number" },
+                flow_score: { type: "number" },
+                value_score: { type: "number" },
+                emotion_score: { type: "number" },
                 emoji: { type: "string" },
                 keywords: { type: "array", items: { type: "string" } },
               },
@@ -3716,7 +3878,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const hintClips = heuristicClips(
         segments,
         duration,
-        Math.min(8, count + 3),
+        Math.min(14, count * 2 + 4),
         range,
         blocked,
         badVisual,
@@ -3724,10 +3886,15 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         posePeaks,
         scenes
       );
-      const candidateHint = hintClips.length
-        ? `Candidate moments from local signal analysis: ${hintClips
-            .map((clip) => `${clip.start.toFixed(0)}-${clip.end.toFixed(0)}s`)
-            .join(", ")}. Treat them as hints, not answers: keep them only if the transcript supports them, and look for equally strong moments elsewhere. `
+      const candidateLines = candidatePromptLines(
+        hintClips,
+        segments,
+        Math.min(14, hintClips.length)
+      );
+      const candidateHint = candidateLines.length
+        ? `Numbered candidate moments from local signal analysis over the whole video:\n${candidateLines.join(
+            "\n"
+          )}\nPrefer a candidate when it is strong. Return its candidate_id and copy its start/end, or tighten it by at most one transcript line per side; never widen it by more than one line. If none fits, return a new window that overlaps at least one candidate. Treat candidates as evidence, not as answers: verify them against the transcript. `
         : "";
 
       const buildPrompts = (batchCount: number, blockedNow: TimeRange[]) => {
@@ -3761,7 +3928,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
             ? `Write title, hook, reason and keywords in ${language}, the language spoken in the transcript. `
             : "Write title, hook, reason and keywords in the same language as the transcript. ") +
           "Return a JSON object with a clips array. Every clip object must include start, end, title, hook, reason, virality_score, emoji and keywords. " +
-          'Example: {"clips":[{"start":0,"end":25,"title":"...","hook":"...","reason":"...","virality_score":75,"emoji":"🔥","keywords":["kata","kunci"]}]}. ' +
+          "When you choose a numbered candidate, also return its candidate_id and copy its start/end (or tighten by at most one line). " +
+          "Also return hook_score, flow_score, value_score and emotion_score, each 0-100: hook is the first-3-seconds strength, flow is how completely the clip stands alone, value is the practical or emotional payoff, emotion is how much feeling the moment carries. " +
+          'Example: {"clips":[{"candidate_id":1,"start":0,"end":25,"title":"...","hook":"...","reason":"...","virality_score":75,"hook_score":80,"flow_score":70,"value_score":72,"emotion_score":55,"emoji":"🔥","keywords":["kata","kunci"]}]}. ' +
           "title max 60 chars, hook max 100 chars, reason max 120 chars. " +
           "virality_score is 0-100 and must be calibrated: 90+ only for exceptional clips. " +
           "emoji is a single emoji. keywords is up to 5 short words copied from the transcript." +
@@ -3779,7 +3948,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
 
         const userPrompt =
           `Transcript (start-end seconds | text):\n${transcript}\n\n` +
-          `Pick up to ${batchCount} strongest clips. Copy start and end from the timestamps above.` +
+          `Pick up to ${batchCount} strongest clips. Prefer the numbered candidates, return their candidate_id, and copy start and end from the timestamps above (tighten by at most one line).` +
           (blockedNow.length
             ? " Choose different moments that do not overlap the existing time ranges."
             : "");
@@ -3874,7 +4043,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
                 range,
                 blockedNow,
                 scenes,
-                badVisual
+                badVisual,
+                hintClips
               );
               if (batchClips.length === 0) {
                 lastError = "empty result";
@@ -3902,7 +4072,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
                       range,
                       blockedNow,
                       scenes,
-                      badVisual
+                      badVisual,
+                      hintClips
                     );
                   }
                 }
@@ -3949,7 +4120,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
               range,
               blockedNow,
               scenes,
-              badVisual
+              badVisual,
+              hintClips
             );
             if (batchClips.length === 0) {
               lastError = "empty result";
@@ -3973,7 +4145,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
                     range,
                     blockedNow,
                     scenes,
-                    badVisual
+                    badVisual,
+                    hintClips
                   );
                 }
               }
