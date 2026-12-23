@@ -207,7 +207,7 @@
     "video": "video",
     "preparing": "Preparing audio…",
     "extracting": "Extracting audio…",
-    "extractingHint": "The file plays silently in the background. This takes as long as the audio being prepared.",
+    "extractingHint": "Keep this tab open. If this browser cannot read the file directly, it plays silently in the background and takes as long as the audio.",
     "audioReady": "Ready to create clips.",
     "videoNote": "Audio is extracted up to the first {maxMin} minutes.",
     "noSpeech": "No speech detected in this clip.",
@@ -279,10 +279,19 @@
     "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file.",
     "ytUseLink": "Use YouTube link directly",
     "ytResolving": "Resolving stream…",
-    "ytEstimate": "This plays and captures about {seconds}s of audio in real time, and uses the same amount of your daily quota.",
+    "ytEstimate": "This captures about {seconds}s of audio and uses the same amount of your daily quota.",
     "directLinkFailed": "Could not load that media link. Check the URL, or upload the original file instead.",
     "ytLinkReady": "YouTube link ready",
     "ytLinkFailed": "Could not load this YouTube stream right now. Attach the original file instead."
+  },
+  "eta": {
+    "total": "{count} clips will take about {low}–{high} minutes, from preparing the audio to finished exports.",
+    "leftMinutes": "About {n} min left",
+    "leftSeconds": "About {n} sec left",
+    "almost": "Almost done",
+    "late": "Taking longer than estimated, still working",
+    "export": "Exporting will take about {low}–{high} minutes.",
+    "exportSeconds": "Exporting will take about {n} seconds."
   },
   "highlights": {
     "eyebrow": "AI EDIT",
@@ -311,6 +320,15 @@
       "emotion": "Emotion"
     },
     "brollIdea": "B-roll idea",
+    "assessment": {
+      "moment": "Moment",
+      "context": "Context",
+      "hook": "Hook",
+      "payoff": "Payoff",
+      "standalone": "Standalone",
+      "weaknesses": "Risks",
+      "confidence": "AI confidence {value}%"
+    },
     "virality": "Virality",
     "viralityScale": "Virality score 1–100",
     "viralityHint": "Estimated hook potential from audio and text signals. Not a guarantee of views.",
@@ -348,7 +366,11 @@
       "you": "speaks to viewer",
       "steps": "practical steps",
       "emotion": "emotion",
-      "pace": "dense pacing"
+      "pace": "dense pacing",
+      "payoff": "clear payoff",
+      "contrast": "contrast",
+      "stakes": "real stakes",
+      "arc": "full story arc"
     }
   },
   "preview": {
@@ -400,6 +422,12 @@
     "trimReset": "Reset",
     "fast": "Fast export",
     "fastHint": "Half resolution — finishes sooner.",
+    "autoEdit": "Auto edit",
+    "autoEditHint": "Changes shots with the speech and adds a progress bar.",
+    "soundEffects": "Sound effects",
+    "soundEffectsHint": "Soft effects on the title, b-roll and key words.",
+    "soundEffectsUnavailable": "Not available for YouTube links yet.",
+    "postText": "Text for your post",
     "roughCut": "Auto rough cut",
     "roughCutHint": "Removes fillers and long pauses. MP4 export only.",
     "roughCutSaves": "Removes {seconds}s of fillers and long pauses.",

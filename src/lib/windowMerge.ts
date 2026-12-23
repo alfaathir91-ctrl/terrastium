@@ -3,7 +3,9 @@
  * onto one timeline. Pure and DOM-free so they can be unit tested.
  */
 
-export type WindowSegment = { start: number; end: number; text: string };
+import { shiftSegment, type SpokenSegment } from "./sentenceSegments";
+
+export type WindowSegment = SpokenSegment;
 
 /**
  * Appends `incoming` (timestamps relative to its window) onto `existing`,
@@ -21,7 +23,8 @@ export function mergeWindowSegments(
     const start = Math.max(from, segment.start + from);
     const end = Math.min(to, segment.end + from);
     if (end - start > 0.05) {
-      existing.push({ ...segment, start, end });
+      // Word timings move with the segment: captions and rough cuts use them.
+      existing.push({ ...shiftSegment(segment, from), start, end });
     }
   }
   return existing;

@@ -1,0 +1,1479 @@
+/* ==========================================================================
+   Motion layer
+   Loaded last. Keeps the titanium finish, raises its contrast, and adds one
+   warm metal ("gold") that always means the same thing: a moment that was
+   found, is selected, or is being worked on.
+
+   Every looping scene has a finished resting state, so it still reads with
+   animation switched off (see the reduced-motion block at the end).
+   ========================================================================== */
+
+@property --beam-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+:root,
+:root[data-theme="dark"] {
+  --text: #f1f4f7;
+  --text-soft: #ced5dc;
+  --muted: #97a2ad;
+  --muted-strong: #b5bec7;
+  --border: rgba(196, 208, 220, 0.16);
+  --border-strong: rgba(204, 215, 226, 0.32);
+  --warm: #dcb980;
+  --warm-soft: rgba(220, 185, 128, 0.14);
+  --gold: #e6c590;
+  --gold-deep: #b98f52;
+  --gold-ink: #1c1408;
+  --gold-line: rgba(230, 197, 144, 0.55);
+  --gold-glow: rgba(230, 197, 144, 0.2);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --scan: 12s;
+}
+
+:root[data-theme="light"] {
+  --text: #12161a;
+  --text-soft: #343c44;
+  --muted: #46505a;
+  --muted-strong: #39424c;
+  --border: rgba(18, 22, 26, 0.16);
+  --border-strong: rgba(18, 22, 26, 0.3);
+  --warm: #7d5a22;
+  --warm-soft: rgba(141, 104, 46, 0.14);
+  --gold: #8a6426;
+  --gold-deep: #6d4c17;
+  --gold-ink: #fff8ea;
+  --gold-line: rgba(138, 100, 38, 0.5);
+  --gold-glow: rgba(176, 132, 60, 0.2);
+}
+
+::selection {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+/* ------------------------------- theme change ----------------------------- */
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* -------------------------------- headline -------------------------------- */
+
+.split-word {
+  display: inline-block;
+  overflow: hidden;
+  /* Room for descenders and tight tracking inside the clipping box. */
+  padding: 0.12em 0.1em 0.28em;
+  margin: -0.12em -0.1em -0.28em;
+  vertical-align: top;
+}
+
+.split-word > span {
+  display: inline-block;
+  animation: word-rise 0.95s var(--ease-out) backwards;
+  animation-delay: calc(120ms + var(--w) * 75ms);
+}
+
+@keyframes word-rise {
+  from {
+    transform: translateY(112%) rotate(5deg);
+  }
+}
+
+/* The metal fill sits on each word: a clipped parent gradient would not follow
+   the moving words. The highlight crosses the line once: looping it repaints
+   the text every frame and cost a third of the frame rate. */
+.hero-accent.split-text {
+  background: none;
+}
+
+.hero-accent .split-word > span {
+  /* Tight tracking pulls the last letter past the box; pad so it is filled. */
+  padding: 0 0.08em 0.24em;
+  margin: 0 -0.08em -0.24em;
+  background: linear-gradient(
+    105deg,
+    #aeb9c3 0%,
+    #f6f9fb 22%,
+    #a3aeb8 46%,
+    #f0dcb8 52%,
+    #dfe5ea 58%,
+    #8f9ba6 80%,
+    #e7ecf0 100%
+  );
+  background-size: 320% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation:
+    word-rise 0.95s var(--ease-out) backwards,
+    metal-drift 3.2s var(--ease-out) backwards;
+  animation-delay: calc(120ms + var(--w) * 75ms), calc(200ms + var(--w) * 90ms);
+}
+
+:root[data-theme="light"] .hero-accent .split-word > span {
+  background-image: linear-gradient(
+    105deg,
+    #2a333b 0%,
+    #5f6b76 24%,
+    #161c22 44%,
+    #8a6426 54%,
+    #333d46 66%,
+    #12181e 100%
+  );
+}
+
+@keyframes metal-drift {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+
+/* The hero copy arrives with the headline, not as one blurred block. */
+.hero-copy.reveal {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+
+.hero-copy > :not(h1) {
+  animation: rise-in 0.9s var(--ease-out) backwards;
+}
+
+.hero-copy > .hero-sub { animation-delay: 0.5s; }
+.hero-copy > .hero-import { animation-delay: 0.62s; }
+.hero-copy > .hero-actions { animation-delay: 0.72s; }
+.hero-copy > .hero-micro { animation-delay: 0.82s; }
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/* ------------------------------- border beam ------------------------------ */
+
+.border-beam {
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  padding: 1.5px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0 62%,
+    var(--gold-line) 78%,
+    #fff6e4 84%,
+    transparent 88%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: beam-turn 7s linear infinite;
+}
+
+:root[data-theme="light"] .border-beam {
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0 62%,
+    var(--gold-line) 78%,
+    var(--gold) 84%,
+    transparent 88%
+  );
+}
+
+@keyframes beam-turn {
+  to { --beam-angle: 360deg; }
+}
+
+.hero-import,
+.pricing-card,
+.final-cta,
+.login-card,
+.overview-start {
+  position: relative;
+}
+
+/* ------------------------------ spotlight cards --------------------------- */
+
+.bento-card,
+.pricing-card,
+.faq-item,
+.overview-stat,
+.overview-start,
+.highlight.clip-card,
+.settings-card,
+.dropzone,
+.login-card {
+  --glow-x: 50%;
+  --glow-y: 0px;
+}
+
+:is(
+  .bento-card,
+  .pricing-card,
+  .faq-item,
+  .overview-stat,
+  .overview-start,
+  .highlight.clip-card,
+  .settings-card,
+  .dropzone,
+  .login-card
+)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    320px circle at var(--glow-x) var(--glow-y),
+    var(--gold-glow),
+    transparent 68%
+  );
+  transition: opacity 0.35s ease;
+}
+
+.bento-card,
+.faq-item,
+.overview-stat,
+.settings-card,
+.dropzone {
+  position: relative;
+}
+
+@media (hover: hover) {
+  :is(
+    .bento-card,
+    .pricing-card,
+    .faq-item,
+    .overview-stat,
+    .overview-start,
+    .highlight.clip-card,
+    .settings-card,
+    .dropzone,
+    .login-card
+  ):hover::after {
+    opacity: 1;
+  }
+}
+
+/* --------------------------------- buttons -------------------------------- */
+
+.btn-primary,
+.btn.primary,
+.btn-light {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.btn-primary::after,
+.btn.primary::after,
+.btn-light::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.75) 48%,
+    rgba(255, 238, 208, 0.7) 54%,
+    transparent 66%
+  );
+  transform: translateX(-110%);
+}
+
+.btn-primary:hover:not(:disabled)::after,
+.btn.primary:hover:not(:disabled)::after,
+.btn-light:hover:not(:disabled)::after {
+  transform: translateX(110%);
+  transition: transform 0.75s var(--ease-out);
+}
+
+:root[data-theme="light"] :is(.btn-primary, .btn.primary)::after {
+  opacity: 0.35;
+}
+
+.btn svg {
+  transition: transform 0.35s var(--ease-out);
+}
+
+a.btn:hover svg:last-child,
+.hero-import .btn:hover:not(:disabled) svg {
+  transform: translateX(3px);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* ------------------------------ sliding markers --------------------------- */
+
+.nav-links,
+.studio-nav,
+.auth-tabs {
+  position: relative;
+}
+
+.nav-links::before,
+.studio-nav::before,
+.auth-tabs::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  width: var(--ind-w, 0);
+  height: var(--ind-h, 0);
+  transform: translate(var(--ind-x, 0), var(--ind-y, 0));
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: linear-gradient(180deg, var(--metal-hi), transparent), var(--surface-strong);
+  opacity: 0;
+  pointer-events: none;
+}
+
+:is(.nav-links, .studio-nav, .auth-tabs)[data-indicator-ready]::before {
+  transition:
+    transform 0.5s var(--ease-out),
+    width 0.5s var(--ease-out),
+    height 0.5s var(--ease-out),
+    opacity 0.25s ease;
+}
+
+:is(.nav-links, .studio-nav, .auth-tabs)[data-indicator="on"]::before {
+  opacity: 1;
+}
+
+.nav-links a,
+.studio-nav-item,
+.auth-tabs button {
+  position: relative;
+  z-index: 1;
+}
+
+.nav-links a.is-active,
+.studio-nav-item[data-active="true"],
+.auth-tabs button.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.nav-links a.is-active::after {
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+
+.studio-nav::before {
+  border-radius: var(--radius-md);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+
+.studio-nav-item[data-active="true"]::before {
+  display: none;
+}
+
+.studio-nav-item .studio-nav-icon {
+  transition: transform 0.4s var(--ease-out), color 0.2s ease;
+}
+
+.studio-nav-item:hover .studio-nav-icon {
+  transform: scale(1.14) rotate(-6deg);
+}
+
+.studio-shell .studio-nav-item[data-active="true"] .studio-nav-icon {
+  color: var(--gold);
+}
+
+.studio-nav-item[data-active="true"] .studio-nav-badge {
+  background: var(--gold);
+  color: var(--gold-ink);
+}
+
+.scroll-progress {
+  background: linear-gradient(90deg, var(--accent-2), var(--accent) 60%, var(--gold));
+}
+
+.number-ticker {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------- hero timeline ---------------------------- */
+
+.hero {
+  padding-top: calc(var(--nav-height) + clamp(28px, 4vw, 56px));
+}
+
+.hero-bg::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -30%;
+  width: min(1100px, 120vw);
+  aspect-ratio: 2 / 1;
+  background: radial-gradient(closest-side, var(--gold-glow), transparent);
+  transform: translateX(-50%);
+  animation: ember 12s ease-in-out infinite alternate;
+}
+
+@keyframes ember {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+.hero-stage-wrap {
+  width: min(980px, 100%);
+}
+
+.scan-stage {
+  position: relative;
+  width: 100%;
+  text-align: left;
+  transform: perspective(1400px) rotateX(calc(var(--my, 0) * -2deg))
+    rotateY(calc(var(--mx, 0) * 3deg));
+  transition: transform 0.5s var(--ease-out);
+}
+
+.scan-clips {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: center;
+  padding: 0 18px;
+}
+
+.scan-clip {
+  position: relative;
+  width: min(142px, 86%);
+  padding-bottom: 30px;
+}
+
+.scan-clip-2 {
+  width: min(166px, 94%);
+}
+
+.scan-clips {
+  align-items: end;
+}
+
+.scan-clip .clip-frame {
+  transform-origin: 50% 100%;
+  border-color: var(--gold-line);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 34px 60px -34px rgba(0, 0, 0, 0.95),
+    0 0 44px -14px var(--gold-glow);
+}
+
+.scan-clip .clip-caption {
+  bottom: 20%;
+  font-size: clamp(0.6rem, 1.6vw, 0.8rem);
+}
+
+.scan-score {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 3;
+  padding: 0.16rem 0.45rem;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f3dcb3, #c59c5f);
+  color: #1c1408;
+  font-family: var(--font-display);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.scan-stem {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 1px;
+  height: 30px;
+  background: linear-gradient(180deg, var(--gold-line), var(--gold));
+  transform-origin: 50% 100%;
+}
+
+.scan-deck {
+  position: relative;
+  padding: 16px 18px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, var(--metal-hi), rgba(255, 255, 255, 0.012) 38%, var(--metal-lo)),
+    var(--modal-bg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), var(--shadow-lg);
+}
+
+.scan-head,
+.scan-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted-strong);
+  font-size: 0.74rem;
+}
+
+.scan-head span,
+.scan-foot span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.scan-foot {
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.scan-head .scan-found {
+  padding: 0.24rem 0.6rem;
+  border-radius: 7px;
+  background: var(--warm-soft);
+  color: var(--gold);
+  font-weight: 600;
+}
+
+.scan-wave {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: clamp(64px, 9vw, 96px);
+  margin: 12px 0;
+}
+
+.scan-wave > i {
+  flex: 1 1 0;
+  min-width: 0;
+  height: var(--h);
+  border-radius: 99px;
+  background: linear-gradient(180deg, #d5dde4, #76828d);
+  opacity: 0.6;
+}
+
+:root[data-theme="light"] .scan-wave > i {
+  background: linear-gradient(180deg, #4a545e, #7c8893);
+}
+
+/* Three found moments, centred under the three clips above. */
+.scan-hot {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 9%;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: var(--gold-glow);
+  box-shadow: 0 0 26px -6px var(--gold-line);
+  transform: translateX(-50%);
+}
+
+.scan-hot-1 { left: 16.67%; }
+.scan-hot-2 { left: 50%; }
+.scan-hot-3 { left: 83.33%; }
+
+.scan-track {
+  position: absolute;
+  inset: -8px 0;
+  opacity: 0;
+}
+
+.scan-playhead {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  border-radius: 2px;
+  background: linear-gradient(180deg, #fff, var(--gold));
+  box-shadow: 0 0 16px 2px var(--gold-line);
+}
+
+.scan-playhead::before {
+  content: "";
+  position: absolute;
+  inset: 8px 2px 8px auto;
+  width: 90px;
+  background: linear-gradient(90deg, transparent, var(--gold-glow));
+}
+
+/* One 12s loop. The playhead crosses during the first 70%, so a moment at x%
+   of the timeline is reached at 0.7x% of the loop: 11.7, 35 and 58.3. */
+.scan-stage[data-live] .scan-track { animation: scan-cross var(--scan) linear infinite; }
+.scan-stage[data-live] .scan-clip-1 .clip-frame { animation: clip-rise-1 var(--scan) infinite; }
+.scan-stage[data-live] .scan-clip-2 .clip-frame { animation: clip-rise-2 var(--scan) infinite; }
+.scan-stage[data-live] .scan-clip-3 .clip-frame { animation: clip-rise-3 var(--scan) infinite; }
+.scan-stage[data-live] .scan-clip-1 .scan-stem,
+.scan-stage[data-live] .scan-hot-1 { animation: moment-lit-1 var(--scan) infinite; }
+.scan-stage[data-live] .scan-clip-2 .scan-stem,
+.scan-stage[data-live] .scan-hot-2 { animation: moment-lit-2 var(--scan) infinite; }
+.scan-stage[data-live] .scan-clip-3 .scan-stem,
+.scan-stage[data-live] .scan-hot-3 { animation: moment-lit-3 var(--scan) infinite; }
+.scan-stage[data-live] .scan-found { animation: found-pulse var(--scan) infinite; }
+
+.scan-stage[data-live="false"] *,
+.scan-stage[data-live="false"] *::before {
+  animation-play-state: paused !important;
+}
+
+@keyframes scan-cross {
+  0% { transform: translateX(0); opacity: 0; }
+  2% { opacity: 1; }
+  68% { opacity: 1; }
+  70%, 100% { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes clip-rise-1 {
+  0%, 11.5% { opacity: 0; transform: translateY(46px) scale(0.72); animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1); }
+  17%, 95% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes clip-rise-2 {
+  0%, 35% { opacity: 0; transform: translateY(46px) scale(0.72); animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1); }
+  40.5%, 95% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes clip-rise-3 {
+  0%, 58.3% { opacity: 0; transform: translateY(46px) scale(0.72); animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1); }
+  64%, 95% { opacity: 1; transform: none; }
+  100% { opacity: 0; transform: translateY(-14px); }
+}
+
+@keyframes moment-lit-1 {
+  0%, 10% { opacity: 0; }
+  12.5%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes moment-lit-2 {
+  0%, 33% { opacity: 0; }
+  35.5%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes moment-lit-3 {
+  0%, 56.5% { opacity: 0; }
+  59%, 95% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes found-pulse {
+  0%, 10%, 24%, 33%, 47%, 56%, 72%, 100% { opacity: 0; transform: translateY(4px); }
+  12.5%, 21%, 35.5%, 44%, 59%, 69% { opacity: 1; transform: none; }
+}
+
+/* --------------------------------- karaoke -------------------------------- */
+
+.karaoke-word {
+  display: inline-block;
+  animation: karaoke 3.2s ease-in-out infinite;
+  animation-delay: calc(var(--w) * 0.42s);
+}
+
+@keyframes karaoke {
+  0%, 16%, 100% { color: inherit; transform: none; }
+  4%, 11% { color: #ffd894; transform: translateY(-0.12em); }
+}
+
+.clip-frame-karaoke .clip-caption {
+  background: none;
+  color: #f2f5f7;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7);
+}
+
+.clip-frame-boxed .karaoke-word {
+  animation-name: karaoke-boxed;
+}
+
+@keyframes karaoke-boxed {
+  0%, 16%, 100% { color: inherit; transform: none; }
+  4%, 11% { color: #8a5b0f; transform: translateY(-0.1em); }
+}
+
+/* --------------------------------- sections ------------------------------- */
+
+.ticker::before { background: linear-gradient(90deg, var(--bg), transparent); }
+.ticker::after { background: linear-gradient(-90deg, var(--bg), transparent); }
+.ticker-item i { background: var(--gold); transform: rotate(45deg); }
+
+:root[data-theme="light"] .ticker {
+  background: rgba(255, 255, 255, 0.35);
+  color: var(--text);
+}
+
+/* Raw recording: the bars breathe and the three clips fan out on hover. */
+.raw-wave i {
+  transform-origin: 50% 50%;
+  animation: wave-breathe 2.6s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.13s);
+}
+
+@keyframes wave-breathe {
+  0%, 100% { transform: scaleY(0.62); }
+  50% { transform: scaleY(1); }
+}
+
+.fan-score span {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold));
+  transform-origin: 0 50%;
+}
+
+.reveal.is-visible .fan-score span {
+  animation: grow-x 1.3s var(--ease-out) 0.5s backwards;
+}
+
+@keyframes grow-x {
+  from { transform: scaleX(0); }
+}
+
+/* Bento: the transcript card is tall, so its preview fills the height. */
+.bento-card {
+  transition:
+    transform 0.45s var(--ease-out),
+    border-color 0.3s ease,
+    opacity 0.85s var(--ease-out);
+}
+
+.bento-card:hover {
+  transform: translateY(-5px);
+}
+
+.bento-card:hover .bento-icon svg {
+  animation: icon-nudge 0.6s var(--ease-out);
+}
+
+@keyframes icon-nudge {
+  40% { transform: scale(1.25) rotate(-10deg); }
+}
+
+.visual-moments {
+  position: relative;
+  overflow: hidden;
+}
+
+.mini-line-hot {
+  border-color: var(--gold-line);
+  background: var(--warm-soft);
+}
+
+.mini-line-hot .mini-cut {
+  border-color: var(--gold-line);
+  color: var(--gold);
+}
+
+.mini-sweep {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 54px;
+  background: linear-gradient(180deg, transparent, var(--gold-glow) 92%, var(--gold-line));
+  animation: sweep-down 4.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+@keyframes sweep-down {
+  0% { transform: translateY(-60px); }
+  80%, 100% { transform: translateY(420px); }
+}
+
+.visual-captions .caption-chip {
+  animation: chip-hop 4.8s ease-in-out infinite;
+}
+
+.visual-captions .caption-chip:nth-child(2) { animation-delay: 0.4s; }
+.visual-captions .caption-chip:nth-child(3) { animation-delay: 0.8s; }
+.visual-captions .caption-chip:nth-child(4) { animation-delay: 1.2s; }
+
+@keyframes chip-hop {
+  0%, 14%, 100% { transform: none; }
+  7% { transform: translateY(-7px) scale(1.05); }
+}
+
+.visual-settings .mock-row b {
+  animation: row-lit 5.4s ease-in-out infinite;
+}
+
+.visual-settings .mock-row:nth-child(2) b { animation-delay: 1.2s; }
+.visual-settings .mock-row:nth-child(3) b { animation-delay: 2.4s; }
+
+@keyframes row-lit {
+  0%, 24%, 100% { color: inherit; }
+  8%, 16% { color: var(--gold); }
+}
+
+.export-track span,
+.reel-progress span {
+  background: linear-gradient(90deg, #78848f, var(--gold));
+}
+
+/* Process: the finished part of the rail turns gold. */
+.process-meter span,
+.process-step-line {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold));
+}
+
+.process-panel {
+  transition: opacity 0.6s var(--ease-out), transform 0.8s var(--ease-out);
+}
+
+.process-step.active .process-step-num {
+  border-color: var(--gold-line);
+  background: var(--warm-soft);
+  color: var(--gold);
+}
+
+.panel-wave i {
+  animation: wave-breathe 1.9s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.11s);
+}
+
+.panel-clip-score {
+  background: linear-gradient(180deg, #f3dcb3, #c59c5f);
+  color: #1c1408;
+}
+
+.process-panel.active .panel-clip {
+  animation: rise-in 0.7s var(--ease-out) backwards;
+}
+
+.process-panel.active .panel-clip:nth-child(2) { animation-delay: 0.12s; }
+.process-panel.active .panel-clip:nth-child(3) { animation-delay: 0.24s; }
+
+.tracking-crop {
+  border-color: var(--gold);
+  box-shadow: 0 0 34px -8px var(--gold-line);
+}
+
+.clip-tile .clip-frame { transition: transform 0.6s var(--ease-out), border-color 0.3s ease; }
+.clip-tile:hover .clip-frame {
+  transform: perspective(900px) translateY(-8px) rotateX(3deg) rotateY(-4deg);
+  border-color: var(--gold-line);
+}
+
+.clip-tile .clip-person {
+  animation: speaker-sway 6s ease-in-out infinite alternate;
+}
+
+.clip-tile .clip-person-b { animation-delay: -2s; }
+.clip-tile .clip-person-c { animation-delay: -4s; }
+
+@keyframes speaker-sway {
+  from { transform: translateX(-2.5%) rotate(-0.6deg); }
+  to { transform: translateX(2.5%) rotate(0.6deg); }
+}
+
+/* FAQ: answers unfold where the browser supports it, and just open elsewhere. */
+.faq-item {
+  interpolate-size: allow-keywords;
+}
+
+.faq-item::details-content {
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition:
+    height 0.45s var(--ease-out),
+    opacity 0.3s ease,
+    content-visibility 0.45s allow-discrete;
+}
+
+.faq-item[open]::details-content {
+  height: auto;
+  opacity: 1;
+}
+
+.faq-icon {
+  transition: transform 0.45s var(--ease-out), color 0.2s ease;
+}
+
+.faq-item[open] .faq-icon {
+  color: var(--gold);
+}
+
+.final-orbit {
+  border-color: var(--border);
+  border-top-color: var(--gold-line);
+}
+
+/* ----------------------------- shared figures ----------------------------- */
+
+/* The speaker reads as one person: head sits on the shoulders. */
+.clip-head {
+  top: 25%;
+  left: 31%;
+  width: 38%;
+}
+
+.clip-shoulders {
+  bottom: -6%;
+  height: 60%;
+  border-radius: 46% 46% 0 0 / 40% 40% 0 0;
+}
+
+.clip-person-b .clip-head { left: 20%; }
+.clip-person-c .clip-head { left: 45%; }
+
+.raw-wave i,
+.panel-wave i {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.bento-visual {
+  flex: 1;
+  align-content: center;
+}
+
+.visual-moments {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  gap: 8px;
+  padding: 14px;
+}
+
+.visual-captions {
+  justify-content: center;
+  padding: 18px;
+}
+
+.visual-captions .caption-chip {
+  padding: 0.6rem 0.9rem;
+  font-size: 0.92rem;
+}
+
+.visual-settings,
+.visual-export {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px;
+}
+
+.panel-export-phone {
+  border-color: var(--border-strong);
+  background: linear-gradient(180deg, #2a3138, #0d1013);
+}
+
+.panel-export-screen {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), transparent 45%), #14181c;
+}
+
+/* ---------------------------------- login --------------------------------- */
+
+.login-wrap {
+  position: relative;
+  min-height: 100svh;
+  padding-top: calc(var(--nav-height) + 40px);
+  overflow: hidden;
+}
+
+.login-bg {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: radial-gradient(620px 420px at 50% 46%, var(--gold-glow), transparent 70%);
+}
+
+.login-sheen {
+  position: absolute;
+  inset: -20% -60%;
+  background: linear-gradient(
+    105deg,
+    transparent 42%,
+    var(--metal-hi) 49%,
+    var(--gold-glow) 51%,
+    transparent 58%
+  );
+  animation: sheen-pass 9s ease-in-out infinite;
+}
+
+@keyframes sheen-pass {
+  0% { transform: translateX(-45%); }
+  70%, 100% { transform: translateX(45%); }
+}
+
+.login-card.glass {
+  z-index: 1;
+  border-radius: 20px;
+  animation: card-land 0.9s var(--ease-out) backwards;
+}
+
+@keyframes card-land {
+  from {
+    opacity: 0;
+    transform: perspective(900px) translateY(34px) rotateX(9deg);
+  }
+}
+
+.login-card > :not(.border-beam) {
+  position: relative;
+  z-index: 1;
+}
+
+.auth-field-enter {
+  animation: rise-in 0.5s var(--ease-out);
+}
+
+.auth-field input {
+  transition: border-color 0.2s ease, box-shadow 0.3s ease;
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+.auth-field input:focus {
+  border-color: var(--gold-line);
+  box-shadow: 0 0 0 3px var(--gold-glow);
+}
+
+.auth-submit + .auth-note,
+.auth-form + .auth-note {
+  margin-top: 16px;
+}
+
+.auth-error {
+  animation: shake 0.45s ease;
+}
+
+@keyframes shake {
+  20%, 60% { transform: translateX(-5px); }
+  40%, 80% { transform: translateX(5px); }
+}
+
+/* ---------------------------------- studio -------------------------------- */
+
+/* The overview is already made of cards, so it drops the panel around them. */
+.studio-panel:has(> .overview-grid) {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.overview-grid {
+  gap: 1.25rem;
+  padding: 0;
+}
+
+@media (min-width: 901px) {
+  .overview-start {
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 0.7fr);
+  }
+}
+
+.overview-grid > [data-reveal] {
+  animation: rise-in 0.75s var(--ease-out) backwards;
+}
+
+.overview-start {
+  background:
+    radial-gradient(70% 120% at 100% 0%, var(--warm-soft), transparent 60%),
+    linear-gradient(180deg, var(--metal-hi), transparent 45%),
+    var(--surface);
+}
+
+.overview-start > :not(.border-beam) {
+  position: relative;
+  z-index: 1;
+}
+
+/* A short stretch of timeline replaces the old rings, whose bars all sat on
+   the same spot. */
+.overview-visual {
+  display: grid;
+  place-items: center;
+  aspect-ratio: auto;
+  min-height: 150px;
+}
+
+.overview-wave {
+  position: relative;
+  inset: auto;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  height: 110px;
+}
+
+.overview-wave i {
+  position: static;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  height: var(--h);
+  border-radius: 99px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  opacity: 0.75;
+  transform-origin: 50% 50%;
+  animation: wave-breathe 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.12s);
+}
+
+.overview-moment {
+  position: absolute;
+  inset: 0 auto 0 56%;
+  width: 22%;
+  border: 1px solid var(--gold);
+  border-radius: 8px;
+  background: var(--gold-glow);
+  animation: moment-blink 5s ease-in-out infinite;
+}
+
+@keyframes moment-blink {
+  0%, 46% { opacity: 0.25; }
+  58%, 88% { opacity: 1; }
+  100% { opacity: 0.25; }
+}
+
+.overview-playhead {
+  position: absolute;
+  inset: -6px 0;
+  border-left: 2px solid var(--gold);
+  animation: scan-cross-mini 5s linear infinite;
+}
+
+@keyframes scan-cross-mini {
+  0% { transform: translateX(0); opacity: 0; }
+  5%, 90% { opacity: 1; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+
+.overview-visual-caption {
+  position: static;
+  transform: none;
+}
+
+.pipeline-list {
+  position: relative;
+}
+
+.pipeline-list::before,
+.pipeline-list::after {
+  content: "";
+  position: absolute;
+  left: calc(1rem + 18px);
+  top: 32px;
+  bottom: 32px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.pipeline-list::after {
+  background: linear-gradient(180deg, var(--success), var(--gold));
+  transform: scaleY(var(--done, 0));
+  transform-origin: 50% 0;
+  transition: transform 1s var(--ease-out);
+}
+
+.pipeline-step[data-state="pending"] { opacity: 1; }
+.pipeline-step[data-state="pending"] strong { color: var(--muted-strong); }
+
+.pipeline-step[data-state="active"] {
+  border-color: var(--gold-line);
+  background: var(--warm-soft);
+}
+
+.pipeline-dot {
+  position: relative;
+  z-index: 1;
+  background: var(--modal-bg);
+}
+
+.pipeline-step[data-state="active"] .pipeline-dot {
+  border-color: var(--gold);
+  background: var(--gold);
+  color: var(--gold-ink);
+  animation: dot-ring 2.4s ease-out infinite;
+}
+
+@keyframes dot-ring {
+  from { box-shadow: 0 0 0 0 var(--gold-line); }
+  70%, to { box-shadow: 0 0 0 13px transparent; }
+}
+
+.pipeline-step[data-state="done"] .pipeline-dot svg {
+  animation: pop-in 0.5s var(--ease-out);
+}
+
+@keyframes pop-in {
+  from { transform: scale(0) rotate(-40deg); }
+}
+
+.quota-bar > div {
+  background: linear-gradient(90deg, var(--accent-2), var(--gold));
+}
+
+.flow-state {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+.flow-state[data-state="processing"] {
+  animation: state-breathe 1.8s ease-in-out infinite;
+}
+
+@keyframes state-breathe {
+  50% { opacity: 0.55; }
+}
+
+/* While a job runs, the import panel's own edge carries the beam. */
+.tool[aria-busy="true"] > .panel-aurora {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: auto;
+  height: auto;
+  padding: 2px;
+  border-radius: inherit;
+  filter: none;
+  opacity: 1;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0 50%,
+    var(--gold-line) 72%,
+    var(--gold) 84%,
+    transparent 88%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: beam-turn 2.8s linear infinite;
+}
+
+.dropzone:hover {
+  border-color: var(--gold-line);
+}
+
+.dropzone-icon svg {
+  animation: lift 2.8s ease-in-out infinite;
+}
+
+@keyframes lift {
+  0%, 100% { transform: translateY(2px); }
+  50% { transform: translateY(-3px); }
+}
+
+/* Clip cards: the score fills, then the details unfold with their meters. */
+.highlight.clip-card:hover {
+  border-color: var(--gold-line);
+}
+
+.highlight.clip-card.selected {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 1px var(--gold), var(--shadow-md);
+}
+
+.virality-badge::after {
+  opacity: 0.9;
+  transform-origin: 0 50%;
+  animation: grow-x 1.2s var(--ease-out) 0.35s backwards;
+}
+
+.clip-rank {
+  animation: pop-in 0.5s var(--ease-out) 0.25s backwards;
+}
+
+.score-meter-track > span {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold));
+  transform-origin: 0 50%;
+}
+
+.clip-details[open] .score-meter-track > span {
+  animation: grow-x 0.9s var(--ease-out) backwards;
+}
+
+.clip-details[open] .score-meter:nth-of-type(2) .score-meter-track > span { animation-delay: 0.08s; }
+.clip-details[open] .score-meter:nth-of-type(3) .score-meter-track > span { animation-delay: 0.16s; }
+.clip-details[open] .score-meter:nth-of-type(4) .score-meter-track > span { animation-delay: 0.24s; }
+
+.clip-details[open] .clip-details-body {
+  animation: rise-in 0.45s var(--ease-out);
+}
+
+.clip-details summary svg {
+  transition: transform 0.35s var(--ease-out);
+}
+
+.transcript-segment.is-active::before {
+  background: var(--gold);
+}
+
+/* --------------------------------- mobile --------------------------------- */
+
+@media (max-width: 900px) {
+  .overview-start {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .hero-stage-wrap {
+    margin-top: 0.5rem;
+  }
+
+  .scan-clips {
+    padding: 0 6px;
+  }
+
+  .scan-clip .clip-caption {
+    left: 6%;
+    right: 6%;
+    font-size: 0.56rem;
+  }
+
+  .scan-clip .clip-time {
+    display: none;
+  }
+
+  .scan-score {
+    top: 6px;
+    right: 6px;
+    font-size: 0.68rem;
+  }
+
+  .scan-deck {
+    padding: 12px 12px 10px;
+  }
+
+  .scan-wave {
+    gap: 1px;
+  }
+
+  /* Every second bar: 120 would be thinner than a pixel on a phone. */
+  .scan-wave > i:nth-of-type(2n) {
+    display: none;
+  }
+
+  .scan-foot span:nth-child(2) {
+    white-space: nowrap;
+  }
+
+  .overview-visual {
+    min-height: 110px;
+  }
+
+  .overview-wave {
+    height: 84px;
+  }
+
+  .overview-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------ reduced motion ---------------------------- */
+
+/* base.css squeezes animations to an instant, which would leave looping scenes
+   on their (empty) last frame. Drop them so the resting state shows. */
+@media (prefers-reduced-motion: reduce) {
+  .split-word > span,
+  .hero-accent .split-word > span,
+  .hero-copy > *,
+  .hero-bg::after,
+  .border-beam,
+  .scan-stage *,
+  .karaoke-word,
+  .raw-wave i,
+  .panel-wave i,
+  .panel-clip,
+  .fan-score span,
+  .mini-sweep,
+  .caption-chip,
+  .mock-row b,
+  .clip-person,
+  .login-sheen,
+  .login-card.glass,
+  .overview-grid > [data-reveal],
+  .overview-wave i,
+  .overview-moment,
+  .overview-playhead,
+  .pipeline-dot,
+  .flow-state,
+  .dropzone-icon svg,
+  .tool[aria-busy="true"] > .panel-aurora {
+    animation: none !important;
+  }
+
+  .mini-sweep,
+  .login-sheen,
+  .overview-playhead {
+    display: none;
+  }
+
+  .scan-stage {
+    transform: none;
+  }
+}
+
+/* ------------------------------ time estimates ----------------------------- */
+
+.job-estimate,
+.time-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.job-estimate svg,
+.time-left svg {
+  flex: none;
+  color: var(--gold);
+}
+
+.processing-card .time-left {
+  margin-top: 0.4rem;
+}
+
+/* The descender of the first line must clear the ascenders of the second. */
+.hero h1,
+.landing .hero h1 {
+  line-height: 1.12;
+}
+
+/* Progress belongs right under the file name, not below a tall video. */
+.file-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.file-card > * {
+  order: 2;
+}
+
+.file-card > :first-child {
+  order: 0;
+}
+
+.file-card > .job-estimate,
+.file-card > .extract {
+  order: 1;
+}
+
+/* Light theme: the pale green and the silver mark were too faint to read. */
+:root[data-theme="light"] .band-high {
+  --band-color: #0e6244;
+}
+
+:root[data-theme="light"] img[src*="terrastium-mark"] {
+  filter: brightness(0.5) contrast(1.2);
+}

@@ -130,6 +130,35 @@ test("a short asset is never stretched past its own length", () => {
   });
   assert.equal(placements.length, 1);
   assert.ok(placements[0].end - placements[0].start <= 1.4 + 1e-6);
+  assert.equal(placements[0].offset, 0, "nothing to skip in a short asset");
+});
+
+test("a long stock clip starts a little in and stays inside its duration", () => {
+  const long = [{ id: "long", name: "laptop.mp4", tags: ["laptop"], duration: 12 }];
+  const [placement] = planBrollPlacements(segments(), long, {
+    clipStart: 0,
+    clipEnd: 24,
+    minLength: 2.5,
+    maxLength: 4,
+  });
+  assert.ok(placement.offset > 0 && placement.offset <= 2, `offset ${placement.offset}`);
+  assert.ok(placement.offset + (placement.end - placement.start) <= 12 + 1e-6);
+});
+
+test("an asset barely longer than the placement keeps offset 0", () => {
+  // 4.06s asset, 4s placement: rounding the 0.06s of headroom up to 0.1 would
+  // run 0.04s past the end and freeze the last frame.
+  const tight = [{ id: "tight", name: "laptop.mp4", tags: ["laptop"], duration: 4.06 }];
+  const [placement] = planBrollPlacements(segments(), tight, {
+    clipStart: 0,
+    clipEnd: 24,
+    minLength: 2.5,
+    maxLength: 4,
+  });
+  assert.equal(placement.offset, 0);
+  assert.ok(
+    placement.offset + (placement.end - placement.start) <= 4.06 + 1e-6
+  );
 });
 
 test("the AI visual idea breaks ties between equally matching assets", () => {

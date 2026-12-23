@@ -10,6 +10,20 @@
 
 export type TimeRange = { start: number; end: number };
 
+/**
+ * The parts of a clip's audio that survive the rough cut: `[start, end]` minus
+ * the cut ranges. Loudness is measured on these, so removed silence does not
+ * inflate the gain applied to the speech that is actually exported.
+ */
+export function keptAudioRanges(
+  start: number,
+  end: number,
+  cuts: TimeRange[]
+): TimeRange[] {
+  if (!(end > start)) return [];
+  return subtractRanges({ start, end }, mergeCutRanges(cuts));
+}
+
 export type PlannedFrame = {
   /** Zero-based output frame index. */
   index: number;

@@ -135,7 +135,7 @@ const MIN_STEM_LENGTH = 4;
  * several prefixes match, the shortest one wins ("memasak" -> "masak",
  * not "asak"), which keeps the stem close to the surface form.
  */
-function stemWord(word: string): string {
+export function stemWord(word: string): string {
   if (word.length < 6) return word;
   let stem = word;
   for (const suffix of ID_SUFFIXES) {
@@ -161,7 +161,10 @@ export function clipWordSet(
 ): Set<string> {
   const words = new Set<string>();
   for (const segment of segments) {
-    if (segment.end < clip.start || segment.start > clip.end) continue;
+    // Only segments with real overlap: a segment touching the boundary
+    // contributes no word inside the clip, and including it made two
+    // adjacent clips look like the same moment.
+    if (segment.end <= clip.start || segment.start >= clip.end) continue;
     const found = segment.text.toLowerCase().match(/[\p{L}\p{N}']+/gu) || [];
     for (const w of found) {
       if (w.length >= 3 && !STOPWORDS.has(w)) {
@@ -550,7 +553,7 @@ const QUESTION_WORD_RE =
   /^(?:apa|apakah|kenapa|mengapa|bagaimana|gimana|siapa|kapan|berapa|where|why|how|what|who|when|which|do|does|did|have|has|can|could|would|should|is|are)\b/i;
 
 const STANDALONE_PAYOFF_RE =
-  /\b(?:ternyata|akhirnya|hasilnya|intinya|kesimpulannya|turns out|in the end|that'?s why)\b/i;
+  /\b(?:ternyata|akhirnya|hasilnya|intinya|kesimpulannya|turns out|in the end|that'?s why)\b|\b(?:bukan|not)\b[^.!?]{0,80}?\b(?:tapi|melainkan|but|instead)\b/i;
 
 /**
  * How well the segment window [startIndex, endIndex] reads on its own: a

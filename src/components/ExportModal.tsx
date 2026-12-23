@@ -16,8 +16,17 @@ import {
   type BrollAssetFile,
 } from "../lib/broll";
 import { findTightenCuts } from "../lib/tightenCuts";
+import { buildCaption, clipFileName } from "../lib/postKit";
 import StylePicker from "./StylePicker";
 import Icon from "./Icon";
+import TimeLeft from "./TimeLeft";
+import {
+  exportSeconds,
+  loadRates,
+  minuteRange,
+  recordStage,
+  roundedLeft,
+} from "../lib/timeEstimate";
 import type { HighlightClip } from "./Highlights";
 import {
   LAYOUT_KINDS,
@@ -84,7 +93,13 @@ export default function ExportModal({
   const [emojiMode, setEmojiMode] = React.useState<"" | EmojiMode>("");
   const [censor, setCensor] = React.useState(false);
   const [brollOn, setBrollOn] = React.useState(true);
-  const [headline, setHeadline] = React.useState(clip.title || "");
+  const [headline, setHeadline] = React.useState(
+    clip.headline || clip.title || ""
+  );
+  const [autoEdit, setAutoEdit] = React.useState(true);
+  const [soundEffects, setSoundEffects] = React.useState(true);
+  const [captionCopied, setCaptionCopied] = React.useState(false);
+  const postCaption = React.useMemo(() => buildCaption(clip), [clip]);
   const [cueTexts, setCueTexts] = React.useState<string[] | null>(null);
   const [running, setRunning] = React.useState(false);
   const [pct, setPct] = React.useState(0);
@@ -199,6 +214,18 @@ export default function ExportModal({
     setStyle(item);
   }
 
+  const clipSeconds = trimEnd - trimStart;
+  const workSeconds = React.useMemo(
+    () => exportSeconds(clipSeconds, loadRates()),
+    // A finished export improves the next estimate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clipSeconds, running]
+  );
+  const workLabel = (() => {
+    if (workSeconds > 90) return t("eta.export", minuteRange(workSeconds));
+    return t("eta.exportSeconds", { n: roundedLeft(workSeconds).value });
+  })();
+
   async function start() {
     if (running) return;
     if (!supported) {
@@ -206,6 +233,7 @@ export default function ExportModal({
       return;
     }
 
+    const startedAt = performance.now();
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
@@ -248,6 +276,8 @@ export default function ExportModal({
         offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
         tightenCuts: kind === "video" && roughCut,
+        autoEdit,
+        soundEffects,
         broll: brollPlacements.flatMap((placement) => {
           const asset = brollAssets?.find(
             (item) => item.id === placement.assetId
@@ -293,6 +323,11 @@ export default function ExportModal({
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
       setDone(true);
+      recordStage(
+        "export",
+        (performance.now() - startedAt) / 1000,
+        clipSeconds
+      );
     } catch (err) {
       const message = String((err as Error)?.message || err);
       if (!message.includes("ABORTED")) {
@@ -305,6 +340,16 @@ export default function ExportModal({
     } finally {
       abortRef.current = null;
       setRunning(false);
+    }
+  }
+
+  async function copyCaption() {
+    try {
+      await navigator.clipboard.writeText(postCaption);
+      setCaptionCopied(true);
+      window.setTimeout(() => setCaptionCopied(false), 1800);
+    } catch {
+      // The text stays selectable when the clipboard is blocked.
     }
   }
 
@@ -628,6 +673,38 @@ export default function ExportModal({
             <label className="export-toggle">
               <input
                 type="checkbox"
+                checked={autoEdit}
+                onChange={(event) => setAutoEdit(event.target.checked)}
+                disabled={running}
+              />
+              <span className="export-toggle-copy">
+                <strong>{t("export.autoEdit")}</strong>
+                <span className="muted tiny">{t("export.autoEditHint")}</span>
+              </span>
+            </label>
+
+            {kind === "video" && (
+              <label className="export-toggle">
+                <input
+                  type="checkbox"
+                  checked={soundEffects}
+                  onChange={(event) => setSoundEffects(event.target.checked)}
+                  disabled={running}
+                />
+                <span className="export-toggle-copy">
+                  <strong>{t("export.soundEffects")}</strong>
+                  <span className="muted tiny">
+                    {audioUrl
+                      ? t("export.soundEffectsUnavailable")
+                      : t("export.soundEffectsHint")}
+                  </span>
+                </span>
+              </label>
+            )}
+
+            <label className="export-toggle">
+              <input
+                type="checkbox"
                 checked={fast}
                 onChange={(event) => setFast(event.target.checked)}
                 disabled={running}
@@ -704,9 +781,13 @@ export default function ExportModal({
                     </span>
                   </span>
                 </label>
-                {brollOn && clip.visual ? (
+                {brollOn && (clip.visual || clip.keywords.length > 0) ? (
                   <p className="muted tiny export-broll-idea">
-                    {t("export.brollIdea", { idea: clip.visual })}
+                    {t("export.brollIdea", {
+                      idea:
+                        clip.visual ||
+                        clip.keywords.slice(0, 3).join(", "),
+                    })}
                   </p>
                 ) : null}
               </div>
@@ -815,8 +896,15 @@ export default function ExportModal({
             >
               <div style={{ width: `${Math.max(2, pct)}%` }} />
             </div>
+            <TimeLeft seconds={workSeconds} pct={pct} />
             <span className="muted tiny">{t("export.note")}</span>
           </div>
+        )}
+        {!running && !done && supported && (
+          <p className="job-estimate">
+            <Icon name="clock" size={14} />
+            {workLabel}
+          </p>
         )}
 
         {error && (
@@ -830,6 +918,19 @@ export default function ExportModal({
             <Icon name="check" size={14} />
             {t("export.done")}
           </p>
+        )}
+
+        {done && (
+          <section className="export-section export-post">
+            <div className="export-section-head">
+              <span className="export-section-label">{t("export.postText")}</span>
+              <button type="button" className="btn ghost" onClick={copyCaption}>
+                <Icon name="captions" size={13} />
+                {captionCopied ? t("highlights.copied") : t("highlights.copyPost")}
+              </button>
+            </div>
+            <p className="export-post-text">{postCaption}</p>
+          </section>
         )}
 
         <div className="tool-actions modal-actions export-actions">
@@ -855,7 +956,10 @@ export default function ExportModal({
             <a
               className="btn ghost"
               href={blobUrl}
-              download={`terrastium-${formatTime(trimStart).replace(":", "-")}.${formatInfo?.container ?? "webm"}`}
+              download={clipFileName(
+                headline.trim() || clip.title,
+                formatInfo?.container ?? "webm"
+              )}
             >
               <Icon name="download" size={15} />
               {t("export.download")}

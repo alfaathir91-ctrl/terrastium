@@ -6,108 +6,9 @@ import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
 import HeroDotGrid from "./HeroDotGrid";
 import CursorRing from "./CursorRing";
+import HeroTimeline from "./HeroTimeline";
+import { BorderBeam, KaraokeText, SplitText } from "./fx";
 import { queueVideoImport } from "../lib/importQueue";
-
-function HeroDemo() {
-  const { t } = useLanguage();
-  const captions = [
-    t("landing.hero.demoCaption1"),
-    t("landing.hero.demoCaption2"),
-    t("landing.hero.demoCaption3"),
-    t("landing.hero.demoCaption4"),
-  ];
-  const [index, setIndex] = React.useState(0);
-
-  React.useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const timer = window.setInterval(() => {
-      setIndex((current) => (current + 1) % captions.length);
-    }, 3200);
-    return () => window.clearInterval(timer);
-  }, [captions.length]);
-
-  return (
-    <div className="hero-demo">
-      <div className="demo-card demo-card-main">
-        <div className="demo-topbar">
-          <span className="demo-live">
-            <span className="demo-live-dot" />
-            {t("landing.hero.demoLabel")}
-          </span>
-          <span className="demo-time mono">00:12</span>
-        </div>
-
-        <div className="reel">
-          <div className="reel-scene">
-            <span className="reel-orb reel-orb-one" />
-            <span className="reel-orb reel-orb-two" />
-            <span className="reel-grain" />
-            <span className="reel-tag">
-              <Icon name="sparkles" size={12} />
-              HOOK
-            </span>
-            <p className="reel-caption">{captions[index]}</p>
-            <div className="reel-footer">
-              <span className="reel-wave" aria-hidden="true">
-                {Array.from({ length: 22 }).map((_, i) => (
-                  <i key={i} style={{ "--i": i } as React.CSSProperties} />
-                ))}
-              </span>
-              <span className="reel-badge">9:16</span>
-            </div>
-          </div>
-          <div className="reel-progress">
-            <span style={{ width: `${((index + 1) / captions.length) * 100}%` }} />
-          </div>
-        </div>
-
-        <div className="demo-footer">
-          <span>
-            <Icon name="scissors" size={14} />
-            {t("landing.hero.demoCut")}
-          </span>
-          <span className="demo-dots" aria-hidden="true">
-            <i className="active" />
-            <i />
-            <i />
-          </span>
-        </div>
-      </div>
-
-      <div className="float-card float-hook">
-        <span className="float-icon float-icon-violet">
-          <Icon name="sparkles" size={16} />
-        </span>
-        <div>
-          <strong>{t("landing.hero.floatHook")}</strong>
-          <span>{t("landing.hero.floatHookBody")}</span>
-        </div>
-        <span className="float-pulse" />
-      </div>
-
-      <div className="float-card float-vertical">
-        <span className="float-icon float-icon-slate">
-          <Icon name="film" size={16} />
-        </span>
-        <div>
-          <strong>{t("landing.hero.demoReady")}</strong>
-          <span>{t("landing.hero.demoReadyBody")}</span>
-        </div>
-        <span className="float-frame" aria-hidden="true">
-          <i />
-        </span>
-      </div>
-
-      <div className="float-card float-private">
-        <Icon name="shield" size={14} />
-        {t("landing.hero.demoPrivate")}
-      </div>
-
-      <div className="stage-ring stage-ring-one" aria-hidden="true" />
-      <div className="stage-ring stage-ring-two" aria-hidden="true" />
-    </div>
-  );
-}
 
 type FeatureKind =
   | "moments"
@@ -141,6 +42,15 @@ function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
           <span className="mini-time">00:09</span>
           <span>Here is how to start.</span>
         </div>
+        <div className="mini-line">
+          <span className="mini-time">00:13</span>
+          <span>Pick one habit. Make it take two minutes.</span>
+        </div>
+        <div className="mini-line">
+          <span className="mini-time">00:19</span>
+          <span>Then do it at the same time tomorrow.</span>
+        </div>
+        <span className="mini-sweep" />
       </div>
     );
   }
@@ -369,6 +279,7 @@ function PricingSection({ studioHref }: { studioHref: string }) {
 
         <div className="pricing-grid pricing-grid-single">
           <Reveal as="article" className="pricing-card pricing-card-free">
+            <BorderBeam />
             <div className="pricing-card-head">
               <div className="pricing-card-title">
                 <span className="pricing-badge mono">
@@ -421,6 +332,7 @@ function HeroLinkForm() {
 
   return (
     <form className="hero-import" onSubmit={submit}>
+      <BorderBeam />
       <span className="hero-import-icon" aria-hidden="true">
         <Icon name="youtube" size={18} />
       </span>
@@ -485,7 +397,9 @@ function ClipWallSection() {
                   <i className="clip-shoulders" />
                 </span>
                 <span className="clip-crop" aria-hidden="true" />
-                <span className="clip-caption">{t(clip.captionKey)}</span>
+                <span className="clip-caption">
+                  <KaraokeText text={t(clip.captionKey)} />
+                </span>
                 <span className="clip-score">
                   <b>{clip.score}</b>
                   <small>{t("landing.clips.score")}</small>
@@ -650,9 +564,13 @@ export default function Landing() {
               {t("landing.hero.eyebrow")}
             </span>
             <h1>
-              {t("landing.hero.titleA")}
+              <SplitText text={t("landing.hero.titleA")} />
               <br />
-              <span className="hero-accent">{t("landing.hero.titleB")}</span>
+              <SplitText
+                className="hero-accent"
+                text={t("landing.hero.titleB")}
+                start={t("landing.hero.titleA").split(" ").length}
+              />
             </h1>
             <p className="hero-sub">{t("landing.hero.subtitle")}</p>
             <HeroLinkForm />
@@ -670,7 +588,7 @@ export default function Landing() {
           </Reveal>
 
           <Reveal className="hero-stage-wrap" delay={140}>
-            <HeroDemo />
+            <HeroTimeline />
           </Reveal>
         </div>
 
@@ -833,6 +751,7 @@ export default function Landing() {
       <section className="section final-section">
         <div className="shell">
           <Reveal className="final-cta">
+            <BorderBeam />
             <span className="final-orbit final-orbit-one" aria-hidden="true" />
             <span className="final-orbit final-orbit-two" aria-hidden="true" />
             <span className="eyebrow eyebrow-light">{t("landing.cta.eyebrow")}</span>

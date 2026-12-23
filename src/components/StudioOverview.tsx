@@ -4,6 +4,7 @@ import Icon from "./Icon";
 import type { HighlightClip } from "./Highlights";
 import type { StudioView } from "../lib/studioTypes";
 import type { HistoryEntry } from "../lib/projectStore";
+import { BorderBeam, NumberTicker, waveHeight } from "./fx";
 
 type Quota = {
   tokens_remaining: number;
@@ -101,12 +102,12 @@ export default function StudioOverview({
     },
     {
       label: t("studio.overview.statSegments"),
-      value: segmentCount > 0 ? String(segmentCount) : "—",
+      value: segmentCount > 0 ? <NumberTicker value={segmentCount} /> : "—",
       meta: t("studio.overview.statSegmentsMeta"),
     },
     {
       label: t("studio.overview.statClips"),
-      value: hasClips ? String(clips.length) : "—",
+      value: hasClips ? <NumberTicker value={clips.length} /> : "—",
       meta: t("studio.overview.statClipsMeta"),
     },
     {
@@ -114,7 +115,7 @@ export default function StudioOverview({
       value: quota
         ? quota.unlimited
           ? t("studio.quotaUnlimited")
-          : `${Math.round(quota.tokens_remaining)}`
+          : <NumberTicker value={Math.round(quota.tokens_remaining)} />
         : "—",
       meta: quota
         ? quota.unlimited
@@ -129,6 +130,7 @@ export default function StudioOverview({
   return (
     <div className="overview-grid">
       <section className="overview-start" data-reveal="1">
+        <BorderBeam />
         <div className="overview-start-copy">
           <span className="overview-kicker">
             <span className="overview-live-dot" aria-hidden="true" />
@@ -162,12 +164,17 @@ export default function StudioOverview({
           </div>
         </div>
         <div className="overview-visual" aria-hidden="true">
-          <span className="overview-ring overview-ring-one" />
-          <span className="overview-ring overview-ring-two" />
           <span className="overview-wave">
-            {Array.from({ length: 26 }).map((_, i) => (
-              <i key={i} style={{ "--i": i } as CSSProperties} />
+            {Array.from({ length: 40 }).map((_, i) => (
+              <i
+                key={i}
+                style={
+                  { "--i": i, "--h": `${waveHeight(i + 9)}%` } as CSSProperties
+                }
+              />
             ))}
+            <span className="overview-moment" />
+            <span className="overview-playhead" />
           </span>
           <span className="overview-visual-caption mono">
             {source ? formatTime(duration) : "00:00"}
@@ -185,7 +192,10 @@ export default function StudioOverview({
             {doneCount}/{steps.length}
           </span>
         </header>
-        <ol className="pipeline-list">
+        <ol
+          className="pipeline-list"
+          style={{ "--done": doneCount / steps.length } as CSSProperties}
+        >
           {steps.map((step, index) => (
             <li key={step.id}>
               <button

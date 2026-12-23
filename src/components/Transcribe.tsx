@@ -28,6 +28,7 @@ import {
   overlayProfile,
   windowRanges,
 } from "../lib/windowMerge";
+import { shiftSegment } from "../lib/sentenceSegments";
 import {
   clearHistory,
   clearStoredProject,
@@ -43,6 +44,16 @@ import {
   createSceneSampler,
   extractAudioFromMedia,
 } from "../lib/extractAudio";
+import { captureAudio } from "../lib/captureAudio";
+import {
+  highlightSeconds,
+  loadRates,
+  minuteRange,
+  recordStage,
+  totalSeconds,
+  transcriptSeconds,
+} from "../lib/timeEstimate";
+import TimeLeft from "./TimeLeft";
 import type {
   BadVisualRange,
   ObjectProfileEntry,
@@ -66,7 +77,7 @@ const GEN_SETTINGS_KEY = "terrastium-gen-settings";
 const DEFAULT_GEN_SETTINGS: GenSettings = {
   clipCount: 5,
   aspect: "9:16",
-  style: "clean",
+  style: "hormozi",
   focus: "",
 };
 
@@ -313,6 +324,11 @@ export default function Transcribe() {
   const [forceRegenerate, setForceRegenerate] = React.useState(false);
   const [urlInput, setUrlInput] = React.useState("");
   const [flowState, setFlowState] = React.useState<FlowState>("idle");
+  // The transcript is ready before the clips are: keep saying "processing"
+  // until the clip search is over.
+  const [findingClips, setFindingClips] = React.useState(false);
+  const shownState: FlowState =
+    flowState === "ready" && findingClips ? "processing" : flowState;
   const [rightsConfirmed, setRightsConfirmed] = React.useState(false);
   const [ytResolving, setYtResolving] = React.useState(false);
   const autoRunRef = React.useRef<File | null>(null);
@@ -326,6 +342,8 @@ export default function Transcribe() {
   }
 
   hasResultRef.current = !!result;
+  const viewRef = React.useRef(view);
+  viewRef.current = view;
 
   React.useEffect(() => {
     try {
@@ -632,8 +650,11 @@ export default function Transcribe() {
     setExtractPct(0);
     setError("");
 
-    extractAudioFromMedia({
+    const captureStartedAt = performance.now();
+    captureAudio({
       url: source.url,
+      blob: sourceFileRef.current ?? undefined,
+      mediaDuration: duration,
       maxSeconds: maxSecondsRef.current,
       kind: source.kind,
       startSeconds: captureOffsetRef.current,
@@ -649,6 +670,11 @@ export default function Transcribe() {
         if (poseProfile?.length) setPoseProfile(poseProfile);
         if (objects?.length) setObjectProfile(objects);
         if (cancelled) return;
+        recordStage(
+          "extract",
+          (performance.now() - captureStartedAt) / 1000,
+          extractedDuration
+        );
         const ext = mime.includes("mp4")
           ? "m4a"
           : mime.includes("ogg")
@@ -996,8 +1022,9 @@ export default function Transcribe() {
       // instead of burning the whole daily quota. When the sample already
       // covers the whole capture (short video or tight quota), reuse it.
       const sampleCapSeconds = Math.min(60, captureCapSeconds);
-      const sample = await extractAudioFromMedia({
+      const sample = await captureAudio({
         url: streamAudioUrl,
+        mediaDuration: source.durationSeconds,
         maxSeconds: sampleCapSeconds,
         kind: "audio",
         onProgress: (pct) =>
@@ -1056,12 +1083,14 @@ export default function Transcribe() {
         setResult(preData as TranscribeResult);
         setResultId((id) => id + 1);
         setFlowState("ready");
+        followToClips();
         return;
       }
       setExtractPct(25);
       const { blob, mime, duration: extractedDuration, energyProfile: ytEnergy } =
-        await extractAudioFromMedia({
+        await captureAudio({
           url: streamAudioUrl,
+          mediaDuration: source.durationSeconds,
           maxSeconds: captureCapSeconds,
           kind: "audio",
           onProgress: (pct) => setExtractPct(25 + Math.round(pct * 0.75)),
@@ -1102,6 +1131,12 @@ export default function Transcribe() {
       setExtracting(false);
       setYtResolving(false);
     }
+  }
+
+  // Someone still waiting on the import page is taken to the clip search, where
+  // the countdown continues; anyone who moved on stays where they are.
+  function followToClips() {
+    if (viewRef.current === "import") navigate("highlights");
   }
 
   function onMediaError() {
@@ -1289,6 +1324,58 @@ export default function Transcribe() {
     const pose = new Array<number>(bucketCount).fill(0);
     let lastPayload: TranscribeResult | null = null;
     let failed = false;
+    let transcribed = 0;
+    // Half of the bar is preparing audio, the other half is transcribing it.
+    const overallPct = (prepared: number) =>
+      Math.round(((prepared + transcribed) / (2 * total)) * 100);
+
+    const transcribeWindow = async (
+      blob: Blob,
+      mime: string,
+      seconds: number,
+      from: number,
+      to: number
+    ) => {
+      const startedAt = performance.now();
+      const res = await fetch(
+        `/api/transcribe?duration=${encodeURIComponent(seconds.toFixed(2))}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": mime || "application/octet-stream" },
+          body: blob,
+          signal: controller.signal,
+        }
+      );
+      const data = (await res.json().catch(() => null)) as
+        | (TranscribeResult & { detail?: string })
+        | null;
+      if (!res.ok) {
+        setError(
+          res.status === 429
+            ? t("transcribe.errorQuota")
+            : data?.detail || t("transcribe.errorGeneric")
+        );
+        failed = true;
+        return;
+      }
+      recordStage(
+        "transcribe",
+        (performance.now() - startedAt) / 1000,
+        seconds / 60
+      );
+      lastPayload = data;
+      mergeWindowSegments(merged, data?.segments || [], from, to);
+      transcribed += 1;
+      loadQuota();
+    };
+    // The window being transcribed while the next one is prepared. It settles
+    // instead of rejecting, so a failure is reported where it is awaited.
+    let inFlight: Promise<unknown> = Promise.resolve(null);
+    const settleInFlight = async () => {
+      const problem = await inFlight;
+      inFlight = Promise.resolve(null);
+      if (problem) throw problem;
+    };
 
     // Faster-than-realtime path: decode/encode each window with WebCodecs.
     // Falls back to realtime capture per window when unavailable. Imported
@@ -1313,15 +1400,16 @@ export default function Transcribe() {
           to,
           stage: "extracting",
           pct: 0,
-          overall: Math.round((i / total) * 100),
+          overall: overallPct(i),
         });
+        const extractStartedAt = performance.now();
         const onExtractProgress = (pct: number) =>
           setBatch((prev) =>
             prev
               ? {
                   ...prev,
                   pct,
-                  overall: Math.round(((i + pct / 100) / total) * 100),
+                  overall: overallPct(i + pct / 100),
                 }
               : prev
           );
@@ -1338,6 +1426,7 @@ export default function Transcribe() {
           windowBlob = fastWindow.blob;
           windowMime = fastWindow.mime;
           windowDuration = to - from;
+          overlayProfile(energy, fastWindow.energyProfile, from);
         } else {
           const window = await extractAudioFromMedia({
             url: mediaUrl,
@@ -1355,42 +1444,36 @@ export default function Transcribe() {
           windowDuration = window.duration;
         }
         if (controller.signal.aborted) break;
+        recordStage(
+          "extract",
+          (performance.now() - extractStartedAt) / 1000,
+          windowDuration
+        );
         setBatch((prev) =>
           prev
             ? {
                 ...prev,
                 stage: "transcribing",
                 pct: 100,
-                overall: Math.round(((i + 1) / total) * 100),
+                overall: overallPct(i + 1),
               }
             : prev
         );
-        const res = await fetch(
-          `/api/transcribe?duration=${encodeURIComponent(
-            windowDuration.toFixed(2)
-          )}`,
-          {
-            method: "POST",
-            headers: { "Content-Type": windowMime || "application/octet-stream" },
-            body: windowBlob,
-          }
+        // One transcription at a time keeps the transcript in order.
+        await settleInFlight();
+        if (failed) break;
+        inFlight = transcribeWindow(
+          windowBlob,
+          windowMime,
+          windowDuration,
+          from,
+          to
+        ).then(
+          () => null,
+          (err) => err
         );
-        const data = (await res.json().catch(() => null)) as
-          | (TranscribeResult & { detail?: string })
-          | null;
-        if (!res.ok) {
-          setError(
-            res.status === 429
-              ? t("transcribe.errorQuota")
-              : data?.detail || t("transcribe.errorGeneric")
-          );
-          failed = true;
-          break;
-        }
-        lastPayload = data;
-        mergeWindowSegments(merged, data?.segments || [], from, to);
-        loadQuota();
       }
+      await settleInFlight();
     } catch (err) {
       const message = String((err as Error)?.message || err);
       if (!message.includes("ABORTED")) {
@@ -1398,6 +1481,8 @@ export default function Transcribe() {
       }
       failed = true;
     } finally {
+      // Never leave a transcription writing into a finished run.
+      await inFlight;
       fastExtractor?.dispose();
       batchAbortRef.current = null;
       setBatch(null);
@@ -1415,6 +1500,7 @@ export default function Transcribe() {
         });
         setResultId((id) => id + 1);
         setFlowState(failed ? "error" : "ready");
+        if (!failed) followToClips();
       } else if (!failed) {
         setError(t("transcribe.noSpeech"));
         setFlowState("error");
@@ -1439,6 +1525,7 @@ export default function Transcribe() {
 
     setBusy(true);
     setError("");
+    const startedAt = performance.now();
 
     try {
       const res = await fetch(
@@ -1464,6 +1551,11 @@ export default function Transcribe() {
         return;
       }
 
+      recordStage(
+        "transcribe",
+        (performance.now() - startedAt) / 1000,
+        duration / 60
+      );
       // Segments come back relative to the captured window; shift them onto
       // the original video timeline so preview/export line up.
       const offset = captureOffsetRef.current;
@@ -1473,16 +1565,15 @@ export default function Transcribe() {
           ? {
               ...payload,
               duration: offset + (Number(payload.duration) || 0),
-              segments: (payload.segments || []).map((segment) => ({
-                ...segment,
-                start: segment.start + offset,
-                end: segment.end + offset,
-              })),
+              segments: (payload.segments || []).map((segment) =>
+                shiftSegment(segment, offset)
+              ),
             }
           : payload;
       setResult(shifted);
       setResultId((id) => id + 1);
       setFlowState("ready");
+      followToClips();
       setExportTarget(null);
       loadQuota();
     } catch {
@@ -1522,6 +1613,32 @@ export default function Transcribe() {
           )
         )
       : 0;
+
+  // Read again whenever a stage starts or ends, so finished stages count.
+  const rates = React.useMemo(
+    () => loadRates(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [source, extracting, busy, resultId]
+  );
+  const { clipCount } = genSettings;
+  // A YouTube link is captured up to the request limit; files run end to end.
+  const jobSeconds =
+    source?.kind === "youtube" ? ytEstimateSeconds : duration;
+  const jobRange =
+    jobSeconds > 0
+      ? minuteRange(
+          totalSeconds(
+            {
+              duration: jobSeconds,
+              count: clipCount,
+              windowSeconds: maxRequestSeconds,
+            },
+            rates
+          )
+        )
+      : null;
+  const findSeconds = highlightSeconds(clipCount, jobSeconds, rates);
+  const captureSeconds = Math.min(jobSeconds, maxRequestSeconds);
 
   const exportSourceUrl =
     source?.kind === "youtube" ? source.streamVideoUrl : source?.url;
@@ -1596,8 +1713,8 @@ export default function Transcribe() {
           view={view}
           onNavigate={goTo}
           projectName={source?.name || null}
-          flowLabel={t(`transcribe.state.${flowState}`)}
-          flowState={flowState}
+          flowLabel={t(`transcribe.state.${shownState}`)}
+          flowState={shownState}
           segmentCount={segmentCount}
           clipCount={clips.length}
           quota={quota}
@@ -1685,8 +1802,8 @@ export default function Transcribe() {
           </div>
         </div>
         <div className="head-badges">
-          <span className="flow-state" data-state={flowState} role="status">
-            {t(`transcribe.state.${flowState}`)}
+          <span className="flow-state" data-state={shownState} role="status">
+            {t(`transcribe.state.${shownState}`)}
           </span>
           <button
             type="button"
@@ -1839,6 +1956,25 @@ export default function Transcribe() {
         onChange={onPick}
       />
 
+      {busy && !result && !batch && (
+        <div className="processing-card" role="status">
+          <span className="spinner" />
+          <div>
+            <strong>{t("transcribe.processing")}</strong>
+            <span className="muted">{t("transcribe.processingHint")}</span>
+            <TimeLeft
+              seconds={(captureSeconds / 60) * rates.transcribe}
+              after={findSeconds}
+            />
+          </div>
+          <span className="processing-bars" aria-hidden="true">
+            {Array.from({ length: 9 }).map((_, i) => (
+              <i key={i} style={{ "--i": i } as React.CSSProperties} />
+            ))}
+          </span>
+        </div>
+      )}
+
       {source && (
         <div className="file-card">
           <div className="file-meta">
@@ -1886,6 +2022,12 @@ export default function Transcribe() {
                 <p className="muted tiny yt-limit-note">
                   {t("transcribe.ytLimitNote")}
                 </p>
+                {jobRange && !result && (
+                  <p className="job-estimate">
+                    <Icon name="clock" size={14} />
+                    {t("eta.total", { ...jobRange, count: clipCount })}
+                  </p>
+                )}
                 {ytEstimateSeconds > 0 && (
                   <p className="muted tiny yt-limit-note">
                     {t("transcribe.ytEstimate", {
@@ -1994,6 +2136,13 @@ export default function Transcribe() {
             <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
           )}
 
+          {source.kind !== "youtube" && jobRange && !result && (
+            <p className="job-estimate">
+              <Icon name="clock" size={14} />
+              {t("eta.total", { ...jobRange, count: clipCount })}
+            </p>
+          )}
+
           {source.kind !== "youtube" && (
             <div className="offset-row">
               <label className="offset-field">
@@ -2068,6 +2217,15 @@ export default function Transcribe() {
                 <div style={{ width: `${Math.max(2, batch.overall)}%` }} />
               </div>
               <div className="quota-row">
+                <TimeLeft
+                  seconds={transcriptSeconds(
+                    duration,
+                    maxRequestSeconds,
+                    rates
+                  )}
+                  pct={batch.overall}
+                  after={findSeconds}
+                />
                 <span className="muted tiny">
                   {batch.stage === "extracting"
                     ? t("transcribe.extractingHint")
@@ -2103,6 +2261,11 @@ export default function Transcribe() {
               >
                 <div style={{ width: `${Math.max(2, extractPct)}%` }} />
               </div>
+              <TimeLeft
+                seconds={captureSeconds * rates.extract}
+                pct={extractPct}
+                after={(captureSeconds / 60) * rates.transcribe + findSeconds}
+              />
               <span className="muted tiny">
                 {t("transcribe.extractingHint")}
               </span>
@@ -2140,21 +2303,6 @@ export default function Transcribe() {
           >
             <Icon name="close" size={14} />
           </button>
-        </div>
-      )}
-
-      {busy && !result && (
-        <div className="processing-card" role="status">
-          <span className="spinner" />
-          <div>
-            <strong>{t("transcribe.processing")}</strong>
-            <span className="muted">{t("transcribe.processingHint")}</span>
-          </div>
-          <span className="processing-bars" aria-hidden="true">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <i key={i} style={{ "--i": i } as React.CSSProperties} />
-            ))}
-          </span>
         </div>
       )}
 
@@ -2271,6 +2419,7 @@ export default function Transcribe() {
                           : undefined
                       }
                       onClipsChange={handleClipsChange}
+                      onSearching={setFindingClips}
                       canPreview={Boolean(
                         source?.url ||
                           source?.streamVideoUrl ||

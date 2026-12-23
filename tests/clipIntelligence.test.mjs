@@ -412,6 +412,35 @@ test("standaloneScore penalizes a question left open", () => {
   assert.ok(result.score < 0.5, `score ${result.score}`);
 });
 
+test("standaloneScore prefers a complete moment over a context-dependent line", () => {
+  const segments = [
+    { start: 0, end: 4, text: "Dan itu sebabnya hasilnya selalu sama." },
+    { start: 10, end: 14, text: "Kenapa kopi robusta terasa lebih kuat?" },
+    { start: 14, end: 18, text: "Ternyata kadar kafeinnya lebih tinggi." },
+  ];
+  const dependent = standaloneScore(segments, 0, 0);
+  const complete = standaloneScore(segments, 1, 2);
+  assert.ok(
+    complete.score > dependent.score,
+    `${complete.score} vs ${dependent.score}`
+  );
+});
+
+test("standaloneScore recognises a resolution without a payoff keyword", () => {
+  const resolved = standaloneScore(
+    [{ start: 0, end: 6, text: "Masalahnya bukan uang, melainkan konsistensi." }],
+    0,
+    0
+  );
+  const open = standaloneScore(
+    [{ start: 0, end: 6, text: "Masalahnya bukan uang." }],
+    0,
+    0
+  );
+  assert.ok(resolved.reasons.includes("payoff"));
+  assert.ok(resolved.score > open.score, `${resolved.score} vs ${open.score}`);
+});
+
 test("topicIndexFor finds the block for a time and clamps", () => {
   const blocks = [
     { startIndex: 0, endIndex: 2, start: 0, end: 6 },

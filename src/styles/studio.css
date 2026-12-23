@@ -1373,6 +1373,23 @@
   text-align: right;
 }
 
+.clip-assessment {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.55rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 0.7rem;
+  line-height: 1.5;
+}
+
+.clip-weaknesses {
+  align-items: center;
+}
+
 .keyword-chips {
   display: flex;
   flex-wrap: wrap;

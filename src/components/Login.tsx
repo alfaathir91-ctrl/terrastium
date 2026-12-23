@@ -3,6 +3,7 @@ import { useLanguage } from "../hooks/useLanguage";
 import { useAuth } from "../hooks/useAuth";
 import { deriveClientKey } from "../lib/clientAuth";
 import Icon from "./Icon";
+import { BorderBeam, useSlidingIndicator } from "./fx";
 
 function GoogleG() {
   return (
@@ -82,6 +83,10 @@ export default function Login() {
     if (user?.username) setUsernameDraft(user.username);
   }, [user?.username]);
 
+  const tabsRef = useSlidingIndicator<HTMLDivElement>(
+    "button.active",
+    `${mode}:${loading}:${Boolean(user)}`
+  );
   const errorKey = ERROR_KEYS[errorCode] || "auth.errorGeneric";
 
   async function submit(event: React.FormEvent) {
@@ -139,7 +144,11 @@ export default function Login() {
 
   return (
     <main className="login-wrap">
+      <div className="login-bg" aria-hidden="true">
+        <span className="login-sheen" />
+      </div>
       <div className="login-card glass">
+        <BorderBeam />
         <h1>{user ? t("auth.accountTitle") : t("auth.title")}</h1>
         <p className="muted">
           {user ? t("auth.accountSubtitle") : t("auth.subtitle")}
@@ -221,7 +230,7 @@ export default function Login() {
               </>
             )}
 
-            <div className="auth-tabs" role="tablist">
+            <div className="auth-tabs" role="tablist" ref={tabsRef}>
               <button
                 type="button"
                 role="tab"
@@ -250,7 +259,7 @@ export default function Login() {
 
             <form className="auth-form" onSubmit={submit}>
               {mode === "signup" && (
-                <label className="auth-field">
+                <label className="auth-field auth-field-enter">
                   <span>{t("auth.username")}</span>
                   <input
                     value={username}

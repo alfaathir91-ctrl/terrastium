@@ -1,10 +1,12 @@
 import React from "react";
+import { flushSync } from "react-dom";
 import Brand from "./Brand";
 import Icon from "./Icon";
 import { useLanguage } from "../hooks/useLanguage";
 import { useTheme } from "../hooks/useTheme";
 import { useAuth } from "../hooks/useAuth";
 import { queueVideoImport } from "../lib/importQueue";
+import { prefersReducedMotion, useSlidingIndicator } from "./fx";
 
 type Props = {
   variant?: "landing" | "app";
@@ -28,6 +30,48 @@ export default function Nav({ variant = "landing" }: Props) {
   const [open, setOpen] = React.useState(false);
   const [videoLink, setVideoLink] = React.useState("");
   const headerRef = React.useRef<HTMLElement | null>(null);
+  const linksRef = useSlidingIndicator<HTMLElement>(
+    "a.is-active",
+    `${active}:${lang}`
+  );
+
+  // The new theme opens as a circle from the button, where supported.
+  function toggleTheme(event: React.MouseEvent<HTMLButtonElement>) {
+    const doc = document as Document & {
+      startViewTransition?: (update: () => void) => { ready: Promise<void> };
+    };
+    if (!doc.startViewTransition || prefersReducedMotion()) {
+      toggle();
+      return;
+    }
+    const rect = event.currentTarget.getBoundingClientRect();
+    const x = rect.left + rect.width / 2;
+    const y = rect.top + rect.height / 2;
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+    const transition = doc.startViewTransition(() => flushSync(toggle));
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          {
+            clipPath: [
+              `circle(0px at ${x}px ${y}px)`,
+              `circle(${radius}px at ${x}px ${y}px)`,
+            ],
+          },
+          {
+            duration: 620,
+            easing: "cubic-bezier(0.65, 0, 0.35, 1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {
+        // The theme already changed; only the animation was skipped.
+      });
+  }
 
   function submitVideoLink(event: React.FormEvent) {
     event.preventDefault();
@@ -121,7 +165,7 @@ export default function Nav({ variant = "landing" }: Props) {
           <Brand compact={variant === "app"} />
 
           {variant === "landing" ? (
-            <nav className="nav-links" aria-label="Primary">
+            <nav className="nav-links" aria-label="Primary" ref={linksRef}>
               {LINKS.map((link) => (
                 <a
                   href={link.href}
@@ -209,7 +253,7 @@ export default function Nav({ variant = "landing" }: Props) {
             <button
               type="button"
               className="icon-btn"
-              onClick={toggle}
+              onClick={toggleTheme}
               aria-label={t("nav.theme")}
               title={t("nav.theme")}
             >

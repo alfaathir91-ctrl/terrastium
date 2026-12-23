@@ -1,0 +1,42 @@
+{
+  "count": 5,
+  "range": { "min": 15, "max": 45 },
+  "minRating": 2,
+  "videos": [
+    {
+      "id": "gaming-livestream",
+      "category": "gaming",
+      "source": null,
+      "transcript": [],
+      "human": []
+    },
+    {
+      "id": "podcast",
+      "category": "podcast",
+      "source": null,
+      "transcript": [],
+      "human": []
+    },
+    {
+      "id": "educational",
+      "category": "educational",
+      "source": null,
+      "transcript": [],
+      "human": []
+    },
+    {
+      "id": "interview",
+      "category": "interview",
+      "source": null,
+      "transcript": [],
+      "human": []
+    },
+    {
+      "id": "commentary-storytelling",
+      "category": "commentary",
+      "source": null,
+      "transcript": [],
+      "human": []
+    }
+  ]
+}

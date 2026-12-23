@@ -7,6 +7,7 @@ import {
   bestHookSentence,
   candidatePromptLines,
   clipSubScores,
+  declarativeHookScore,
   heuristicClips,
   hookStrength,
   normalizeClips,
@@ -57,6 +58,142 @@ test("analyzeWindow penalizes hesitations", () => {
     15
   );
   assert.ok(clean.score > hesitant.score);
+});
+
+test("analyzeWindow matches hook words through Indonesian stems", () => {
+  const stemmed = analyzeWindow(
+    "Rahasianya ternyata sederhana: konsisten setiap hari.",
+    12
+  );
+  assert.ok(stemmed.tags.includes("hook"), `tags ${stemmed.tags.join(",")}`);
+});
+
+test("analyzeWindow counts spelled-out quantities like digits", () => {
+  const spoken = analyzeWindow(
+    "Coba dua menit setiap hari untuk hasil yang nyata.",
+    12
+  );
+  const plain = analyzeWindow("Coba setiap hari untuk hasil yang nyata.", 12);
+  assert.ok(spoken.tags.includes("numbers"));
+  assert.ok(spoken.score > plain.score);
+});
+
+test("arc bonus needs a payoff after the question", () => {
+  const answered = analyzeWindow(
+    "Bukan bakat, tapi latihan. Kenapa banyak orang gagal? Mereka berhenti, dan hasilnya nol.",
+    20
+  );
+  assert.ok(answered.tags.includes("arc"), `tags ${answered.tags.join(",")}`);
+  const payoffOnlyBefore = analyzeWindow(
+    "Hasilnya nol. Kenapa banyak orang gagal? Mereka berhenti saja.",
+    20
+  );
+  assert.ok(
+    !payoffOnlyBefore.tags.includes("arc"),
+    `tags ${payoffOnlyBefore.tags.join(",")}`
+  );
+});
+
+test("spelled-out ninety percent counts as a number", () => {
+  const spoken = analyzeWindow("Naik sembilan puluh persen tahun ini.", 12);
+  assert.ok(spoken.tags.includes("numbers"), `tags ${spoken.tags.join(",")}`);
+});
+
+test("emoji humor is recognised", () => {
+  assert.ok(declarativeHookScore("😂😂") >= 4);
+});
+
+test("numeric variants score the same", () => {
+  const percent = analyzeWindow(
+    "Kami menganalisis 90% kasus ini dengan hati-hati.",
+    12
+  );
+  const words = analyzeWindow(
+    "Kami menganalisis 90 persen kasus ini dengan hati-hati.",
+    12
+  );
+  assert.equal(percent.score, words.score);
+});
+
+test("analyzeWindow does not pin the whole top of the scale at 100", () => {
+  const crammed = analyzeWindow(
+    "Tahukah kamu rahasia ini? Ternyata 90% orang gagal, tapi ada 3 langkah: pertama luar biasa, kedua mengejutkan, ketiga terbukti. Jadi hasilnya dua menit setiap hari.",
+    20
+  );
+  assert.ok(crammed.score <= 95, `score ${crammed.score}`);
+  assert.ok(crammed.score >= 85, `score ${crammed.score}`);
+  assert.ok(
+    crammed.score > analyzeWindow("Ada satu tips kecil hari ini.", 20).score,
+    "a signal-rich clip still outranks a thin one"
+  );
+});
+
+test("a paraphrase of the same idea keeps a similar sub-score", () => {
+  const original = [
+    { start: 0, end: 5, text: "Kenapa 90% orang gagal membangun kebiasaan?" },
+    {
+      start: 5,
+      end: 10,
+      text: "Ternyata masalahnya bukan modal, tapi konsistensi.",
+    },
+  ];
+  const paraphrase = [
+    { start: 0, end: 5, text: "Mengapa 90 persen orang gagal membuat kebiasaan?" },
+    {
+      start: 5,
+      end: 10,
+      text: "Masalahnya bukan uang, melainkan konsistensi.",
+    },
+  ];
+  const a = clipSubScores(original, 0, 10, true);
+  const b = clipSubScores(paraphrase, 0, 10, true);
+  assert.ok(
+    Math.abs(a.composite - b.composite) <= 12,
+    `composite ${a.composite} vs ${b.composite}`
+  );
+  assert.ok(
+    Math.abs(a.value - b.value) <= 15,
+    `value ${a.value} vs ${b.value}`
+  );
+});
+
+test("conversation format does not dominate equal content", () => {
+  const dialogue = clipSubScores(
+    [
+      { start: 0, end: 5, text: "Kamu pernah gagal membangun kebiasaan?" },
+      { start: 5, end: 10, text: "Iya, sering. Kenapa itu terjadi?" },
+      {
+        start: 10,
+        end: 15,
+        text: "Karena kamu mulai dari target besar. Coba dua menit saja.",
+      },
+    ],
+    0,
+    15,
+    true
+  );
+  const monologue = clipSubScores(
+    [
+      {
+        start: 0,
+        end: 5,
+        text: "Kebiasaan gagal dibangun karena target terlalu besar.",
+      },
+      { start: 5, end: 10, text: "Mulai dari dua menit setiap hari." },
+      {
+        start: 10,
+        end: 15,
+        text: "Konsistensi kecil mengalahkan motivasi besar.",
+      },
+    ],
+    0,
+    15,
+    true
+  );
+  assert.ok(
+    dialogue.composite - monologue.composite <= 12,
+    `dialogue ${dialogue.composite} vs monologue ${monologue.composite}`
+  );
 });
 
 test("hookStrength prefers a curious opener over a continuation or outro", () => {
@@ -265,7 +402,7 @@ test("applyRerank drops rejected clips when enough good ones remain", () => {
   assert.equal(out.find((c) => c.title === "c").virality, 63);
 });
 
-test("applyRerank keeps rejected clips when too few would survive", () => {
+test("applyRerank never resurrects a rejected clip", () => {
   const clips = [candidate(0, 20, "a", 80), candidate(30, 50, "b", 60)];
   const out = applyRerank(
     clips,
@@ -275,7 +412,55 @@ test("applyRerank keeps rejected clips when too few would survive", () => {
     ],
     5
   );
-  assert.equal(out.length, 2, "never returns zero/one clip just because QC was harsh");
+  assert.deepEqual(out.map((c) => c.title), ["b"]);
+});
+
+test("applyRerank with 10 clips and 7 rejected returns only the 3 survivors", () => {
+  const clips = Array.from({ length: 10 }, (_, i) =>
+    candidate(i * 30, i * 30 + 20, `clip ${i}`, 90 - i * 3)
+  );
+  const verdicts = clips.map((_, i) => ({
+    i,
+    keep: i >= 7,
+    score: i >= 7 ? 80 : 20,
+  }));
+  const out = applyRerank(clips, verdicts, 10);
+  assert.deepEqual(
+    out.map((c) => c.title).sort(),
+    ["clip 7", "clip 8", "clip 9"]
+  );
+});
+
+test("applyRerank returns nothing when every clip is rejected", () => {
+  const clips = [candidate(0, 20, "a", 80), candidate(30, 50, "b", 60)];
+  const out = applyRerank(
+    clips,
+    clips.map((_, i) => ({ i, keep: false, score: 5 })),
+    2
+  );
+  assert.deepEqual(out, []);
+});
+
+test("applyRerank keeps a partially rejected set sorted by blended score", () => {
+  const clips = [
+    candidate(0, 20, "a", 80),
+    candidate(30, 50, "b", 60),
+    candidate(60, 80, "c", 55),
+    candidate(90, 110, "d", 50),
+  ];
+  const out = applyRerank(
+    clips,
+    [
+      { i: 0, keep: true, score: 60 },
+      { i: 1, keep: false, score: 90 },
+      { i: 2, keep: true, score: 95 },
+      { i: 3, keep: true, score: 40 },
+    ],
+    4
+  );
+  // a = (60+80)/2 = 70, c = (95+55)/2 = 75, d = (40+50)/2 = 45
+  assert.deepEqual(out.map((c) => c.title), ["c", "a", "d"]);
+  assert.deepEqual(out.map((c) => c.virality), [75, 70, 45]);
 });
 
 test("applyRerank ignores invalid verdicts", () => {
@@ -565,26 +750,400 @@ test("normalizeClips uses model sub-scores when virality_score is omitted", () =
   assert.ok(out[0].virality >= 70 && out[0].virality <= 90, `score ${out[0].virality}`);
 });
 
-test("rankClips keeps at most one clip per topic when topics outnumber picks", () => {
-  const block = (base, words, question) => [
-    { start: base, end: base + 4, text: question },
-    { start: base + 4, end: base + 8, text: `Ternyata ${words} butuh langkah kecil setiap hari.` },
-    { start: base + 8, end: base + 12, text: `Itu sebabnya ${words} sangat penting.` },
-  ];
-  const segments = [
-    ...block(0, "alpha beta gamma", "Kenapa alpha beta gamma selalu gagal?"),
-    ...block(16, "omega sigma tau", "Kenapa omega sigma tau selalu gagal?"),
-    ...block(32, "kappa lambda mu", "Kenapa kappa lambda mu selalu gagal?"),
-  ];
+const topicBlock = (base, words, question) => [
+  { start: base, end: base + 4, text: question },
+  {
+    start: base + 4,
+    end: base + 8,
+    text: `Ternyata ${words} butuh langkah kecil setiap hari.`,
+  },
+  {
+    start: base + 8,
+    end: base + 12,
+    text: `Itu sebabnya ${words} sangat penting.`,
+  },
+];
+
+// Two clips of the same topic (alpha/beta/gamma), then a second topic whose
+// wording is genuinely different (otherwise the duplicate guard drops it).
+const omegaBlock = (base) => [
+  { start: base, end: base + 4, text: "Omega sigma punya pola yang berbeda." },
+  { start: base + 4, end: base + 8, text: "Padahal tau sering diabaikan orang." },
+  { start: base + 8, end: base + 12, text: "Hasilnya omega tetap jadi pilihan." },
+];
+const twoTopicSegments = () => [
+  ...topicBlock(0, "alpha beta gamma", "Kenapa alpha beta gamma selalu gagal?"),
+  { start: 12, end: 16, text: "Kenapa alpha dan beta sering diabaikan?" },
+  { start: 16, end: 20, text: "Ternyata gamma butuh proses panjang." },
+  { start: 20, end: 24, text: "Itu sebabnya alpha tetap penting." },
+  // Far enough away to sit in a different timeline bucket: this test is about
+  // topic diversity, not the bucket spread.
+  ...omegaBlock(160),
+  ...omegaBlock(172),
+];
+
+test("rankClips keeps a much stronger same-topic clip over a weak new topic", () => {
+  const kept = rankClips(
+    [
+      candidate(0, 12, "Alpha satu", 95),
+      candidate(12, 24, "Alpha dua", 92),
+      candidate(160, 172, "Omega", 40),
+    ],
+    2,
+    [],
+    twoTopicSegments()
+  );
+  assert.deepEqual(
+    kept.map((clip) => clip.title).sort(),
+    ["Alpha dua", "Alpha satu"],
+    "a 40-point clip must not beat a 92-point clip just because its topic is new"
+  );
+});
+
+test("rankClips keeps topic variety when quality is comparable", () => {
+  const kept = rankClips(
+    [
+      candidate(0, 12, "Alpha satu", 95),
+      candidate(12, 24, "Alpha dua", 92),
+      candidate(160, 172, "Omega", 88),
+    ],
+    2,
+    [],
+    twoTopicSegments()
+  );
+  assert.ok(
+    kept.some((clip) => clip.title === "Omega"),
+    `expected a topic spread, got ${kept.map((clip) => clip.title)}`
+  );
+});
+
+test("rankClips applies no topic penalty when the video has one topic", () => {
+  const segments = topicBlock(0, "alpha beta gamma", "Kenapa alpha beta gamma selalu gagal?");
   const clips = [
-    candidate(0, 12, "Alpha satu", 95),
-    candidate(16, 28, "Omega satu", 80),
-    candidate(32, 44, "Kappa satu", 75),
-    candidate(4, 16, "Alpha dua", 90),
+    candidate(0, 4, "Awal", 95),
+    candidate(4, 8, "Tengah", 90),
+    candidate(8, 12, "Akhir", 60),
   ];
-  const kept = rankClips(clips, 3, [], segments);
-  assert.equal(kept.length, 3);
-  const topicOf = (clip) => (clip.start < 16 ? 0 : clip.start < 32 ? 1 : 2);
-  const topics = kept.map(topicOf);
-  assert.equal(new Set(topics).size, 3, `expected 3 topics, got ${topics}`);
+  const kept = rankClips(clips, 2, [], segments);
+  assert.deepEqual(kept.map((clip) => clip.title).sort(), ["Awal", "Tengah"]);
+});
+
+test("rankClips drops a near-duplicate moment even when its title differs", () => {
+  const text = "Ternyata kebiasaan kecil yang konsisten mengalahkan motivasi besar.";
+  const segments = [
+    { start: 0, end: 6, text },
+    { start: 6, end: 12, text: "Mulai dari dua menit setiap hari." },
+    { start: 20, end: 26, text },
+    { start: 26, end: 32, text: "Mulai dari dua menit setiap hari." },
+  ];
+  const kept = rankClips(
+    [candidate(0, 12, "Pertama", 80), candidate(20, 32, "Judul lain", 78)],
+    2,
+    [],
+    segments
+  );
+  assert.equal(kept.length, 1, "the retold moment must not appear twice");
+});
+
+test("a concrete declarative hook can beat a weak question", () => {
+  const declarative = hookStrength("Ternyata 90% orang salah soal ini.");
+  const question = hookStrength("Pernahkah kamu merasa bingung?");
+  assert.ok(declarative > question, `${declarative} vs ${question}`);
+  assert.ok(
+    declarativeHookScore("Ternyata 90% orang salah soal ini.") >
+      declarativeHookScore("Oke kita lanjut ke bagian berikutnya.")
+  );
+});
+
+test("a coherent payoff beats a keyword-heavy but empty moment", () => {
+  const coherent = analyzeWindow(
+    "Kenapa kita selalu gagal? Ternyata masalahnya bukan niat, tapi sistem yang tidak pernah kita ubah. Hasilnya, satu langkah kecil setiap hari berubah jadi kebiasaan.",
+    25
+  );
+  const keywordSoup = analyzeWindow(
+    "Rahasia! Tips! Trik! Jangan! Penting! Wajib! Gratis! Terbukti!",
+    25
+  );
+  assert.ok(
+    coherent.score > keywordSoup.score,
+    `${coherent.score} vs ${keywordSoup.score}`
+  );
+});
+
+test("a funny story beats a meaningless loud reaction", () => {
+  const funny = clipSubScores(
+    [
+      {
+        start: 0,
+        end: 6,
+        text: "Tadi saya lihat tukang parkir menebak plat nomor mobil dengan mata tertutup.",
+      },
+      {
+        start: 6,
+        end: 12,
+        text: "Ternyata dia cuma melihat bayangan, tapi tebakannya tepat tiga kali berturut-turut. Lucu tapi jenius.",
+      },
+    ],
+    0,
+    12,
+    true
+  );
+  const loud = clipSubScores(
+    [
+      { start: 0, end: 6, text: "WOOO GILA! ANJIR! WOOO!" },
+      { start: 6, end: 12, text: "GILA GILA! WOOO! ANJIR!" },
+    ],
+    0,
+    12,
+    true
+  );
+  assert.ok(funny.composite > loud.composite, `${funny.composite} vs ${loud.composite}`);
+});
+
+test("a real gameplay moment beats ordinary gameplay commentary", () => {
+  const moment = clipSubScores(
+    [
+      {
+        start: 0,
+        end: 5,
+        text: "Lihat ini, dia sembunyi di balik tembok lalu tiba-tiba ambush tiga orang sekaligus!",
+      },
+      {
+        start: 5,
+        end: 10,
+        text: "Ternyata dia sudah tahu posisi musuh dari suara langkah.",
+      },
+    ],
+    0,
+    10,
+    true
+  );
+  const ordinary = clipSubScores(
+    [
+      {
+        start: 0,
+        end: 5,
+        text: "Oke kita jalan ke depan, ambil item, terus ke kanan.",
+      },
+      { start: 5, end: 10, text: "Sekarang kita tunggu di sini aja." },
+    ],
+    0,
+    10,
+    true
+  );
+  assert.ok(
+    moment.composite > ordinary.composite,
+    `${moment.composite} vs ${ordinary.composite}`
+  );
+});
+
+test("a podcast insight beats filler conversation", () => {
+  const insight = clipSubScores(
+    [
+      {
+        start: 0,
+        end: 6,
+        text: "Kebanyakan orang gagal karena mencoba mengubah segalanya sekaligus.",
+      },
+      {
+        start: 6,
+        end: 12,
+        text: "Ternyata satu kebiasaan kecil yang konsisten lebih terbukti daripada motivasi besar.",
+      },
+    ],
+    0,
+    12,
+    true
+  );
+  const filler = clipSubScores(
+    [
+      { start: 0, end: 6, text: "Eh, jadi gitu ya, kemarin itu gimana." },
+      { start: 6, end: 12, text: "Ya kan, terus oke deh lanjut aja." },
+    ],
+    0,
+    12,
+    true
+  );
+  assert.ok(
+    insight.composite > filler.composite,
+    `${insight.composite} vs ${filler.composite}`
+  );
+});
+
+test("normalizeClips keeps the structured assessment, validated", () => {
+  const segments = [
+    { start: 0, end: 5, text: "Kenapa kebiasaan kecil sering gagal?" },
+    { start: 5, end: 10, text: "Karena targetnya terlalu besar sejak awal." },
+    { start: 10, end: 15, text: "Mulai dari dua menit setiap hari." },
+  ];
+  const raw = JSON.stringify({
+    clips: [
+      {
+        start: 0,
+        end: 15,
+        title: "Kebiasaan",
+        virality_score: 80,
+        context_summary: "Pembahasan soal kebiasaan",
+        moment_description: "Pertanyaan dibuka lalu dijawab",
+        hook_reason: "Pertanyaan konkret",
+        payoff_description: "Solusi dua menit",
+        standalone_explanation: "Tidak butuh video aslinya",
+        engagement_signals: ["pertanyaan", "solusi"],
+        weaknesses: ["terlalu singkat", "", "generik"],
+        confidence: 0.82,
+      },
+    ],
+  });
+  const out = normalizeClips(raw, segments, 15, 1, { min: 8, max: 30 });
+  assert.equal(out.length, 1);
+  assert.equal(out[0].context, "Pembahasan soal kebiasaan");
+  assert.equal(out[0].moment, "Pertanyaan dibuka lalu dijawab");
+  assert.equal(out[0].hookReason, "Pertanyaan konkret");
+  assert.equal(out[0].payoff, "Solusi dua menit");
+  assert.equal(out[0].standaloneWhy, "Tidak butuh video aslinya");
+  assert.deepEqual(out[0].engagement, ["pertanyaan", "solusi"]);
+  assert.deepEqual(out[0].weaknesses, ["terlalu singkat", "generik"]);
+  assert.equal(out[0].confidence, 82);
+});
+
+test("normalizeClips clamps confidence and falls back to quality_score", () => {
+  const segments = [
+    { start: 0, end: 6, text: "Ternyata kopi robusta lebih kuat karena kafeinnya." },
+    { start: 6, end: 12, text: "Itu sebabnya banyak orang memilihnya pagi hari." },
+    { start: 20, end: 26, text: "Bagian lain tentang teh hijau dan manfaatnya." },
+    { start: 26, end: 32, text: "Teh hijau punya kafein lebih sedikit." },
+  ];
+  const raw = JSON.stringify({
+    clips: [
+      {
+        start: 0,
+        end: 12,
+        title: "Kopi",
+        quality_score: 88,
+        confidence: 120,
+      },
+      {
+        start: 20,
+        end: 32,
+        title: "Teh",
+        virality_score: 60,
+        confidence: 1,
+      },
+    ],
+  });
+  const out = normalizeClips(raw, segments, 32, 2, { min: 8, max: 30 });
+  const coffee = out.find((clip) => clip.title === "Kopi");
+  const tea = out.find((clip) => clip.title === "Teh");
+  assert.ok(coffee, "quality_score-only clip kept");
+  assert.equal(coffee.confidence, 100);
+  assert.ok(coffee.virality >= 75, `score ${coffee.virality}`);
+  // The prompt asks for 0-100: a literal 1 is 1%, not a fraction.
+  assert.equal(tea.confidence, 1);
+});
+
+test("normalizeClips keeps recommended timestamps inside the anchor", () => {
+  const segments = [
+    { start: 0, end: 5, text: "Pembuka santai sebelum topik." },
+    { start: 10, end: 15, text: "Kenapa kebiasaan kecil sering gagal?" },
+    { start: 15, end: 20, text: "Ternyata targetnya terlalu besar." },
+    { start: 20, end: 25, text: "Mulai dari dua menit setiap hari." },
+    { start: 40, end: 45, text: "Bagian lain yang tidak terkait." },
+  ];
+  const anchor = candidate(10, 25, "Kebiasaan", 70);
+  const raw = JSON.stringify({
+    clips: [
+      {
+        candidate_id: 1,
+        recommended_start: 40,
+        recommended_end: 46,
+        title: "Kebiasaan",
+        virality_score: 80,
+      },
+    ],
+  });
+  const out = normalizeClips(
+    raw,
+    segments,
+    60,
+    1,
+    { min: 8, max: 30 },
+    [],
+    [],
+    [],
+    [anchor]
+  );
+  assert.equal(out.length, 1);
+  assert.ok(out[0].start >= 10 && out[0].end <= 25, `${out[0].start}-${out[0].end}`);
+});
+
+test("normalizeClips extends a clip that ends on a setup before the payoff", () => {
+  const segments = [
+    { start: 0, end: 5, text: "Kenapa kopi bisa bikin ngantuk?" },
+    {
+      start: 5,
+      end: 10,
+      text: "Kafein bekerja dengan cara yang aneh pada tubuh.",
+    },
+    { start: 10, end: 15, text: "Hasilnya, tidur jadi lebih sulit malam itu." },
+    { start: 15, end: 20, text: "Bagian lain yang tidak terkait." },
+  ];
+  const raw = JSON.stringify({
+    clips: [{ start: 0, end: 10, title: "Kopi", virality_score: 70 }],
+  });
+  const out = normalizeClips(raw, segments, 20, 1, { min: 5, max: 30 });
+  assert.equal(out.length, 1);
+  assert.ok(out[0].end >= 15, `ended at ${out[0].end}, before the payoff`);
+});
+
+test("a strong moment near the end of a long video is not lost", () => {
+  const segments = Array.from({ length: 400 }, (_, i) => ({
+    start: i * 5,
+    end: i * 5 + 5,
+    text:
+      i >= 380
+        ? `Kenapa bagian ${i} ini penting? Ternyata banyak yang melewatkannya.`
+        : `Bagian ${i} berisi penjelasan biasa yang cukup panjang.`,
+  }));
+  const raw = JSON.stringify({
+    clips: [{ start: 1900, end: 1925, title: "Akhir", virality_score: 80 }],
+  });
+  const out = normalizeClips(raw, segments, 2000, 1, { min: 15, max: 45 });
+  assert.equal(out.length, 1);
+  assert.ok(out[0].start >= 1800, `start ${out[0].start}`);
+  assert.ok(out[0].end <= 2000);
+});
+
+test("rankClips is deterministic for the same input", () => {
+  const clips = () => [
+    candidate(0, 12, "Alpha satu", 95),
+    candidate(12, 24, "Alpha dua", 92),
+    candidate(160, 172, "Omega", 40),
+  ];
+  const first = rankClips(clips(), 2, [], twoTopicSegments()).map((c) => c.title);
+  const second = rankClips(clips(), 2, [], twoTopicSegments()).map((c) => c.title);
+  assert.deepEqual(first, second);
+});
+
+test("normalizeClips ignores malformed or out-of-bounds model output", () => {
+  const segments = [
+    { start: 0, end: 5, text: "Isi segmen pertama." },
+    { start: 5, end: 10, text: "Isi segmen kedua." },
+  ];
+  assert.deepEqual(
+    normalizeClips('{"clips":[{"start":"x"}]}', segments, 10, 1, { min: 5, max: 20 }),
+    []
+  );
+  assert.deepEqual(
+    normalizeClips("no json here", segments, 10, 1, { min: 5, max: 20 }),
+    []
+  );
+  const out = normalizeClips(
+    JSON.stringify({ clips: [{ start: -5, end: 999, title: "x", virality_score: 70 }] }),
+    segments,
+    10,
+    1,
+    { min: 5, max: 20 }
+  );
+  assert.equal(out.length, 1);
+  assert.ok(out[0].start >= 0 && out[0].end <= 10, `${out[0].start}-${out[0].end}`);
 });

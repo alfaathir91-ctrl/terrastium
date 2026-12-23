@@ -216,8 +216,8 @@
   border-radius: var(--radius-md);
   background:
     radial-gradient(80% 80% at 50% 0%, rgba(152, 163, 173, 0.16), transparent 65%),
-    #171a28;
-  color: #9aa4ba;
+    #14181c;
+  color: #a3aeb8;
   text-align: center;
   font-size: 0.8rem;
 }
@@ -941,4 +941,15 @@
     min-width: 0;
     flex-basis: 100%;
   }
+}
+
+.export-post-text {
+  margin: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  user-select: text;
 }

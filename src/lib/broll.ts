@@ -260,11 +260,18 @@ export function planBrollPlacements(
     ) {
       continue;
     }
+    // Stock clips often open on a slate or fade: start a little into the
+    // asset, but never past its end (a placement must not freeze the last
+    // frame because the asset ran out).
+    const maxOffset = Math.max(0, (entry.asset.duration ?? length) - length);
+    // Floor, never round up: a 4.06s asset with a 4s placement must keep
+    // offset 0 instead of 0.1 and run past the end.
+    const offset = Math.floor(Math.min(maxOffset, 2) * 10) / 10;
     chosen.push({
       assetId: entry.asset.id,
       start,
       end,
-      offset: 0,
+      offset,
       match: entry.matched,
     });
     used.add(entry.asset.id);

@@ -4,6 +4,7 @@ import {
   audioGainForLevel,
   cutDurationBefore,
   isTimeInRanges,
+  keptAudioRanges,
   mergeCutRanges,
   planAudioChunks,
   planFrames,
@@ -122,6 +123,35 @@ test("subtracts cuts from an audio range", () => {
   assert.deepEqual(subtractRanges({ start: 2.5, end: 6 }, [{ start: 2, end: 3 }, { start: 5, end: 7 }]), [
     { start: 3, end: 5 },
   ]);
+});
+
+test("kept audio ranges exclude the rough-cut removals", () => {
+  assert.deepEqual(
+    keptAudioRanges(0, 10, [
+      { start: 7, end: 8 },
+      { start: 2, end: 4 },
+    ]),
+    [
+      { start: 0, end: 2 },
+      { start: 4, end: 7 },
+      { start: 8, end: 10 },
+    ]
+  );
+  assert.deepEqual(keptAudioRanges(5, 5, []), []);
+  assert.deepEqual(keptAudioRanges(0, 10, []), [{ start: 0, end: 10 }]);
+});
+
+test("long removed silence no longer inflates the gain", () => {
+  // 10s of speech at RMS 0.08 plus 20s of near-silence removed by rough cut.
+  const kept = audioGainForLevel({ rms: 0.08, peak: 0.3 });
+  const diluted = audioGainForLevel({
+    rms: Math.sqrt((0.08 * 0.08 * 10) / 30),
+    peak: 0.3,
+  });
+  assert.ok(
+    kept < diluted,
+    `kept-range gain ${kept} should be below diluted gain ${diluted}`
+  );
 });
 
 test("audio gain lifts quiet speech toward the target level", () => {

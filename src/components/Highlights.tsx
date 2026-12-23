@@ -1,6 +1,14 @@
 import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import Icon from "./Icon";
+import TimeLeft from "./TimeLeft";
+import {
+  highlightSeconds,
+  highlightWaves,
+  loadRates,
+  recordStage,
+} from "../lib/timeEstimate";
+import { buildCaption, hashtagsFor, hashtagsText } from "../lib/postKit";
 import type {
   BadVisualRange,
   ObjectProfileEntry,
@@ -13,12 +21,23 @@ export type HighlightClip = {
   end: number;
   title: string;
   hook: string;
+  /** On-screen title from the AI editor. */
+  headline?: string;
   reason: string;
   virality: number;
   emoji: string;
   keywords: string[];
   /** Short b-roll idea from the AI. */
   visual?: string;
+  /** Structured assessment from the AI, when it returned one. */
+  context?: string;
+  moment?: string;
+  hookReason?: string;
+  payoff?: string;
+  standaloneWhy?: string;
+  engagement?: string[];
+  weaknesses?: string[];
+  confidence?: number;
   /** AI breakdown of the clip's score, when the model returned it. */
   subScores?: {
     hook?: number;
@@ -62,6 +81,8 @@ type Props = {
   mediaUrl?: string | null;
   mediaKind?: "audio" | "video" | "youtube" | null;
   /** Layout actually used by the last export of each clip (keyed start-end). */
+  /** Reports when a search for clips starts and ends. */
+  onSearching?: (searching: boolean) => void;
   clipLayouts?: Record<string, string>;
 };
 
@@ -249,36 +270,6 @@ function viralityBand(score: number): "low" | "mid" | "high" | "top" {
   return "low";
 }
 
-const WEAK_HASHTAGS = new Set([
-  "need", "want", "get", "make", "just", "know", "think", "say", "go",
-  "come", "see", "look", "thing", "things", "people", "time", "way",
-  "day", "one", "two", "really", "much", "every", "some", "your",
-  "our", "their", "this", "that", "with", "from", "have", "has", "had",
-]);
-
-function hashtagsFor(clip: HighlightClip): string[] {
-  const unique = new Set<string>();
-  for (const keyword of clip.keywords) {
-    const clean = keyword.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
-    if (clean.length > 2 && !WEAK_HASHTAGS.has(clean)) {
-      unique.add(`#${clean}`);
-    }
-  }
-  // Stable platform tags. No invented trend metrics.
-  unique.add("#shorts");
-  unique.add("#fyp");
-  if (viralityValue(clip.virality) >= 70) unique.add("#viral");
-  return [...unique].slice(0, 8);
-}
-
-function hashtagsText(clip: HighlightClip) {
-  return hashtagsFor(clip).join(" ");
-}
-
-function buildCaption(clip: HighlightClip) {
-  return [clip.hook || clip.title, hashtagsText(clip)].filter(Boolean).join("\n\n");
-}
-
 export default function Highlights({
   segments,
   duration,
@@ -297,6 +288,7 @@ export default function Highlights({
   onExport,
   onExportMulti,
   onClipsChange,
+  onSearching,
   onGoImport,
   canPreview = true,
   initialClips,
@@ -312,6 +304,10 @@ export default function Highlights({
     onClipsChange?.(clips);
   }, [clips, onClipsChange]);
   const [loading, setLoading] = React.useState(false);
+  React.useEffect(() => {
+    onSearching?.(loading);
+    return () => onSearching?.(false);
+  }, [loading, onSearching]);
   const [loaded, setLoaded] = React.useState(() => Boolean(initialClips?.length));
   const [error, setError] = React.useState("");
   const [remaining, setRemaining] = React.useState<number | null>(
@@ -368,6 +364,24 @@ export default function Highlights({
       .toLowerCase()}:${scenes?.length || 0}:${badVisual?.length || 0}:${energyProfile?.length || 0}:${poseProfile?.length || 0}:${objects?.length || 0}`;
   }
 
+  const transcriptChars = React.useMemo(
+    () => segments.reduce((sum, item) => sum + item.text.length, 0),
+    [segments]
+  );
+  const searchSeconds = React.useMemo(
+    () => highlightSeconds(clipCount, duration, loadRates(), transcriptChars),
+    // Loading flags: a finished search improves the next estimate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clipCount, duration, transcriptChars, loading, moreLoading]
+  );
+  function learnSearchTime(startedAt: number) {
+    recordStage(
+      "highlights",
+      (performance.now() - startedAt) / 1000,
+      highlightWaves(clipCount, duration, transcriptChars)
+    );
+  }
+
   async function findHighlights(bypassCache = false) {
     if (loading || moreLoading) return;
     const cacheKey = cacheKeyFor();
@@ -394,6 +408,7 @@ export default function Highlights({
     setSelectedClips(new Set());
     setMoreInfo("");
 
+    const startedAt = performance.now();
     try {
       const res = await fetch("/api/highlights", {
         method: "POST",
@@ -422,6 +437,7 @@ export default function Highlights({
         return;
       }
 
+      learnSearchTime(startedAt);
       const incoming = Array.isArray(data.clips) ? (data.clips as Clip[]) : [];
       const nextSource: CachedHighlights["source"] =
         data.source === "ai" ||
@@ -454,6 +470,7 @@ export default function Highlights({
     setMoreInfo("");
     setError("");
 
+    const startedAt = performance.now();
     try {
       const res = await fetch("/api/highlights", {
         method: "POST",
@@ -488,6 +505,7 @@ export default function Highlights({
       }
       if (data.unlimited === true) setUnlimited(true);
 
+      learnSearchTime(startedAt);
       const incoming = Array.isArray(data.clips) ? (data.clips as Clip[]) : [];
       if (!incoming.length) {
         setMoreInfo(t("highlights.moreEmpty"));
@@ -662,10 +680,18 @@ export default function Highlights({
         </label>
       </div>
 
+      {moreLoading && (
+        <div className="status" role="status">
+          <span className="spinner" /> {t("highlights.findingMore")}
+          <TimeLeft seconds={searchSeconds} />
+        </div>
+      )}
+
       {loading && (
         <div className="clip-loading" aria-busy="true">
           <div className="status" role="status">
             <span className="spinner" /> {t("highlights.finding")}
+            <TimeLeft seconds={searchSeconds} />
           </div>
           <div className="clip-skeletons" aria-hidden="true">
             {[0, 1, 2].map((item) => (
@@ -883,6 +909,86 @@ export default function Highlights({
                             </div>
                           );
                         })}
+                      </div>
+                    )}
+
+                    {(clip.moment ||
+                      clip.context ||
+                      clip.hookReason ||
+                      clip.payoff ||
+                      clip.standaloneWhy ||
+                      clip.engagement?.length ||
+                      clip.weaknesses?.length ||
+                      clip.confidence !== undefined) && (
+                      <div className="clip-assessment">
+                        {clip.moment && (
+                          <p>
+                            <span className="clip-reason-label">
+                              {t("highlights.assessment.moment")}
+                            </span>
+                            {clip.moment}
+                          </p>
+                        )}
+                        {clip.context && (
+                          <p>
+                            <span className="clip-reason-label">
+                              {t("highlights.assessment.context")}
+                            </span>
+                            {clip.context}
+                          </p>
+                        )}
+                        {clip.hookReason && (
+                          <p>
+                            <span className="clip-reason-label">
+                              {t("highlights.assessment.hook")}
+                            </span>
+                            {clip.hookReason}
+                          </p>
+                        )}
+                        {clip.payoff && (
+                          <p>
+                            <span className="clip-reason-label">
+                              {t("highlights.assessment.payoff")}
+                            </span>
+                            {clip.payoff}
+                          </p>
+                        )}
+                        {clip.standaloneWhy && (
+                          <p>
+                            <span className="clip-reason-label">
+                              {t("highlights.assessment.standalone")}
+                            </span>
+                            {clip.standaloneWhy}
+                          </p>
+                        )}
+                        {clip.engagement && clip.engagement.length > 0 && (
+                          <div className="keyword-chips">
+                            {clip.engagement.map((signal) => (
+                              <span key={signal} className="keyword-chip">
+                                {signal}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {clip.weaknesses && clip.weaknesses.length > 0 && (
+                          <div className="keyword-chips clip-weaknesses">
+                            <span className="clip-reason-label">
+                              {t("highlights.assessment.weaknesses")}
+                            </span>
+                            {clip.weaknesses.map((risk) => (
+                              <span key={risk} className="keyword-chip">
+                                {risk}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {clip.confidence !== undefined && (
+                          <span className="muted tiny">
+                            {t("highlights.assessment.confidence", {
+                              value: Math.round(clip.confidence),
+                            })}
+                          </span>
+                        )}
                       </div>
                     )}
 

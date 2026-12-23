@@ -13,6 +13,19 @@ import type {
 } from "./mp4Sink";
 import { findTightenCuts, type CutRange } from "./tightenCuts";
 import { maskProfanity, normalizeCaptionText } from "./captionText";
+import {
+  planSoundCues,
+  planZoomBeats,
+  punctuatedWords,
+  safeCaptionY,
+  titleMotion,
+  titleSeconds,
+  titleTop,
+  zoomAt,
+  type SoundCue,
+  type ZoomBeat,
+} from "./autoEdit";
+import { cutDurationBefore, mergeCutRanges, snapCutRanges } from "./offlineRender";
 
 export type Cue = {
   start: number;
@@ -183,6 +196,10 @@ export type ExportOptions = {
   wordCues?: WordCue[];
   /** Rough-cut filler words and long pauses on export (MP4 path only). */
   tightenCuts?: boolean;
+  /** Automatic edit: shot changes and a progress bar. */
+  autoEdit?: boolean;
+  /** Subtle sound effects on the edit (offline MP4 path only). */
+  soundEffects?: boolean;
   /** Stock b-roll overlays (already placed on the source timeline). */
   broll?: BrollOverlay[];
   style: CaptionStyle;
@@ -1669,6 +1686,32 @@ type FaceDetectorLike = {
 
 let faceDetectorPromise: Promise<FaceDetectorLike | null> | null = null;
 
+/** Detector score from which a face in the full view needs no second look. */
+const SURE_FACE = 0.7;
+
+const toBox = ({ x, y, w, h }: FaceBox): FaceBox => ({ x, y, w, h });
+
+/**
+ * Overlapping square tiles over the upper part of a frame, where distant
+ * speakers' faces are. Each tile is 60% of the short side.
+ */
+export function faceTiles(vw: number, vh: number): FaceBox[] {
+  if (!(vw > 0) || !(vh > 0)) return [];
+  const size = Math.min(vw, vh) * 0.6;
+  const columns = Math.max(2, Math.ceil((vw / size - 1) / 0.75) + 1);
+  const tiles: FaceBox[] = [];
+  const top = Math.min(vh * 0.08, vh - size);
+  for (let i = 0; i < columns; i++) {
+    tiles.push({
+      x: ((vw - size) * i) / (columns - 1),
+      y: top,
+      w: size,
+      h: size,
+    });
+  }
+  return tiles;
+}
+
 /**
  * Face detection with two tiers: the browser's built-in FaceDetector when
  * available, otherwise MediaPipe's detector loaded lazily from CDN (WASM +
@@ -1715,28 +1758,67 @@ export function loadFaceDetector(): Promise<FaceDetectorLike | null> {
         runningMode: "VIDEO",
         minDetectionConfidence: 0.5,
       });
-      // The short-range model is tuned for close-up faces (selfie distance),
-      // the full-range one for smaller/farther faces (group shots, a tiny
-      // facecam corner). Running both and merging gives the tracker the best
-      // of each; either model alone misses half of our sources.
-      const fullRange = await mod.FaceDetector.createFromOptions(fileset, {
+      // This model only sees close-up faces (selfie distance). For a speaker
+      // farther away the frame is searched again in enlarged square tiles. The
+      // full-range model that should cover them fails on every frame in this
+      // MediaPipe version, so it is not used.
+      const tileDetector = await mod.FaceDetector.createFromOptions(fileset, {
         baseOptions: {
           modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_full_range/float16/1/blaze_face_full_range.tflite",
+            "https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite",
           delegate: "CPU",
         },
-        runningMode: "VIDEO",
-        minDetectionConfidence: 0.45,
+        runningMode: "IMAGE",
+        minDetectionConfidence: 0.5,
       }).catch(() => null);
+      const tileCanvas = document.createElement("canvas");
+      tileCanvas.width = 256;
+      tileCanvas.height = 256;
+      const tileCtx = tileCanvas.getContext("2d", { willReadFrequently: true });
+      const readTiles = (video: HTMLVideoElement): FaceBox[] => {
+        if (!tileDetector || !tileCtx) return [];
+        const vw = video.videoWidth;
+        const vh = video.videoHeight;
+        const found: FaceBox[] = [];
+        for (const tile of faceTiles(vw, vh)) {
+          try {
+            tileCtx.drawImage(
+              video,
+              tile.x, tile.y, tile.w, tile.h,
+              0, 0, 256, 256
+            );
+            const res = tileDetector.detect(tileCanvas);
+            for (const d of (res?.detections || []) as any[]) {
+              const b = d.boundingBox;
+              const scale = tile.w / 256;
+              found.push({
+                x: tile.x + b.originX * scale,
+                y: tile.y + b.originY * scale,
+                w: b.width * scale,
+                h: b.height * scale,
+              });
+            }
+          } catch {
+            // One unreadable tile only means no face from that tile.
+          }
+        }
+        return found.filter((b) => b.w > 0 && b.h > 0);
+      };
       const read = (detector: any, video: HTMLVideoElement, ts: number) => {
         try {
           const res = detector.detectForVideo(video, ts);
           return ((res?.detections || []) as any[])
             .map((d) => {
               const b = d.boundingBox;
-              return { x: b.originX, y: b.originY, w: b.width, h: b.height };
+              return {
+                x: b.originX,
+                y: b.originY,
+                w: b.width,
+                h: b.height,
+                score: Number(d.categories?.[0]?.score ?? 1),
+              };
             })
-            .filter((b: FaceBox) => b.w > 0 && b.h > 0);
+            .filter((b) => b.w > 0 && b.h > 0);
         } catch {
           return [];
         }
@@ -1744,9 +1826,14 @@ export function loadFaceDetector(): Promise<FaceDetectorLike | null> {
       return {
         detect: async (video: HTMLVideoElement) => {
           const ts = performance.now();
-          const boxes = read(fd, video, ts);
-          if (fullRange) boxes.push(...read(fullRange, video, ts));
-          return mergeFaceBoxes(boxes);
+          const hits = read(fd, video, ts);
+          const sure = hits.filter((hit) => hit.score >= SURE_FACE);
+          if (sure.length) return mergeFaceBoxes(hits.map(toBox));
+          // Nothing certain in the full view: look closer. Faces found there
+          // replace a doubtful hit, which is often a hand or a patterned
+          // shirt and would open a split screen for a second "speaker".
+          const close = readTiles(video);
+          return mergeFaceBoxes(close.length ? close : hits.map(toBox));
         },
       };
     } catch (err) {
@@ -3168,6 +3255,8 @@ export type AutoLayoutState = {
   time?: number;
   /** Punch-in zoom towards the active face: 0 disables, defaults to 0.08. */
   punchIn?: number;
+  /** Planned shot size for full-frame layouts; replaces the slow punch-in. */
+  zoom?: number;
 };
 
 /** Default punch-in zoom (8%), hard-capped so it never exceeds 1.1x. */
@@ -3226,6 +3315,8 @@ function punchInTransform(
     return null;
   }
 
+  if (layout === "fill" && state.zoom !== undefined) return null;
+
   const time = state.time ?? video.currentTime ?? 0;
   const cx = face.x + face.w / 2;
   const cy = face.y + face.h / 2;
@@ -3267,6 +3358,124 @@ function punchInTransform(
     y = clamp(((cy - crop.sy) * height) / crop.sh, 0, height);
   }
   return { scale, x, y };
+}
+
+/** The planned shot size of a full-frame layout, centred on the face. */
+function shotTransform(
+  state: AutoLayoutState,
+  video: HTMLVideoElement,
+  width: number,
+  height: number
+): { scale: number; x: number; y: number } | null {
+  if (state.layout !== "fill" || state.zoom === undefined) return null;
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return null;
+  const face = state.faces[0] ?? null;
+  if (!face) return { scale: state.zoom, x: width / 2, y: height * 0.42 };
+  const crop = computeFramedCrop(vw, vh, width, height, face, 0, 0);
+  return {
+    scale: state.zoom,
+    x: clamp(((face.x + face.w / 2 - crop.sx) * width) / crop.sw, 0, width),
+    y: clamp(((face.y + face.h / 2 - crop.sy) * height) / crop.sh, 0, height),
+  };
+}
+
+type TitlePlace = {
+  top: number | null;
+  face: { top: number; bottom: number } | null;
+};
+
+/** Where the main face lands in a full-frame shot, as frame fractions. */
+function faceOnFrame(
+  state: AutoLayoutState | null,
+  video: HTMLVideoElement,
+  width: number,
+  height: number
+): TitlePlace["face"] {
+  const face = state?.layout === "fill" ? state.faces[0] : null;
+  if (!face || !video.videoWidth || !video.videoHeight) return null;
+  const crop = computeFramedCrop(
+    video.videoWidth, video.videoHeight, width, height, face, 0, 0
+  );
+  return {
+    top: (face.y - crop.sy) / crop.sh,
+    bottom: (face.y + face.h - crop.sy) / crop.sh,
+  };
+}
+
+/**
+ * Opening title as a card, sized for a phone screen and kept clear of the
+ * bars the apps draw over the top and bottom.
+ */
+function drawClipTitle(
+  ctx: CanvasRenderingContext2D,
+  title: string,
+  width: number,
+  height: number,
+  age: number,
+  seconds: number,
+  place: TitlePlace
+) {
+  const motion = titleMotion(age, seconds);
+  if (!motion) return;
+  const k = Math.min(width, height) / 720;
+  const maxWidth = width * 0.8;
+  const family = 'system-ui, "Segoe UI", Arial, sans-serif';
+  let size = 50 * k;
+  let lines: string[] = [];
+  // Shrink long titles to three lines instead of covering the speaker.
+  for (let step = 0; step < 5; step++) {
+    ctx.font = `800 ${size}px ${family}`;
+    lines = wrapLines(ctx, title, maxWidth);
+    if (lines.length <= 3) break;
+    size *= 0.88;
+  }
+  const lineHeight = size * 1.2;
+  const padX = 26 * k;
+  const padY = 18 * k;
+  const boxWidth =
+    Math.max(...lines.map((line) => ctx.measureText(line).width)) + padX * 2;
+  const boxHeight = lines.length * lineHeight + padY * 2;
+  // Placed once, on its first frame: a title that follows the face is hard
+  // to read.
+  place.top ??= titleTop(boxHeight / height, height > width, place.face);
+  const top = place.top * height;
+  ctx.save();
+  ctx.globalAlpha = motion.opacity;
+  ctx.translate(width / 2, top + boxHeight / 2 - motion.lift * 60 * k);
+  ctx.scale(motion.scale, motion.scale);
+  ctx.shadowColor = "rgba(0,0,0,0.35)";
+  ctx.shadowBlur = 24 * k;
+  ctx.shadowOffsetY = 8 * k;
+  ctx.fillStyle = "#ffffff";
+  roundRect(ctx, -boxWidth / 2, -boxHeight / 2, boxWidth, boxHeight, 20 * k);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#0d0f14";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  lines.forEach((line, i) => {
+    ctx.fillText(line, 0, -boxHeight / 2 + padY + lineHeight * (i + 0.5));
+  });
+  ctx.restore();
+}
+
+/** Thin bar along the top edge, where no app covers it. */
+function drawClipProgress(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  fraction: number,
+  color: string
+) {
+  const barHeight = Math.max(4, Math.min(width, height) * 0.01);
+  ctx.save();
+  ctx.fillStyle = "rgba(255,255,255,0.22)";
+  ctx.fillRect(0, 0, width, barHeight);
+  ctx.fillStyle = color;
+  ctx.fillRect(0, 0, width * clamp(fraction, 0, 1), barHeight);
+  ctx.restore();
 }
 
 /**
@@ -3347,7 +3556,9 @@ export function drawAutoLayout(
   }
   // Punch-in only ever zooms the incoming single-face layer, never the
   // multi-panel layer it crossfades from.
-  const punch = punchInTransform(ctx, state, video, width, height);
+  const punch =
+    shotTransform(state, video, width, height) ??
+    punchInTransform(ctx, state, video, width, height);
   ctx.save();
   if (punch && punch.scale > 1.0001) {
     ctx.translate(punch.x, punch.y);
@@ -4158,8 +4369,8 @@ export function drawCaptionPreview(
   const h = canvas.height;
 
   const bg = ctx.createLinearGradient(0, 0, w, h);
-  bg.addColorStop(0, "#262b45");
-  bg.addColorStop(1, "#0b0d16");
+  bg.addColorStop(0, "#2b3138");
+  bg.addColorStop(1, "#0c0f12");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
@@ -4171,8 +4382,8 @@ export function drawCaptionPreview(
     h * 0.22,
     w * 0.7
   );
-  glow.addColorStop(0, "rgba(124, 92, 255, 0.45)");
-  glow.addColorStop(1, "rgba(124, 92, 255, 0)");
+  glow.addColorStop(0, "rgba(230, 197, 144, 0.22)");
+  glow.addColorStop(1, "rgba(230, 197, 144, 0)");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, w, h);
 
@@ -4255,6 +4466,8 @@ export async function exportClip(
     cues,
     wordCues,
     tightenCuts = false,
+    autoEdit = false,
+    soundEffects = false,
     broll = [],
     style,
     captionOptions,
@@ -4294,6 +4507,34 @@ export async function exportClip(
       ? findTightenCuts({ words: wordCues, clipStart: start, clipEnd: end })
       : [];
   let cutDeadAirMs = 0;
+  // The edit plan uses the same whole-frame cuts as the renderer, so sounds,
+  // shot changes and the progress bar stay in sync with the finished clip.
+  const editCuts = snapCutRanges(mergeCutRanges(cutRanges), { start, end, fps });
+  const toOutput = (time: number) =>
+    Math.max(0, time - start - cutDurationBefore(time, editCuts));
+  const outputSeconds = Math.max(0.1, toOutput(end));
+  const zoomBeats: ZoomBeat[] =
+    autoEdit && wordCues?.length
+      ? planZoomBeats({
+          start,
+          end,
+          words: punctuatedWords(wordCues, cues),
+          cuts: editCuts,
+          keywords,
+        })
+      : [];
+  const titlePlace: TitlePlace = { top: null, face: null };
+  const titleLength = title ? titleSeconds(title, outputSeconds) : 0;
+  const soundCues: SoundCue[] = soundEffects
+    ? planSoundCues({
+        start,
+        end,
+        beats: zoomBeats,
+        brollStarts: broll.map((item) => item.start),
+        titleEnd: title ? start + titleLength : null,
+        toOutput,
+      })
+    : [];
 
   const canvas = document.createElement("canvas");
   canvas.width = width;
@@ -4354,6 +4595,7 @@ export async function exportClip(
   let lastLayoutReported: LayoutKind | null = null;
   let lastFacecamBox: FaceBox | null = null;
   let faceTimer = 0;
+  let startFaceTimer: (() => void) | null = null;
   // Live b-roll elements for the realtime path; empty in the offline path.
   let brollVideos: Array<{
     overlay: BrollOverlay;
@@ -4444,8 +4686,11 @@ export async function exportClip(
             active ? active.y / (media as HTMLVideoElement).videoHeight : 0
           );
         });
-      tickFaces();
-      faceTimer = window.setInterval(tickFaces, 220);
+      startFaceTimer = () => {
+        tickFaces();
+        faceTimer = window.setInterval(tickFaces, 220);
+      };
+      startFaceTimer();
     }
 
     const capture = media as HTMLMediaElement & {
@@ -4575,9 +4820,13 @@ export async function exportClip(
         faceDetectFrame += 1;
         // Offline, the frame under the tracker must not change while the
         // detector runs, so await it; live playback keeps it in the background.
-        if (faceDetectFrame % 10 === 0) {
-          if (virtualFrame) await faceTracker.update();
-          else void faceTracker.update();
+        if (virtualFrame) {
+          // Look at the first frame a few times, so the clip already opens
+          // framed on the speaker instead of drifting there.
+          const looks = faceDetectFrame === 1 ? 3 : faceDetectFrame % 8 === 0 ? 1 : 0;
+          for (let i = 0; i < looks; i++) await faceTracker.update();
+        } else if (faceDetectFrame % 10 === 0) {
+          void faceTracker.update();
         }
         const nowMs = performance.now();
         // Offline frames are spaced by the output fps, not by wall time.
@@ -4646,6 +4895,7 @@ export async function exportClip(
           facecam,
           focus: faceTracker ? faceTracker.getGameplayFocus(dt) : null,
           time,
+          ...(autoEdit ? { zoom: zoomAt(zoomBeats, start, time) } : {}),
         };
       }
 
@@ -4759,18 +5009,28 @@ export async function exportClip(
         }
       }
 
-      if (title && time - start < 3) {
-        ctx.font = '700 30px system-ui, "Segoe UI", Arial, sans-serif';
-        ctx.textAlign = "left";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "rgba(255,255,255,0.9)";
-        const lines = wrapLines(ctx, title, width * 0.78);
-        const titleY = height * 0.1;
-        lines.forEach((line, index) => {
-          ctx.fillText(line, 48, titleY + index * 38);
-        });
-        ctx.fillStyle = "#d7dce6";
-        ctx.fillRect(48, titleY - 30, 8, 24);
+      if (title) {
+        if (titlePlace.top === null) {
+          titlePlace.face = faceOnFrame(autoState, videoSource, width, height);
+        }
+        drawClipTitle(
+          ctx,
+          title,
+          width,
+          height,
+          time - start,
+          titleLength,
+          titlePlace
+        );
+      }
+      if (autoEdit) {
+        drawClipProgress(
+          ctx,
+          width,
+          height,
+          toOutput(time) / outputSeconds,
+          getCaptionOptions(style, captionOptions).accentColor
+        );
       }
 
       let activeWord: number | null = null;
@@ -4789,9 +5049,10 @@ export async function exportClip(
         (item) => time >= item.start - 0.05 && time <= item.end + 0.08
       );
       if (cue) {
-        const baseY =
+        const styleY =
           options.captionOptions?.yPosition ??
           DEFAULT_CAPTION_OPTIONS[style].yPosition;
+        const baseY = safeCaptionY(styleY, width, height);
         let captionY = baseY;
         if (autoState) {
           const fromY = layoutCaptionY(
@@ -4811,7 +5072,7 @@ export async function exportClip(
           captionY = baseY + (0.5 - baseY) * Math.min(1, splitWeight);
         }
         const splitCaption =
-          captionY !== baseY
+          captionY !== styleY
             ? { ...options.captionOptions, yPosition: captionY }
             : options.captionOptions;
         const cueWordCount = cue.text.split(/\s+/).filter(Boolean).length;
@@ -4851,6 +5112,10 @@ export async function exportClip(
     // encode frame-exactly instead of recording playback. Any failure falls
     // through to the realtime path below, which stays fully intact.
     if (sourceBlob && kind === "video" && !audioUrl) {
+      // The offline renderer looks for faces on its own decoded frames. The
+      // timer would only repeat that work and slow the export down.
+      if (faceTimer) window.clearInterval(faceTimer);
+      faceTimer = 0;
       try {
         const { renderMp4Offline } = await import("./mp4Sink");
         const offline = await renderMp4Offline({
@@ -4863,6 +5128,7 @@ export async function exportClip(
           start,
           end,
           cutRanges,
+          sounds: soundCues,
           broll: broll.map((item) => ({
             start: item.start,
             end: item.end,
@@ -4905,6 +5171,9 @@ export async function exportClip(
         lastLayoutReported = null;
         lastFacecamBox = null;
       }
+      titlePlace.top = null;
+      faceDetectFrame = 0;
+      startFaceTimer?.();
     }
 
     // Realtime fallback (or realtime-only source): the stock clips play in
@@ -5094,6 +5363,8 @@ export type MultiClipOptions = {
   splitScreen?: boolean;
   /** AI auto layout: decides Fill/Fit/Split/Three/Four/Screenshare/Gameplay/Bubble per scene. */
   layout?: LayoutMode;
+  /** Automatic shot changes inside every clip. */
+  autoEdit?: boolean;
   onLayout?: (layout: LayoutKind) => void;
   /** Video bitrate; defaults to a resolution/fps-scaled value. */
   videoBitrate?: number;
@@ -5157,6 +5428,7 @@ export async function exportMultiClip(
     detectFaces = false,
     splitScreen = true,
     layout: layoutMode,
+    autoEdit = false,
     onLayout,
     videoBitrate,
     onFormat,
@@ -5168,6 +5440,21 @@ export async function exportMultiClip(
     onFace,
     signal,
   } = options;
+
+  const titlePlaces = new Map<MultiClipSegment, TitlePlace>();
+  const clipBeats = new Map<MultiClipSegment, ZoomBeat[]>(
+    clips.map((clip) => [
+      clip,
+      autoEdit && clip.wordCues?.length
+        ? planZoomBeats({
+            start: clip.start,
+            end: clip.end,
+            words: punctuatedWords(clip.wordCues, clip.cues),
+            keywords: clip.keywords,
+          })
+        : [],
+    ])
+  );
 
   if (signal?.aborted) throw new Error("ABORTED");
   if (!canExportVideo()) throw new Error("UNSUPPORTED_EXPORT");
@@ -5500,6 +5787,9 @@ export async function exportMultiClip(
           facecam,
           focus: faceTrackerA ? faceTrackerA.getGameplayFocus(dt) : null,
           time,
+          ...(autoEdit && clip
+            ? { zoom: zoomAt(clipBeats.get(clip) ?? [], clip.start, time) }
+            : {}),
         };
       }
 
@@ -5571,18 +5861,29 @@ export async function exportMultiClip(
       if (clip) {
         const elapsed = time - clip.start;
 
-        if (clip.title && elapsed >= 0 && elapsed < 3) {
-          ctx.font = '700 30px system-ui, "Segoe UI", Arial, sans-serif';
-          ctx.textAlign = "left";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = "rgba(255,255,255,0.9)";
-          const lines = wrapLines(ctx, clip.title, size.width * 0.78);
-          const titleY = size.height * 0.1;
-          lines.forEach((line, index) => {
-            ctx.fillText(line, 48, titleY + index * 38);
-          });
-          ctx.fillStyle = "#d7dce6";
-          ctx.fillRect(48, titleY - 30, 8, 24);
+        if (clip.title) {
+          let place = titlePlaces.get(clip);
+          if (!place) {
+            place = {
+              top: null,
+              face: faceOnFrame(
+                autoState,
+                mediaA as HTMLVideoElement,
+                size.width,
+                size.height
+              ),
+            };
+            titlePlaces.set(clip, place);
+          }
+          drawClipTitle(
+            ctx,
+            clip.title,
+            size.width,
+            size.height,
+            elapsed,
+            titleSeconds(clip.title, clip.end - clip.start),
+            place
+          );
         }
 
         let activeWord: number | null = null;
@@ -5599,9 +5900,10 @@ export async function exportMultiClip(
           (item) => time >= item.start - 0.05 && time <= item.end + 0.08
         );
         if (cue) {
-          const baseY =
+          const styleY =
             clip.captionOptions?.yPosition ??
             DEFAULT_CAPTION_OPTIONS[clip.style].yPosition;
+          const baseY = safeCaptionY(styleY, size.width, size.height);
           let captionY = baseY;
           if (autoState) {
             const fromY = layoutCaptionY(
@@ -5626,7 +5928,7 @@ export async function exportMultiClip(
             captionY = baseY + (0.5 - baseY) * Math.min(1, splitWeight);
           }
           const splitCaption =
-            captionY !== baseY
+            captionY !== styleY
               ? { ...clip.captionOptions, yPosition: captionY }
               : clip.captionOptions;
           const cueWordCount = cue.text.split(/\s+/).filter(Boolean).length;

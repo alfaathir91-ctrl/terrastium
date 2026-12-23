@@ -1,6 +1,7 @@
 import { useLanguage } from "../hooks/useLanguage";
 import Icon, { type IconName } from "./Icon";
 import type { StudioView } from "../lib/studioTypes";
+import { NumberTicker, useSlidingIndicator } from "./fx";
 
 type Quota = {
   tokens_remaining: number;
@@ -47,6 +48,7 @@ export default function StudioNav({
   className,
 }: Props) {
   const { t } = useLanguage();
+  const navRef = useSlidingIndicator<HTMLElement>('[data-active="true"]', view);
   const usedPct =
     quota && !quota.unlimited
       ? Math.min(
@@ -81,7 +83,7 @@ export default function StudioNav({
         </span>
       </div>
 
-      <nav className="studio-nav" aria-label={t("studio.nav.label")}>
+      <nav className="studio-nav" aria-label={t("studio.nav.label")} ref={navRef}>
         {ITEMS.map((item) => {
           const active = view === item.id;
           const badge =
@@ -105,7 +107,9 @@ export default function StudioNav({
               </span>
               <span>{t(item.label)}</span>
               {badge !== null && (
-                <span className="studio-nav-badge mono">{badge}</span>
+                <span className="studio-nav-badge mono">
+                  <NumberTicker value={badge} />
+                </span>
               )}
             </button>
           );

@@ -15,12 +15,18 @@ import {
   WEBM,
   WebMOutputFormat,
 } from "mediabunny";
+import { normalizeProfile } from "./windowMerge";
 
 // Only the formats people actually upload; importing mediabunny's full format
 // list would pull every demuxer into the lazy chunk.
 const INPUT_FORMATS = [MP4, QTFF, WEBM, MATROSKA, WAVE, OGG, MP3, FLAC];
 
-export type FastExtractResult = { blob: Blob; mime: string };
+export type FastExtractResult = {
+  blob: Blob;
+  mime: string;
+  /** Per-second loudness of the window, 0-1 (loudest second = 1). */
+  energyProfile: number[];
+};
 
 export type FastExtractor = {
   /**
@@ -70,6 +76,10 @@ export async function createFastExtractor(source: {
             format: new WebMOutputFormat(),
             target: new BufferTarget(),
           });
+          const loudness = new Array<number>(
+            Math.max(1, Math.ceil(to - from))
+          ).fill(0);
+          let framesSeen = 0;
           const conversion = await Conversion.init({
             input: input as Input,
             output,
@@ -83,6 +93,25 @@ export async function createFastExtractor(source: {
               // 5 MB request limit (~2.4 MB).
               bitrate: 64_000,
               forceTranscode: true,
+              // The samples pass through here anyway, so the loudness hint
+              // for clip selection costs no second decode.
+              process: (sample) => {
+                const plane = new Float32Array(
+                  sample.allocationSize({ planeIndex: 0, format: "f32-planar" }) /
+                    4
+                );
+                sample.copyTo(plane, { planeIndex: 0, format: "f32-planar" });
+                let sum = 0;
+                for (let i = 0; i < plane.length; i++) sum += plane[i] ** 2;
+                const second = Math.min(
+                  loudness.length - 1,
+                  Math.floor(framesSeen / sample.sampleRate)
+                );
+                framesSeen += sample.numberOfFrames;
+                const rms = Math.sqrt(sum / Math.max(1, plane.length));
+                if (rms > loudness[second]) loudness[second] = rms;
+                return sample;
+              },
             },
             showWarnings: false,
           });
@@ -96,6 +125,7 @@ export async function createFastExtractor(source: {
           return {
             blob: new Blob([buffer], { type: "audio/webm" }),
             mime: "audio/webm",
+            energyProfile: normalizeProfile(loudness),
           };
         } catch {
           return null;

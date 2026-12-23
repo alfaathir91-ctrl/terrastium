@@ -15,6 +15,14 @@ import {
 import type { ExportFormatInfo } from "../lib/mp4Sink";
 import StylePicker from "./StylePicker";
 import Icon from "./Icon";
+import TimeLeft from "./TimeLeft";
+import {
+  exportSeconds,
+  loadRates,
+  minuteRange,
+  recordStage,
+  roundedLeft,
+} from "../lib/timeEstimate";
 import type { HighlightClip } from "./Highlights";
 import {
   LAYOUT_KINDS,
@@ -129,6 +137,18 @@ export default function ExportMultiModal({
     setStyle(item);
   }
 
+  const clipSeconds = clips.reduce((sum, item) => sum + (item.end - item.start), 0);
+  const workSeconds = React.useMemo(
+    () => exportSeconds(clipSeconds, loadRates()),
+    // A finished export improves the next estimate.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [clipSeconds, running]
+  );
+  const workLabel = (() => {
+    if (workSeconds > 90) return t("eta.export", minuteRange(workSeconds));
+    return t("eta.exportSeconds", { n: roundedLeft(workSeconds).value });
+  })();
+
   async function start() {
     if (running) return;
     if (!supported) {
@@ -140,6 +160,7 @@ export default function ExportMultiModal({
       return;
     }
 
+    const startedAt = performance.now();
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
@@ -157,7 +178,7 @@ export default function ExportMultiModal({
     const multiClips: MultiClipSegment[] = clips.map((c) => ({
       start: c.start,
       end: c.end,
-      title: c.title,
+      title: c.headline || c.title,
       cues: buildCues(segments, c.start, c.end),
       wordCues: buildWordCues(segments, c.start, c.end),
       style: styleRef.current,
@@ -174,6 +195,7 @@ export default function ExportMultiModal({
         clips: multiClips,
         transition,
         transitionSeconds: 0.5,
+        autoEdit: true,
         aspectRatio,
         offsetX: kind === "video" ? offsetX : 0,
         detectFaces: kind === "video" && tracking,
@@ -200,6 +222,11 @@ export default function ExportMultiModal({
       const url = URL.createObjectURL(blob);
       setBlobUrl(url);
       setDone(true);
+      recordStage(
+        "export",
+        (performance.now() - startedAt) / 1000,
+        clipSeconds
+      );
     } catch (err) {
       const message = String((err as Error)?.message || err);
       if (!message.includes("ABORTED")) {
@@ -547,8 +574,15 @@ export default function ExportMultiModal({
             >
               <div style={{ width: `${Math.max(2, pct)}%` }} />
             </div>
+            <TimeLeft seconds={workSeconds} pct={pct} />
             <span className="muted tiny">{t("export.note")}</span>
           </div>
+        )}
+        {!running && !done && supported && (
+          <p className="job-estimate">
+            <Icon name="clock" size={14} />
+            {workLabel}
+          </p>
         )}
 
         {error && (

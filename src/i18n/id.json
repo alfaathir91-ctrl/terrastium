@@ -207,7 +207,7 @@
     "video": "video",
     "preparing": "Menyiapkan audio…",
     "extracting": "Mengekstrak audio…",
-    "extractingHint": "File diputar tanpa suara di latar belakang. Prosesnya selama durasi audio yang disiapkan.",
+    "extractingHint": "Biarkan tab ini terbuka. Jika browser tidak bisa membaca file langsung, file diputar tanpa suara di latar belakang selama durasi audionya.",
     "audioReady": "Siap membuat klip.",
     "videoNote": "Audio diambil maksimal {maxMin} menit pertama.",
     "noSpeech": "Tidak ada suara terdeteksi pada klip ini.",
@@ -279,10 +279,19 @@
     "errorRequestTooBig": "Audio yang disiapkan terlalu besar untuk permintaan AI. Coba file yang lebih pendek.",
     "ytUseLink": "Pakai link YouTube langsung",
     "ytResolving": "Mengambil stream…",
-    "ytEstimate": "Video diputar dan direkam sekitar {seconds} detik secara real time, dan memakai kuota harian sejumlah yang sama.",
+    "ytEstimate": "Mengambil sekitar {seconds} detik audio dan memakai kuota harian sejumlah yang sama.",
     "directLinkFailed": "Link media itu gagal dimuat. Periksa URL-nya, atau unggah file aslinya.",
     "ytLinkReady": "Link YouTube siap",
     "ytLinkFailed": "Stream YouTube ini gagal dimuat sekarang. Lampirkan file aslinya saja."
+  },
+  "eta": {
+    "total": "{count} klip butuh sekitar {low}–{high} menit, dari menyiapkan audio sampai selesai diekspor.",
+    "leftMinutes": "Sekitar {n} menit lagi",
+    "leftSeconds": "Sekitar {n} detik lagi",
+    "almost": "Hampir selesai",
+    "late": "Lebih lama dari perkiraan, masih berjalan",
+    "export": "Ekspor butuh sekitar {low}–{high} menit.",
+    "exportSeconds": "Ekspor butuh sekitar {n} detik."
   },
   "highlights": {
     "eyebrow": "EDIT AI",
@@ -311,6 +320,15 @@
       "emotion": "Emosi"
     },
     "brollIdea": "Ide B-roll",
+    "assessment": {
+      "moment": "Momen",
+      "context": "Konteks",
+      "hook": "Pembuka",
+      "payoff": "Payoff",
+      "standalone": "Mandiri",
+      "weaknesses": "Risiko",
+      "confidence": "Keyakinan AI {value}%"
+    },
     "virality": "Potensi viral",
     "viralityScale": "Skor viral 1–100",
     "viralityHint": "Estimasi potensi hook dari sinyal audio dan teks. Bukan jaminan jumlah tayangan.",
@@ -348,7 +366,11 @@
       "you": "menyapa audiens",
       "steps": "langkah praktis",
       "emotion": "emosi",
-      "pace": "tempo padat"
+      "pace": "tempo padat",
+      "payoff": "payoff jelas",
+      "contrast": "kontras",
+      "stakes": "taruhan nyata",
+      "arc": "alur cerita utuh"
     }
   },
   "preview": {
@@ -400,6 +422,12 @@
     "trimReset": "Reset",
     "fast": "Ekspor cepat",
     "fastHint": "Resolusi setengah — selesai lebih cepat.",
+    "autoEdit": "Edit otomatis",
+    "autoEditHint": "Mengganti jarak kamera mengikuti ucapan dan menambah progress bar.",
+    "soundEffects": "Efek suara",
+    "soundEffectsHint": "Efek halus pada judul, b-roll, dan kata kunci.",
+    "soundEffectsUnavailable": "Belum tersedia untuk link YouTube.",
+    "postText": "Teks untuk postingan",
     "roughCut": "Potong rapi otomatis",
     "roughCutHint": "Menghapus filler dan jeda panjang. Hanya ekspor MP4.",
     "roughCutSaves": "Menghapus {seconds} dtk filler dan jeda panjang.",
