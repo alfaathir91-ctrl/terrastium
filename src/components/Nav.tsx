@@ -23,7 +23,7 @@ const LINKS = [
 export default function Nav({ variant = "landing" }: Props) {
   const { t, lang, setLang } = useLanguage();
   const { theme, toggle } = useTheme();
-  const { user, configured, loading: authLoading } = useAuth();
+  const { user, configured, signups, loading: authLoading } = useAuth();
   const [scrolled, setScrolled] = React.useState(false);
   const [progress, setProgress] = React.useState(0);
   const [active, setActive] = React.useState("");
@@ -225,7 +225,7 @@ export default function Nav({ variant = "landing" }: Props) {
                     <span className="nav-plan">PRO</span>
                   )}
                 </div>
-              ) : configured ? (
+              ) : configured && signups ? (
                 <a className="btn ghost nav-signin" href="/login">
                   {t("auth.signIn")}
                 </a>
@@ -263,9 +263,13 @@ export default function Nav({ variant = "landing" }: Props) {
             {variant === "landing" && (
               <a
                 className="btn btn-primary nav-cta"
-                href={user ? "/dashboard" : "/login?mode=signup"}
+                href={user ? "/dashboard" : signups ? "/login?mode=signup" : "/login"}
               >
-                {user ? t("nav.dashboard") : t("nav.freeSignup")}
+                {user
+                  ? t("nav.dashboard")
+                  : signups
+                    ? t("nav.freeSignup")
+                    : t("auth.signIn")}
                 <Icon name="arrow" size={16} />
               </a>
             )}
@@ -322,14 +326,18 @@ export default function Nav({ variant = "landing" }: Props) {
             {variant === "landing" && (
               <a
                 className="btn btn-primary mobile-menu-cta"
-                href={user ? "/dashboard" : "/login?mode=signup"}
+                href={user ? "/dashboard" : signups ? "/login?mode=signup" : "/login"}
                 onClick={() => setOpen(false)}
               >
-                {user ? t("nav.dashboard") : t("nav.freeSignup")}
+                {user
+                  ? t("nav.dashboard")
+                  : signups
+                    ? t("nav.freeSignup")
+                    : t("auth.signIn")}
                 <Icon name="arrow" size={16} />
               </a>
             )}
-            {!authLoading && !user && configured && (
+            {!authLoading && !user && configured && signups && (
               <a
                 className="btn ghost mobile-menu-cta"
                 href="/login"

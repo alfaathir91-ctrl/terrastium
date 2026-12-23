@@ -953,3 +953,27 @@
   overflow-wrap: anywhere;
   user-select: text;
 }
+
+/* ------------------------- one file per clip ------------------------- */
+
+.export-job {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex: 0 0 auto;
+  color: var(--muted-strong);
+  font-size: 0.62rem;
+}
+
+.export-job .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.export-job[data-state="running"] {
+  color: var(--accent);
+}
+
+.export-job[data-state="failed"] {
+  color: var(--danger);
+}

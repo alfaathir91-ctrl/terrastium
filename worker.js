@@ -807,7 +807,22 @@ var MAX_AUDIO_SECONDS = 300;
 var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 var MIN_CLIP_SCORE = 35;
 var PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 };
-var UNLIMITED_TOKENS = true;
+var UNLIMITED_TOKENS = false;
+function signupsOpen(env) {
+  return String(env?.SIGNUPS_OPEN || "") === "true";
+}
+async function canCreateAccount(env) {
+  if (signupsOpen(env)) return true;
+  if (!await ensureUsersTable(env)) return false;
+  try {
+    const row = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM users"
+    ).first();
+    return row !== null && row !== void 0 && Number(row.total) === 0;
+  } catch {
+    return false;
+  }
+}
 function tokenLimitFor(plan, unlimited = UNLIMITED_TOKENS) {
   return unlimited ? Infinity : PLAN_TOKEN_LIMITS[plan];
 }
@@ -1463,6 +1478,18 @@ function toBase64(buffer) {
   }
   return btoa(binary);
 }
+function isAiAllocationError(message) {
+  return /\b(3036|4006)\b|daily free allocation|10,?000 neurons/i.test(message);
+}
+function aiAllocationResponse() {
+  return json(
+    {
+      error: "The free daily AI allocation is used up. It resets at 00:00 UTC.",
+      code: "AI_DAILY_LIMIT"
+    },
+    503
+  );
+}
 function transcribeTokens(seconds) {
   return Math.max(1, Math.ceil(Math.max(0, seconds) / 10));
 }
@@ -1483,10 +1510,12 @@ async function ensureTokenUsageTable(env) {
     return false;
   }
 }
+function planOf(row) {
+  return row?.plan === "ultra" || row?.role === "admin" ? "ultra" : "free";
+}
 async function planForUser(env, sub) {
   try {
-    const row = await userBy(env, "sub", sub);
-    return row?.plan === "ultra" ? "ultra" : "free";
+    return planOf(await userBy(env, "sub", sub));
   } catch {
     return "free";
   }
@@ -3252,7 +3281,7 @@ async function handle(request, env, _ctx) {
         profile = {
           ...user,
           username: row?.username || "",
-          plan: row?.plan === "ultra" ? "ultra" : "free",
+          plan: planOf(row),
           role: row?.role === "admin" ? "admin" : "user"
         };
       }
@@ -3260,6 +3289,7 @@ async function handle(request, env, _ctx) {
         authenticated: Boolean(user),
         configured: authConfigured(env),
         localAuth: localAuthConfigured(env),
+        signups: user ? void 0 : await canCreateAccount(env),
         user: profile
       });
     }
@@ -3269,6 +3299,9 @@ async function handle(request, env, _ctx) {
       }
       if (!localAuthConfigured(env)) {
         return json({ error: "not_configured" }, 503);
+      }
+      if (!await canCreateAccount(env)) {
+        return json({ error: "signup_closed" }, 403);
       }
       const body = await readJsonBody(request);
       if (!body) return json({ error: "invalid_body" }, 400);
@@ -3478,6 +3511,10 @@ async function handle(request, env, _ctx) {
         jwks
       });
       if (!user) return fail2("invalid_id_token");
+      if (!await ensureUsersTable(env)) return fail2("db_unavailable");
+      if (!await userBy(env, "sub", user.sub) && !await canCreateAccount(env)) {
+        return fail2("signup_closed");
+      }
       await upsertUser(env, user);
       const row = await userBy(env, "sub", user.sub);
       const res = redirectResponse("/dashboard");
@@ -3631,6 +3668,9 @@ async function handle(request, env, _ctx) {
           vad_filter: true
         });
       } catch (e) {
+        if (isAiAllocationError(String(e?.message || e))) {
+          return aiAllocationResponse();
+        }
         return json(
           {
             error: "Transcription failed.",
@@ -3945,6 +3985,8 @@ Pick up to ${batchCount} strongest clips. Numbered candidates are suggestions: u
       const WINDOW_CONCURRENCY = 4;
       const OUTAGE_LIMIT = 2;
       let unansweredWindows = 0;
+      let allocationSpent = false;
+      const answeredWindows = /* @__PURE__ */ new Set();
       const analyzedWindows = /* @__PURE__ */ new Set();
       let aiRequests = 0;
       const aiRequestLog = [];
@@ -4090,6 +4132,7 @@ Pick up to ${batchCount} strongest clips. Numbered candidates are suggestions: u
             }
           } catch (e) {
             lastError = String(e?.message || e);
+            if (isAiAllocationError(lastError)) allocationSpent = true;
           }
           aiRequestLog.push({
             windowId: window.id,
@@ -4099,7 +4142,8 @@ Pick up to ${batchCount} strongest clips. Numbered candidates are suggestions: u
             tokens: null
           });
         }
-        if (!answered) unansweredWindows++;
+        if (answered) answeredWindows.add(window.id);
+        else unansweredWindows++;
         batchClips = batchClips.filter((clip) => clip.end > window.start && clip.start < window.end).map((clip) => ({ ...clip, windowId: window.id }));
         if (batchClips.length) analyzedWindows.add(window.id);
         return batchClips;
@@ -4148,6 +4192,8 @@ Pick up to ${batchCount} strongest clips. Numbered candidates are suggestions: u
         windowsSelected: windows.length,
         windowsAnalyzed: analyzedWindows.size,
         windowsFailed: windows.length - analyzedWindows.size,
+        // Parts of the video no model has read; shown to the user.
+        windowsUnread: allWindows.length - answeredWindows.size,
         coverageComplete: coverage.complete && windows.length === allWindows.length,
         segmentsCovered: coverage.covered,
         segmentsTotal: coverage.total,
@@ -4167,6 +4213,7 @@ Pick up to ${batchCount} strongest clips. Numbered candidates are suggestions: u
         candidates: clips.length
       };
       if (!aiResponded) {
+        if (allocationSpent) return aiAllocationResponse();
         return json(
           {
             error: "Highlight generation failed.",
@@ -4264,6 +4311,7 @@ export {
   index_default as default,
   heuristicClips,
   hookStrength,
+  isAiAllocationError,
   normalizeClips,
   openingHookScore,
   padClip,

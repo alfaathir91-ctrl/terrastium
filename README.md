@@ -29,6 +29,8 @@ Every account has a daily token balance that resets at 00:00 UTC:
 | Free | 150 | Default for every new account |
 | Pro | 500 | Displayed as “Pro”; set manually: `UPDATE users SET plan = 'ultra' WHERE email = 'you@example.com';` (US$5/month list price; Doku checkout coming soon) |
 
+Admins always get the Pro balance.
+
 Token costs grow with duration and features:
 
 - Transcription: 1 token per 10 seconds of audio (billed on what Whisper
@@ -38,6 +40,13 @@ Token costs grow with duration and features:
 
 Requests that would exceed the balance are rejected with 429 before any
 AI work runs. Balances are tracked per user in the `token_usage` table.
+
+## Accounts
+
+Registration is closed: only existing accounts can sign in, with a password or
+Google. A database without any account accepts its first one. To open
+registration again, set the plain Worker variable `SIGNUPS_OPEN` to `"true"`
+under `vars` in `wrangler.jsonc` and deploy.
 
 ## Admin
 

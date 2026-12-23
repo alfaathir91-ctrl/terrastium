@@ -70,6 +70,18 @@ export type Mp4Sink = {
   abort(): Promise<void>;
 };
 
+/** Whether this browser can encode MP4 at this size, checked before a render. */
+export async function canExportMp4(
+  width: number,
+  height: number
+): Promise<boolean> {
+  try {
+    return await canEncodeVideo("avc", { width, height, bitrate: 4_000_000 });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Real MP4 export (H.264 video + AAC/Opus audio) using WebCodecs through
  * mediabunny. Returns null when the browser cannot encode the requested

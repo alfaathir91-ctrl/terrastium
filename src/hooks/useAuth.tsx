@@ -14,6 +14,8 @@ type AuthContextValue = {
   user: AuthUser | null;
   configured: boolean;
   localAuth: boolean;
+  /** False while new accounts are closed; existing ones can still sign in. */
+  signups: boolean;
   loading: boolean;
   logout: () => Promise<void>;
   updateUsername: (username: string) => Promise<string>;
@@ -26,6 +28,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = React.useState<AuthUser | null>(null);
   const [configured, setConfigured] = React.useState(true);
   const [localAuth, setLocalAuth] = React.useState(true);
+  const [signups, setSignups] = React.useState(true);
   const [loading, setLoading] = React.useState(true);
 
   const refresh = React.useCallback(async () => {
@@ -35,6 +38,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(data?.user || null);
       setConfigured(data?.configured !== false);
       setLocalAuth(data?.localAuth !== false);
+      setSignups(data?.signups !== false);
     } catch {
       // The landing page still works signed out; gated routes handle this.
     } finally {
@@ -76,12 +80,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       configured,
       localAuth,
+      signups,
       loading,
       logout,
       updateUsername,
       refresh,
     }),
-    [user, configured, localAuth, loading, logout, updateUsername, refresh]
+    [user, configured, localAuth, signups, loading, logout, updateUsername, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

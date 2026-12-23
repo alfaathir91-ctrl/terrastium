@@ -223,7 +223,7 @@
     "batchTranscribing": "Transcribing this part…",
     "batchCancel": "Stop",
     "errorStartAt": "Enter a valid start time inside the video (e.g. 1:30).",
-    "previewNeedsStream": "Confirm your rights and load the YouTube stream first to preview clips.",
+    "previewNeedsStream": "Upload the original file first to preview clips.",
     "errorTooLong": "Audio is too long (max {maxMin} minutes).",
     "errorAudio": "This media file could not be read by your browser.",
     "errorUnsupported": "This browser cannot extract audio from video. Try Chrome or Edge.",
@@ -235,7 +235,7 @@
     "urlPlaceholder": "Paste a YouTube link or a direct media URL (mp4/webm/mp3)…",
     "urlLoad": "Load URL",
     "urlLoading": "Loading…",
-    "urlNote": "YouTube links resolve to title, thumbnail and duration only. A URL alone is not a processable video file — upload your original video to make clips.",
+    "urlNote": "A YouTube link recommends moments. To export clips, upload your original video.",
     "transcriptOnly": "Upload a video/audio file to preview and export clips.",
     "errorUrlInvalid": "Invalid URL.",
     "state": {
@@ -267,7 +267,7 @@
     "ytOpen": "Open on YouTube",
     "ytPlayPreview": "Play YouTube preview",
     "ytNotEmbeddable": "This video does not allow embedding. Open it on YouTube.",
-    "ytLimitNote": "After you confirm your rights, Terrastium can load this YouTube link directly (first minutes, for transcription) or you can attach the original video file.",
+    "ytLimitNote": "After you confirm your rights, Terrastium listens to this link's audio to recommend moments (first minutes). Exporting clips uses the original video file you upload.",
     "ytRightsLabel": "I confirm I own this video or have the rights to process it.",
     "ytRightsRequired": "Confirm your rights before uploading the source video.",
     "ytAttach": "Upload original video",
@@ -277,12 +277,19 @@
     "generationSummary": "{count} clips · {aspect} · {style} captions",
     "audioNote": "Large audio is trimmed to the first {maxMin} minutes before transcription.",
     "errorRequestTooBig": "Prepared audio is too large for the AI request. Try a shorter file.",
-    "ytUseLink": "Use YouTube link directly",
+    "ytUseLink": "Find moments from link",
     "ytResolving": "Resolving stream…",
     "ytEstimate": "This captures about {seconds}s of audio and uses the same amount of your daily quota.",
     "directLinkFailed": "Could not load that media link. Check the URL, or upload the original file instead.",
-    "ytLinkReady": "YouTube link ready",
-    "ytLinkFailed": "Could not load this YouTube stream right now. Attach the original file instead."
+    "ytLinkReady": "Link audio ready",
+    "ytLinkFailed": "Could not load this YouTube stream right now. Attach the original file instead.",
+    "errorQuotaRun": "This video needs about {needed} tokens and {left} are left today. The balance refills at 00:00 UTC. You can still process just 5 minutes with \"Start at\".",
+    "errorAiLimit": "Today's free AI allocation is used up. Try again after 00:00 UTC.",
+    "originalTitle": "Upload the original video to export clips",
+    "originalFromLink": "A YouTube link only recommends moments. Choose your original video file; the transcript and clips are kept and no tokens are spent again.",
+    "originalMissing": "The video file is not stored in this browser. Choose the same file; the transcript and clips are kept and no tokens are spent again.",
+    "originalAttach": "Choose original file",
+    "originalMismatch": "This file is {file} long, but the analysed video is {expected}. Choose the same original so the cuts line up."
   },
   "eta": {
     "total": "{count} clips will take about {low}–{high} minutes, from preparing the audio to finished exports.",
@@ -371,7 +378,10 @@
       "contrast": "contrast",
       "stakes": "real stakes",
       "arc": "full story arc"
-    }
+    },
+    "exportAll": "Export all ({n})",
+    "watchAt": "YouTube {time}",
+    "unread": "The AI has not read {n} of {total} parts of this video. Select Regenerate to try again."
   },
   "preview": {
     "title": "Clip preview",
@@ -482,7 +492,7 @@
     "close": "Close",
     "error": "Export failed. Please try again.",
     "unsupported": "This browser cannot record canvas video. Try Chrome or Edge.",
-    "multiTitle": "Combine clips into one video",
+    "multiTitle": "Export several clips",
     "multiSubtitle": "The selected clips are rendered in order into a single video.",
     "exportAll": "Export all clips",
     "exportN": "Export {n} clips",
@@ -516,7 +526,23 @@
     "opusPod": "Pod",
     "opusMozi": "Mozi",
     "opusPopline": "Popline",
-    "opusThinkMedia": "Think Media"
+    "opusThinkMedia": "Think Media",
+    "mode": "Output",
+    "modeSeparate": "One file per clip",
+    "modeMerged": "Join into one video",
+    "separateSubtitle": "Each clip becomes its own file and downloads as soon as it is ready. Allow it if the browser asks about downloading multiple files.",
+    "jobWaiting": "Waiting",
+    "jobPlay": "Play clip {n}",
+    "jobDownload": "Download clip {n}",
+    "jobPreviewHint": "Press play on a finished clip to check it.",
+    "jobProgress": "{done} of {total} clips done",
+    "jobsDone": "{done} of {total} clips exported.",
+    "jobsFailed": "{n} clips failed. The others are safe; trying again only repeats the unfinished ones.",
+    "continueN": "Continue {n} clips",
+    "startOver": "Change settings & export again",
+    "stop": "Stop",
+    "copyFailed": "The browser blocked copying.",
+    "noMp4": "This browser cannot create MP4, so the result will be WebM. For MP4, use Chrome or Edge on a computer."
   },
   "genSettings": {
     "title": "Clip settings",
@@ -568,7 +594,9 @@
     "errorDbUnavailable": "Account service is unavailable right now.",
     "gateChecking": "Checking your session…",
     "gateRedirect": "Taking you to sign in…",
-    "switchGoogle": "Use another Google account"
+    "switchGoogle": "Use another Google account",
+    "signupClosed": "New sign-ups are closed for now. Existing accounts can still sign in.",
+    "errorSignupClosed": "This account is not registered, and new sign-ups are closed for now."
   },
   "studio": {
     "quotaUnlimited": "∞",

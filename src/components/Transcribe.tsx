@@ -28,6 +28,7 @@ import {
   overlayProfile,
   windowRanges,
 } from "../lib/windowMerge";
+import { fitsOriginal, runTokens } from "../lib/originalFile";
 import { shiftSegment } from "../lib/sentenceSegments";
 import {
   clearHistory,
@@ -243,6 +244,33 @@ async function resolveViaBrowser(
   return null;
 }
 
+function mediaKindOf(file: File): "audio" | "video" | null {
+  if (file.type.startsWith("video/")) return "video";
+  if (file.type.startsWith("audio/")) return "audio";
+  const ext = file.name.split(".").pop()?.toLowerCase() || "";
+  if (["mp4", "mov", "m4v", "webm", "mkv"].includes(ext)) return "video";
+  if (["mp3", "wav", "m4a", "ogg", "aac", "flac"].includes(ext)) return "audio";
+  return null;
+}
+
+/** Length of a local media file in seconds; 0 when it cannot be read. */
+function mediaSeconds(url: string, kind: "audio" | "video"): Promise<number> {
+  return new Promise((resolve) => {
+    const probe = document.createElement(kind);
+    const finish = (seconds: number) => {
+      window.clearTimeout(timer);
+      probe.removeAttribute("src");
+      resolve(seconds);
+    };
+    const timer = window.setTimeout(() => finish(0), 20000);
+    probe.preload = "metadata";
+    probe.onloadedmetadata = () =>
+      finish(Number.isFinite(probe.duration) ? probe.duration : 0);
+    probe.onerror = () => finish(0);
+    probe.src = url;
+  });
+}
+
 export default function Transcribe() {
   const { t } = useLanguage();
   const { view, navigate } = useStudioView();
@@ -335,6 +363,7 @@ export default function Transcribe() {
   const ytAbortRef = React.useRef<AbortController | null>(null);
   const hasResultRef = React.useRef(false);
   const sourceRef = React.useRef<HTMLInputElement | null>(null);
+  const originalRef = React.useRef<HTMLInputElement | null>(null);
 
   function cancelYouTubeExtraction() {
     ytAbortRef.current?.abort();
@@ -494,6 +523,9 @@ export default function Transcribe() {
           kind: meta.kind,
           url: URL.createObjectURL(stored.fileBlob),
         });
+        setDuration(stored.duration || restoredResult.duration || 0);
+      } else {
+        // Too large to keep in the browser: the clips are back, the file is not.
         setDuration(stored.duration || restoredResult.duration || 0);
       }
       if (stored.uploadBlob) {
@@ -708,17 +740,7 @@ export default function Transcribe() {
       return;
     }
 
-    const ext = picked.name.split(".").pop()?.toLowerCase() || "";
-    const kind = picked.type.startsWith("video/")
-      ? "video"
-      : picked.type.startsWith("audio/")
-        ? "audio"
-        : ["mp4", "mov", "m4v", "webm", "mkv"].includes(ext)
-          ? "video"
-          : ["mp3", "wav", "m4a", "ogg", "aac", "flac"].includes(ext)
-            ? "audio"
-            : null;
-
+    const kind = mediaKindOf(picked);
     if (!kind) {
       setError(t("transcribe.errorType"));
       return;
@@ -764,6 +786,59 @@ export default function Transcribe() {
     setFlowState("processing");
   }
 
+  // The transcript and clips are already there; the file only supplies the
+  // media to export, so nothing is analysed or billed again.
+  async function attachOriginal(picked: File) {
+    const kind = mediaKindOf(picked);
+    if (!kind) {
+      setError(t("transcribe.errorType"));
+      return;
+    }
+    if (picked.size > MAX_SOURCE_BYTES) {
+      setError(t("transcribe.errorTooBig", { max: MAX_SOURCE_LABEL }));
+      return;
+    }
+    const url = URL.createObjectURL(picked);
+    const fileSeconds = await mediaSeconds(url, kind);
+    if (!fileSeconds) {
+      URL.revokeObjectURL(url);
+      setError(t("transcribe.errorAudio"));
+      return;
+    }
+    const fromLink = source?.kind === "youtube";
+    const expectedSeconds = fromLink ? source.durationSeconds || 0 : duration;
+    const fits = fitsOriginal({
+      fileSeconds,
+      expectedSeconds,
+      lastClipEnd: clips.reduce((last, clip) => Math.max(last, clip.end), 0),
+      exact: fromLink,
+    });
+    if (!fits) {
+      URL.revokeObjectURL(url);
+      setError(
+        t("transcribe.originalMismatch", {
+          file: formatTimecode(fileSeconds),
+          expected: formatTimecode(expectedSeconds),
+        })
+      );
+      return;
+    }
+    cancelYouTubeExtraction();
+    setError("");
+    setUpload(null);
+    setMediaReady(false);
+    sourceFileRef.current = picked;
+    setSource({ name: picked.name, size: picked.size, kind, url });
+    setDuration(fileSeconds);
+    setFlowState("ready");
+  }
+
+  function onOriginalPick(event: React.ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    event.target.value = "";
+    if (picked) void attachOriginal(picked);
+  }
+
   function onPick(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = "";
@@ -778,7 +853,8 @@ export default function Transcribe() {
       setError(t("transcribe.ytRightsRequired"));
       return;
     }
-    applyFile(picked);
+    if (result) void attachOriginal(picked);
+    else applyFile(picked);
   }
 
   function reset() {
@@ -1047,7 +1123,9 @@ export default function Transcribe() {
       loadQuota();
       if (!preRes.ok) {
         setError(
-          preRes.status === 429
+          preData?.code === "AI_DAILY_LIMIT"
+            ? t("transcribe.errorAiLimit")
+            : preRes.status === 429
             ? t("transcribe.errorQuota")
             : t("transcribe.errorGeneric")
         );
@@ -1285,6 +1363,19 @@ export default function Transcribe() {
     if (ranges.length <= 1) return;
     const total = ranges.length;
 
+    // Never spend half a balance on a video the rest cannot pay for.
+    const needed = runTokens(duration, genSettings.clipCount);
+    if (quota && !quota.unlimited && needed > quota.tokens_remaining) {
+      setError(
+        t("transcribe.errorQuotaRun", {
+          needed,
+          left: Math.max(0, Math.floor(quota.tokens_remaining)),
+        })
+      );
+      setFlowState("error");
+      return;
+    }
+
     let mediaUrl = source.url;
     let mediaKind: "audio" | "video" =
       source.kind === "audio" ? "audio" : "video";
@@ -1347,11 +1438,13 @@ export default function Transcribe() {
         }
       );
       const data = (await res.json().catch(() => null)) as
-        | (TranscribeResult & { detail?: string })
+        | (TranscribeResult & { detail?: string; code?: string })
         | null;
       if (!res.ok) {
         setError(
-          res.status === 429
+          data?.code === "AI_DAILY_LIMIT"
+            ? t("transcribe.errorAiLimit")
+            : res.status === 429
             ? t("transcribe.errorQuota")
             : data?.detail || t("transcribe.errorGeneric")
         );
@@ -1541,7 +1634,9 @@ export default function Transcribe() {
       const data = await res.json();
 
       if (!res.ok) {
-        if (res.status === 429) setError(t("transcribe.errorQuota"));
+        if (data?.code === "AI_DAILY_LIMIT") {
+          setError(t("transcribe.errorAiLimit"));
+        } else if (res.status === 429) setError(t("transcribe.errorQuota"));
         else if (res.status === 413) setError(t("transcribe.errorRequestTooBig"));
         else {
           setError(
@@ -1640,16 +1735,14 @@ export default function Transcribe() {
   const findSeconds = highlightSeconds(clipCount, jobSeconds, rates);
   const captureSeconds = Math.min(jobSeconds, maxRequestSeconds);
 
+  // A link only recommends moments. Exports always come from the user's file.
   const exportSourceUrl =
-    source?.kind === "youtube" ? source.streamVideoUrl : source?.url;
-  const exportAudioUrl =
-    source?.kind === "youtube" ? source.streamAudioUrl : undefined;
+    source && source.kind !== "youtube" ? source.url : undefined;
   const exportKind: "audio" | "video" =
-    source?.kind === "youtube"
-      ? "video"
-      : source?.kind === "audio"
-        ? "audio"
-        : "video";
+    source?.kind === "audio" ? "audio" : "video";
+  const needsOriginal = Boolean(
+    result?.segments.length && clips.length && !exportSourceUrl
+  );
 
   let actionHint = t("transcribe.audioReady");
   if (source?.kind === "video") {
@@ -2392,6 +2485,32 @@ export default function Transcribe() {
                       </button>
                     </div>
                   ) : (
+                    <>
+                    {needsOriginal && (
+                      <div className="original-needed">
+                        <span className="original-needed-copy">
+                          <strong>{t("transcribe.originalTitle")}</strong>
+                          <span className="muted tiny">
+                            {source?.kind === "youtube"
+                              ? t("transcribe.originalFromLink")
+                              : t("transcribe.originalMissing")}
+                          </span>
+                          {error && (
+                            <span className="original-needed-error" role="alert">
+                              {error}
+                            </span>
+                          )}
+                        </span>
+                        <button
+                          type="button"
+                          className="btn primary"
+                          onClick={() => originalRef.current?.click()}
+                        >
+                          <Icon name="upload" size={15} />
+                          {t("transcribe.originalAttach")}
+                        </button>
+                      </div>
+                    )}
                     <Highlights
                       key={`${resultId}-${regenerateCount}`}
                       segments={result.segments}
@@ -2445,7 +2564,14 @@ export default function Transcribe() {
                       }
                       mediaKind={source?.kind ?? null}
                       clipLayouts={clipLayouts}
+                      watchUrl={
+                        source?.kind === "youtube" && source.youtubeId
+                          ? (start) =>
+                              `https://www.youtube.com/watch?v=${source.youtubeId}&t=${Math.floor(start)}s`
+                          : undefined
+                      }
                     />
+                    </>
                   )}
                 </div>
               ) : (
@@ -2499,12 +2625,19 @@ export default function Transcribe() {
         </div>
       </div>
 
+      <input
+        ref={originalRef}
+        type="file"
+        accept="audio/*,video/mp4,video/quicktime,video/webm,video/x-matroska"
+        hidden
+        onChange={onOriginalPick}
+      />
+
       {exportTarget && source && exportSourceUrl && (
         <ExportModal
           clip={exportTarget}
           sourceUrl={exportSourceUrl}
           sourceBlob={sourceFileRef.current ?? undefined}
-          audioUrl={exportAudioUrl}
           kind={exportKind}
           segments={result?.segments ?? []}
           aspectRatio={genSettings.aspect}
@@ -2524,11 +2657,17 @@ export default function Transcribe() {
           clips={exportMultiTarget}
           sourceUrl={exportSourceUrl}
           sourceBlob={sourceFileRef.current ?? undefined}
-          audioUrl={exportAudioUrl}
           kind={exportKind}
           segments={result?.segments ?? []}
           aspectRatio={genSettings.aspect}
           initialStyle={genSettings.style}
+          brollAssets={brollAssets}
+          onLayoutDetected={(clip, layout) =>
+            setClipLayouts((prev) => ({
+              ...prev,
+              [`${clip.start}-${clip.end}`]: layout,
+            }))
+          }
           onClose={() => setExportMultiTarget(null)}
         />
       )}

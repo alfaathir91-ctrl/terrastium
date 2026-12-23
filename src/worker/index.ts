@@ -74,9 +74,33 @@ const PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 } as const;
 type Plan = keyof typeof PLAN_TOKEN_LIMITS;
 
 // One switch for the whole token economy: true = no daily cap (usage is
-// still recorded), false = enforce PLAN_TOKEN_LIMITS. Flip it back to false
-// (or change the limits above) when plans return.
-const UNLIMITED_TOKENS = true;
+// still recorded), false = enforce PLAN_TOKEN_LIMITS.
+const UNLIMITED_TOKENS = false;
+
+// New accounts are closed while the studio is for its owner only: every
+// account shares one free AI allocation. Existing accounts keep signing in.
+// Set the plain variable SIGNUPS_OPEN="true" to open registration again.
+function signupsOpen(env: any): boolean {
+  return String(env?.SIGNUPS_OPEN || "") === "true";
+}
+
+/**
+ * Whether one more account may be created. A database without any account
+ * accepts its first one, so a fresh deployment can never lock its owner out;
+ * any doubt (failed query) keeps registration closed.
+ */
+async function canCreateAccount(env: any): Promise<boolean> {
+  if (signupsOpen(env)) return true;
+  if (!(await ensureUsersTable(env))) return false;
+  try {
+    const row: any = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM users"
+    ).first();
+    return row !== null && row !== undefined && Number(row.total) === 0;
+  } catch {
+    return false;
+  }
+}
 
 /** Effective daily token limit; Infinity while UNLIMITED_TOKENS is on. */
 export function tokenLimitFor(
@@ -1010,6 +1034,25 @@ async function addHighlightUsage(env: any, day: string) {
 
 // --- Token economy (per-user daily balances) ---
 
+/**
+ * Workers AI refuses every request once the account's free daily allocation
+ * is spent (error 3036). That is not a fault and retrying cannot help, so it
+ * gets its own code instead of a generic failure.
+ */
+export function isAiAllocationError(message: string): boolean {
+  return /\b(3036|4006)\b|daily free allocation|10,?000 neurons/i.test(message);
+}
+
+function aiAllocationResponse(): Response {
+  return json(
+    {
+      error: "The free daily AI allocation is used up. It resets at 00:00 UTC.",
+      code: "AI_DAILY_LIMIT",
+    },
+    503
+  );
+}
+
 function transcribeTokens(seconds: number): number {
   return Math.max(1, Math.ceil(Math.max(0, seconds) / 10));
 }
@@ -1034,10 +1077,14 @@ async function ensureTokenUsageTable(env: any): Promise<boolean> {
   }
 }
 
+/** The owner (admin) always has the larger daily balance. */
+function planOf(row: UserRow | null): Plan {
+  return row?.plan === "ultra" || row?.role === "admin" ? "ultra" : "free";
+}
+
 async function planForUser(env: any, sub: string): Promise<Plan> {
   try {
-    const row = await userBy(env, "sub", sub);
-    return row?.plan === "ultra" ? "ultra" : "free";
+    return planOf(await userBy(env, "sub", sub));
   } catch {
     return "free";
   }
@@ -3500,7 +3547,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         profile = {
           ...user,
           username: row?.username || "",
-          plan: row?.plan === "ultra" ? "ultra" : "free",
+          plan: planOf(row),
           role: row?.role === "admin" ? "admin" : "user",
         };
       }
@@ -3508,6 +3555,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         authenticated: Boolean(user),
         configured: authConfigured(env),
         localAuth: localAuthConfigured(env),
+        signups: user ? undefined : await canCreateAccount(env),
         user: profile,
       });
     }
@@ -3518,6 +3566,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
       if (!localAuthConfigured(env)) {
         return json({ error: "not_configured" }, 503);
+      }
+      if (!(await canCreateAccount(env))) {
+        return json({ error: "signup_closed" }, 403);
       }
       const body = await readJsonBody(request);
       if (!body) return json({ error: "invalid_body" }, 400);
@@ -3740,6 +3791,13 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         jwks,
       });
       if (!user) return fail("invalid_id_token");
+      if (!(await ensureUsersTable(env))) return fail("db_unavailable");
+      if (
+        !(await userBy(env, "sub", user.sub)) &&
+        !(await canCreateAccount(env))
+      ) {
+        return fail("signup_closed");
+      }
       await upsertUser(env, user);
       const row = await userBy(env, "sub", user.sub);
       const res = redirectResponse("/dashboard");
@@ -3919,6 +3977,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           vad_filter: true,
         });
       } catch (e: any) {
+        if (isAiAllocationError(String(e?.message || e))) {
+          return aiAllocationResponse();
+        }
         return json(
           {
             error: "Transcription failed.",
@@ -4422,6 +4483,9 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       // model while none has ever replied: the AI service is down.
       const OUTAGE_LIMIT = 2;
       let unansweredWindows = 0;
+      let allocationSpent = false;
+      // Windows some model replied for, even when it found nothing there.
+      const answeredWindows = new Set<string>();
       const analyzedWindows = new Set<string>();
       let aiRequests = 0;
       // One entry per model request (retries included), so multi-window work
@@ -4599,6 +4663,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
             }
           } catch (e: any) {
             lastError = String(e?.message || e);
+            if (isAiAllocationError(lastError)) allocationSpent = true;
           }
           aiRequestLog.push({
             windowId: window.id,
@@ -4609,7 +4674,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
           });
         }
 
-        if (!answered) unansweredWindows++;
+        if (answered) answeredWindows.add(window.id);
+        else unansweredWindows++;
         // A window may only return moments overlapping its own transcript
         // range; timestamp validation already bounds them to the video.
         batchClips = batchClips
@@ -4678,6 +4744,8 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         windowsSelected: windows.length,
         windowsAnalyzed: analyzedWindows.size,
         windowsFailed: windows.length - analyzedWindows.size,
+        // Parts of the video no model has read; shown to the user.
+        windowsUnread: allWindows.length - answeredWindows.size,
         coverageComplete:
           coverage.complete && windows.length === allWindows.length,
         segmentsCovered: coverage.covered,
@@ -4699,6 +4767,7 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       };
 
       if (!aiResponded) {
+        if (allocationSpent) return aiAllocationResponse();
         return json(
           {
             error: "Highlight generation failed.",

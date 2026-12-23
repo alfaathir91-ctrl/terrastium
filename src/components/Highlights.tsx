@@ -69,6 +69,8 @@ type Props = {
   onPreview: (start: number, end: number, title?: string) => void;
   onExport?: (clip: HighlightClip) => void;
   onExportMulti?: (clips: HighlightClip[]) => void;
+  /** Link to a moment in the original video, for clips found from a link. */
+  watchUrl?: (start: number) => string;
   onClipsChange?: (clips: HighlightClip[]) => void;
   onGoImport?: () => void;
   /** False when no media player is mounted (nothing to preview). */
@@ -287,6 +289,7 @@ export default function Highlights({
   onPreview,
   onExport,
   onExportMulti,
+  watchUrl,
   onClipsChange,
   onSearching,
   onGoImport,
@@ -333,6 +336,9 @@ export default function Highlights({
   const [sortMode, setSortMode] = React.useState<"ai" | "score" | "time">("ai");
   const [moreLoading, setMoreLoading] = React.useState(false);
   const [moreInfo, setMoreInfo] = React.useState("");
+  const [unread, setUnread] = React.useState<{ n: number; total: number } | null>(
+    null
+  );
   const autoRanRef = React.useRef(false);
 
   React.useEffect(() => {
@@ -405,6 +411,7 @@ export default function Highlights({
     setError("");
     setLoaded(false);
     setSource("");
+    setUnread(null);
     setSelectedClips(new Set());
     setMoreInfo("");
 
@@ -430,7 +437,9 @@ export default function Highlights({
 
       if (!res.ok) {
         setError(
-          res.status === 429
+          data?.code === "AI_DAILY_LIMIT"
+            ? t("transcribe.errorAiLimit")
+            : res.status === 429
             ? t("highlights.errorQuota")
             : data?.detail || data?.error || t("highlights.error")
         );
@@ -446,6 +455,12 @@ export default function Highlights({
           ? data.source
           : "";
       setClips(incoming);
+      const skipped = Number(data.discovery?.windowsUnread) || 0;
+      setUnread(
+        skipped > 0
+          ? { n: skipped, total: Number(data.discovery?.windowsTotal) || skipped }
+          : null
+      );
       if (typeof data.highlight_remaining === "number") {
         setRemaining(data.highlight_remaining);
       }
@@ -493,7 +508,9 @@ export default function Highlights({
 
       if (!res.ok) {
         setError(
-          res.status === 429
+          data?.code === "AI_DAILY_LIMIT"
+            ? t("transcribe.errorAiLimit")
+            : res.status === 429
             ? t("highlights.errorQuota")
             : data?.detail || data?.error || t("highlights.error")
         );
@@ -598,18 +615,33 @@ export default function Highlights({
               >
                 {t("highlights.selectNone")}
               </button>
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => onExportMulti?.(
-                  clips.filter((_, index) => selectedClips.has(index))
-                )}
-                disabled={loading || moreLoading}
-              >
-                <Icon name="download" size={15} />
-                {t("highlights.exportSelected")}
-              </button>
+              {onExportMulti && (
+                <button
+                  type="button"
+                  className="btn primary"
+                  onClick={() =>
+                    onExportMulti(
+                      clips.filter((_, index) => selectedClips.has(index))
+                    )
+                  }
+                  disabled={loading || moreLoading}
+                >
+                  <Icon name="download" size={15} />
+                  {t("highlights.exportSelected")}
+                </button>
+              )}
             </>
+          )}
+          {selectedClips.size === 0 && clips.length > 1 && onExportMulti && (
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => onExportMulti(clips)}
+              disabled={loading || moreLoading}
+            >
+              <Icon name="download" size={15} />
+              {t("highlights.exportAll", { n: clips.length })}
+            </button>
           )}
           {selectedClips.size === 0 && (
             <button
@@ -635,7 +667,7 @@ export default function Highlights({
           )}
           <button
             type="button"
-            className="btn primary"
+            className={clips.length > 0 ? "btn ghost" : "btn primary"}
             onClick={() => findHighlights(clips.length > 0)}
             disabled={loading || moreLoading}
           >
@@ -732,6 +764,12 @@ export default function Highlights({
           {source === "mixed"
             ? t("highlights.sourceMixed")
             : t("highlights.sourceHeuristic")}
+        </p>
+      )}
+
+      {unread && !loading && !error && (
+        <p className="clip-source-note" role="status">
+          {t("highlights.unread", unread)}
         </p>
       )}
 
@@ -1066,6 +1104,17 @@ export default function Highlights({
                       <Icon name="download" size={14} />
                       {t("export.clipButton")}
                     </button>
+                  )}
+                  {watchUrl && (
+                    <a
+                      className="btn ghost"
+                      href={watchUrl(tStart)}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      <Icon name="youtube" size={14} />
+                      {t("highlights.watchAt", { time: formatTime(tStart) })}
+                    </a>
                   )}
                   <details className="clip-copy-menu">
                     <summary className="btn ghost">

@@ -4,6 +4,7 @@ import {
   buildCues,
   buildWordCues,
   canExportVideo,
+  exportClip,
   exportMultiClip,
   QUALITY_SIZES,
   type CaptionStyle,
@@ -13,6 +14,15 @@ import {
   type TransitionType,
 } from "../lib/exportVideo";
 import type { ExportFormatInfo } from "../lib/mp4Sink";
+import { planBrollPlacements, type BrollAssetFile } from "../lib/broll";
+import { buildCaption } from "../lib/postKit";
+import {
+  batchFileName,
+  batchProgress,
+  runExportQueue,
+  type ExportJobState,
+} from "../lib/batchExport";
+import { useMp4Support } from "../hooks/useMp4Support";
 import StylePicker from "./StylePicker";
 import Icon from "./Icon";
 import TimeLeft from "./TimeLeft";
@@ -56,15 +66,36 @@ function viralityBand(score: number) {
 type Props = {
   clips: HighlightClip[];
   sourceUrl: string;
-  /** Original file, when available; reserved for the offline multi-clip path. */
+  /** Original file, when available: enables the offline export path. */
   sourceBlob?: Blob;
   audioUrl?: string;
   kind: "audio" | "video";
   segments: Segment[];
   aspectRatio?: "9:16" | "1:1" | "16:9";
   initialStyle?: CaptionStyle;
+  /** Stock clips from the studio library, placed per clip. */
+  brollAssets?: BrollAssetFile[];
+  /** Reports the layout actually used, so the clip cards can show it. */
+  onLayoutDetected?: (clip: HighlightClip, layout: LayoutKind) => void;
   onClose: () => void;
 };
+
+/** One file per clip, or everything joined into a single video. */
+type OutputMode = "separate" | "merged";
+
+type Job = { state: ExportJobState; url: string; fileName: string };
+
+const waitingJob: Job = { state: "waiting", url: "", fileName: "" };
+
+/** Browsers may ask once before a page saves several files. */
+function saveFile(url: string, fileName: string) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
 
 export default function ExportMultiModal({
   clips,
@@ -75,6 +106,8 @@ export default function ExportMultiModal({
   segments,
   aspectRatio = "9:16",
   initialStyle = "clean",
+  brollAssets,
+  onLayoutDetected,
   onClose,
 }: Props) {
   const { t } = useLanguage();
@@ -98,6 +131,24 @@ export default function ExportMultiModal({
   const [error, setError] = React.useState("");
   const [blobUrl, setBlobUrl] = React.useState("");
   const [done, setDone] = React.useState(false);
+  const [mode, setMode] = React.useState<OutputMode>("separate");
+  const [titleOn, setTitleOn] = React.useState(true);
+  const [autoEdit, setAutoEdit] = React.useState(true);
+  const [soundEffects, setSoundEffects] = React.useState(true);
+  const [roughCut, setRoughCut] = React.useState(true);
+  const [jobs, setJobs] = React.useState<Job[]>(() =>
+    clips.map(() => waitingJob)
+  );
+  const [watching, setWatching] = React.useState<number | null>(null);
+  const [copied, setCopied] = React.useState<number | null>(null);
+  const [round, setRound] = React.useState<number[]>([]);
+  const jobUrlsRef = React.useRef<string[]>([]);
+  const separate = mode === "separate";
+  const finished = jobs.filter((job) => job.state === "done").length;
+  const failed = jobs.filter((job) => job.state === "failed").length;
+  // Files already made keep their settings: a retry must match them.
+  const locked = running || (separate && finished + failed > 0);
+  const mp4Ready = useMp4Support(dims.width, dims.height);
   const canvasHost = React.useRef<HTMLDivElement | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
   const supported = React.useMemo(() => canExportVideo(), []);
@@ -105,6 +156,8 @@ export default function ExportMultiModal({
   React.useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      for (const url of jobUrlsRef.current) URL.revokeObjectURL(url);
+      jobUrlsRef.current = [];
     };
   }, []);
 
@@ -148,6 +201,152 @@ export default function ExportMultiModal({
     if (workSeconds > 90) return t("eta.export", minuteRange(workSeconds));
     return t("eta.exportSeconds", { n: roundedLeft(workSeconds).value });
   })();
+
+  function showCanvas(canvas: HTMLCanvasElement) {
+    const host = canvasHost.current;
+    if (!host) return;
+    host.replaceChildren();
+    canvas.style.display = "block";
+    canvas.style.maxWidth = "100%";
+    canvas.style.maxHeight = "min(44vh, 430px)";
+    canvas.style.height = "auto";
+    canvas.style.borderRadius = "12px";
+    host.appendChild(canvas);
+  }
+
+  async function exportOne(index: number, signal: AbortSignal) {
+    const clip = clips[index];
+    const startedAt = performance.now();
+    let extension = "webm";
+    setPct(0);
+    setDetectedLayout(null);
+    const placements = brollAssets?.length
+      ? planBrollPlacements(segments, brollAssets, {
+          clipStart: clip.start,
+          clipEnd: clip.end,
+          visual: clip.visual,
+          keywords: clip.keywords,
+        })
+      : [];
+    const { blob } = await exportClip({
+      sourceUrl,
+      sourceBlob,
+      audioUrl,
+      kind,
+      start: clip.start,
+      end: clip.end,
+      cues: buildCues(segments, clip.start, clip.end),
+      wordCues: buildWordCues(segments, clip.start, clip.end),
+      style: styleRef.current,
+      captionOptions: emojiMode ? { emojiMode } : undefined,
+      title: titleOn ? clip.headline || clip.title || undefined : undefined,
+      keywords: clip.keywords,
+      offsetX: kind === "video" ? offsetX : 0,
+      detectFaces: kind === "video" && tracking,
+      tightenCuts: kind === "video" && roughCut,
+      autoEdit,
+      soundEffects,
+      broll: placements.flatMap((placement) => {
+        const asset = brollAssets?.find((item) => item.id === placement.assetId);
+        return asset
+          ? [
+              {
+                start: placement.start,
+                end: placement.end,
+                blob: asset.blob,
+                offset: placement.offset,
+              },
+            ]
+          : [];
+      }),
+      layout: kind === "video" ? layoutMode : undefined,
+      onLayout: (item) => {
+        setDetectedLayout(item);
+        onLayoutDetected?.(clip, item);
+      },
+      onFormat: (info) => {
+        extension = info.container;
+        setFormatInfo(info);
+      },
+      width: dims.width,
+      height: dims.height,
+      onProgress: (value) => setPct(value),
+      onCanvas: showCanvas,
+      signal,
+    });
+    if (signal.aborted) throw new Error("ABORTED");
+    const fileName = batchFileName(index, clip.headline || clip.title, extension);
+    const url = URL.createObjectURL(blob);
+    jobUrlsRef.current.push(url);
+    setJobs((prev) =>
+      prev.map((job, i) => (i === index ? { ...job, url, fileName } : job))
+    );
+    saveFile(url, fileName);
+    recordStage(
+      "export",
+      (performance.now() - startedAt) / 1000,
+      clip.end - clip.start
+    );
+  }
+
+  /** Exports every clip that has no file yet, so a retry repeats only those. */
+  async function startSeparate() {
+    if (running) return;
+    if (!supported) {
+      setError(t("export.unsupported"));
+      return;
+    }
+    const pending = jobs.flatMap((job, i) => (job.state === "done" ? [] : [i]));
+    if (!pending.length) return;
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setRound(pending);
+    setRunning(true);
+    setWatching(null);
+    setError("");
+    setPct(0);
+    setJobs((prev) =>
+      prev.map((job) => (job.state === "failed" ? waitingJob : job))
+    );
+    await runExportQueue(
+      pending,
+      (index) => exportOne(index, controller.signal),
+      (index, state, problem) => {
+        if (problem) console.error("Clip export failed", problem);
+        setJobs((prev) =>
+          prev.map((job, i) => (i === index ? { ...job, state } : job))
+        );
+      },
+      controller.signal
+    );
+    canvasHost.current?.replaceChildren();
+    abortRef.current = null;
+    setRunning(false);
+  }
+
+  /** Drops the finished files so the settings can change. */
+  function startOver() {
+    for (const url of jobUrlsRef.current) URL.revokeObjectURL(url);
+    jobUrlsRef.current = [];
+    setJobs(clips.map(() => waitingJob));
+    setWatching(null);
+    setFormatInfo(null);
+    setDetectedLayout(null);
+    setError("");
+  }
+
+  async function copyCaption(index: number) {
+    try {
+      await navigator.clipboard.writeText(buildCaption(clips[index]));
+      setCopied(index);
+      window.setTimeout(
+        () => setCopied((current) => (current === index ? null : current)),
+        1800
+      );
+    } catch {
+      setError(t("export.copyFailed"));
+    }
+  }
 
   async function start() {
     if (running) return;
@@ -205,17 +404,7 @@ export default function ExportMultiModal({
         width: dims.width,
         height: dims.height,
         onProgress: (value) => setPct(value),
-        onCanvas: (canvas) => {
-          const host = canvasHost.current;
-          if (!host) return;
-          host.replaceChildren();
-          canvas.style.display = "block";
-          canvas.style.maxWidth = "100%";
-          canvas.style.maxHeight = "min(44vh, 430px)";
-          canvas.style.height = "auto";
-          canvas.style.borderRadius = "12px";
-          host.appendChild(canvas);
-        },
+        onCanvas: showCanvas,
         signal: controller.signal,
       });
 
@@ -237,6 +426,25 @@ export default function ExportMultiModal({
       setRunning(false);
     }
   }
+
+  // Time left covers this round only: a retry is shorter than the first run.
+  const roundSeconds = round.map((i) => clips[i].end - clips[i].start);
+  const shownPct = separate
+    ? batchProgress(
+        roundSeconds,
+        round.map((i) => jobs[i].state),
+        pct
+      )
+    : pct;
+  const shownSeconds = separate
+    ? exportSeconds(
+        roundSeconds.reduce((sum, value) => sum + value, 0),
+        loadRates()
+      )
+    : workSeconds;
+  const allDone = separate ? finished === clips.length && !running : done;
+  const watchedUrl = watching !== null ? jobs[watching]?.url : "";
+  const videoUrl = separate ? watchedUrl : done ? blobUrl : "";
 
   function close() {
     abortRef.current?.abort();
@@ -276,7 +484,9 @@ export default function ExportMultiModal({
           </button>
         </header>
 
-        <p className="muted">{t("export.multiSubtitle")}</p>
+        <p className="muted">
+          {t(separate ? "export.separateSubtitle" : "export.multiSubtitle")}
+        </p>
 
         {clips.length > 0 && (
           <section className="export-section export-clip-list-block">
@@ -296,13 +506,67 @@ export default function ExportMultiModal({
                       {Math.max(1, Math.round(clip.end - clip.start))}s
                     </span>
                   </span>
-                  <span
-                    className={`virality-badge band-${viralityBand(clip.virality)}`}
-                    title={t("highlights.viralityHint")}
-                  >
-                    <Icon name="sparkles" size={12} />
-                    {Math.max(1, Math.min(100, Math.round(clip.virality)))}
-                  </span>
+                  {separate && (running || finished + failed > 0) ? (
+                    <span className="export-job" data-state={jobs[index].state}>
+                      {jobs[index].state === "done" ? (
+                        <>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => setWatching(index)}
+                            disabled={running}
+                            aria-label={t("export.jobPlay", { n: index + 1 })}
+                            title={t("export.jobPlay", { n: index + 1 })}
+                          >
+                            <Icon name="play" size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            onClick={() => void copyCaption(index)}
+                            aria-label={t("highlights.copyCaption")}
+                            title={
+                              copied === index
+                                ? t("highlights.copied")
+                                : t("highlights.copyCaption")
+                            }
+                          >
+                            <Icon
+                              name={copied === index ? "check" : "captions"}
+                              size={13}
+                            />
+                          </button>
+                          <a
+                            className="icon-btn"
+                            href={jobs[index].url}
+                            download={jobs[index].fileName}
+                            aria-label={t("export.jobDownload", { n: index + 1 })}
+                            title={t("export.jobDownload", { n: index + 1 })}
+                          >
+                            <Icon name="download" size={13} />
+                          </a>
+                        </>
+                      ) : jobs[index].state === "running" ? (
+                        <span className="mono">{Math.round(pct)}%</span>
+                      ) : (
+                        <span className="tiny">
+                          {t(
+                            jobs[index].state === "failed"
+                              ? "export.failed"
+                              : "export.jobWaiting"
+                          )}
+                        </span>
+                      )}
+                    </span>
+                  ) : (
+                    <span
+                      className={`virality-badge band-${viralityBand(clip.virality)}`}
+                      title={t("highlights.viralityHint")}
+                    >
+                      <Icon name="sparkles" size={12} />
+                      {Math.max(1, Math.min(100, Math.round(clip.virality)))}
+                    </span>
+                  )}
                 </li>
               ))}
             </ol>
@@ -319,7 +583,7 @@ export default function ExportMultiModal({
           <StylePicker
             value={style}
             onChange={chooseStyle}
-            disabled={running}
+            disabled={locked}
             labelId="export-multi-style-label"
           />
         </section>
@@ -333,6 +597,19 @@ export default function ExportMultiModal({
           </div>
           <div className="export-fields">
             <label className="export-field">
+              <span className="export-field-label">{t("export.mode")}</span>
+              <select
+                className="trim-input export-select"
+                value={mode}
+                onChange={(event) => setMode(event.target.value as OutputMode)}
+                disabled={locked}
+              >
+                <option value="separate">{t("export.modeSeparate")}</option>
+                <option value="merged">{t("export.modeMerged")}</option>
+              </select>
+            </label>
+            {!separate && (
+            <label className="export-field">
               <span className="export-field-label">{t("export.transition")}</span>
               <select
                 className="trim-input export-select"
@@ -340,7 +617,7 @@ export default function ExportMultiModal({
                 onChange={(event) =>
                   setTransition(event.target.value as TransitionType)
                 }
-                disabled={running}
+                disabled={locked}
               >
                 <option value="none">{t("export.transitionNone")}</option>
                 <option value="fade">{t("export.transitionFade")}</option>
@@ -348,6 +625,7 @@ export default function ExportMultiModal({
                 <option value="wipe">{t("export.transitionWipe")}</option>
               </select>
             </label>
+            )}
             <label className="export-field">
               <span className="export-field-label" id="export-multi-quality-label">
                 {t("export.quality")}
@@ -358,7 +636,7 @@ export default function ExportMultiModal({
                 onChange={(event) =>
                   setQuality(event.target.value as ExportQuality)
                 }
-                disabled={running}
+                disabled={locked}
                 aria-labelledby="export-multi-quality-label"
               >
                 <option value="720p">{t("export.quality720")}</option>
@@ -377,7 +655,7 @@ export default function ExportMultiModal({
                     setLayoutMode(event.target.value as LayoutMode);
                     setDetectedLayout(null);
                   }}
-                  disabled={running}
+                  disabled={locked}
                   aria-labelledby="export-multi-layout-label"
                 >
                   <option value="auto">{t("layout.auto")}</option>
@@ -424,7 +702,7 @@ export default function ExportMultiModal({
                 onChange={(event) =>
                   setEmojiMode(event.target.value as "" | EmojiMode)
                 }
-                disabled={running}
+                disabled={locked}
               >
                 <option value="">{t("export.emojiDefault")}</option>
                 <option value="none">{t("export.emojiNone")}</option>
@@ -453,12 +731,47 @@ export default function ExportMultiModal({
                     className={`btn ghost reframe-btn ${offsetX === value ? "is-active" : ""}`}
                     aria-pressed={offsetX === value}
                     onClick={() => setOffsetX(value)}
-                    disabled={running}
+                    disabled={locked}
                   >
                     {t(key)}
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+
+          {separate && (
+            <div className="export-toggles">
+              {(
+                [
+                  ["headline", titleOn, setTitleOn, "headlinePlaceholder"],
+                  ["autoEdit", autoEdit, setAutoEdit, "autoEditHint"],
+                  ...(kind === "video"
+                    ? [
+                        [
+                          "soundEffects",
+                          soundEffects,
+                          setSoundEffects,
+                          "soundEffectsHint",
+                        ],
+                        ["roughCut", roughCut, setRoughCut, "roughCutHint"],
+                      ]
+                    : []),
+                ] as Array<[string, boolean, (value: boolean) => void, string]>
+              ).map(([key, value, change, hint]) => (
+                <label className="export-toggle" key={key}>
+                  <input
+                    type="checkbox"
+                    checked={value}
+                    onChange={(event) => change(event.target.checked)}
+                    disabled={locked}
+                  />
+                  <span className="export-toggle-copy">
+                    <strong>{t(`export.${key}`)}</strong>
+                    <span className="muted tiny">{t(`export.${hint}`)}</span>
+                  </span>
+                </label>
+              ))}
             </div>
           )}
 
@@ -469,7 +782,7 @@ export default function ExportMultiModal({
                   type="checkbox"
                   checked={tracking}
                   onChange={(event) => setTracking(event.target.checked)}
-                  disabled={running}
+                  disabled={locked}
                 />
                 <span className="export-toggle-copy">
                   <strong>{t("export.tracking")}</strong>
@@ -487,32 +800,44 @@ export default function ExportMultiModal({
               className="export-state"
               role="status"
               data-state={
-                running ? "running" : done ? "done" : error ? "error" : "idle"
+                running
+                  ? "running"
+                  : allDone
+                    ? "done"
+                    : error || failed > 0
+                      ? "error"
+                      : "idle"
               }
             >
               {running
                 ? t("export.exporting")
-                : done
+                : allDone
                   ? t("export.complete")
-                  : error
+                  : error || failed > 0
                     ? t("export.failed")
                     : t("export.ready")}
             </span>
           </div>
 
           <div className="preview-box">
-            {!running && !done && (
-              <span className="muted">{t("export.previewHint")}</span>
+            {!running && !videoUrl && (
+              <span className="muted">
+                {t(
+                  separate && finished > 0
+                    ? "export.jobPreviewHint"
+                    : "export.previewHint"
+                )}
+              </span>
             )}
             {detectedLayout && (running || done) && (
               <span className="layout-badge">
                 {t("layout.live")}: {t(`layout.${detectedLayout}`)}
               </span>
             )}
-            {done && blobUrl ? (
+            {videoUrl ? (
               <video
                 className="export-preview"
-                src={blobUrl}
+                src={videoUrl}
                 controls
                 playsInline
               />
@@ -555,6 +880,9 @@ export default function ExportMultiModal({
           )}
         </dl>
 
+        {supported && mp4Ready === false && !formatInfo && (
+          <p className="muted tiny export-field-hint">{t("export.noMp4")}</p>
+        )}
         {!supported && (
           <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
         )}
@@ -562,23 +890,27 @@ export default function ExportMultiModal({
         {running && (
           <div className="extract export-progress" role="status" aria-live="polite">
             <div className="quota-row">
-              <span>{t("export.exporting")}</span>
-              <span className="mono">{Math.round(pct)}%</span>
+              <span>
+                {separate
+                  ? t("export.jobProgress", { done: finished, total: clips.length })
+                  : t("export.exporting")}
+              </span>
+              <span className="mono">{Math.round(shownPct)}%</span>
             </div>
             <div
               className="quota-bar"
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={Math.round(pct)}
+              aria-valuenow={Math.round(shownPct)}
             >
-              <div style={{ width: `${Math.max(2, pct)}%` }} />
+              <div style={{ width: `${Math.max(2, shownPct)}%` }} />
             </div>
-            <TimeLeft seconds={workSeconds} pct={pct} />
+            <TimeLeft seconds={shownSeconds} pct={shownPct} />
             <span className="muted tiny">{t("export.note")}</span>
           </div>
         )}
-        {!running && !done && supported && (
+        {!running && !done && finished + failed === 0 && supported && (
           <p className="job-estimate">
             <Icon name="clock" size={14} />
             {workLabel}
@@ -591,7 +923,19 @@ export default function ExportMultiModal({
             {error}
           </p>
         )}
-        {done && (
+        {separate && !running && failed > 0 && (
+          <p className="status error" role="alert">
+            <Icon name="close" size={14} />
+            {t("export.jobsFailed", { n: failed })}
+          </p>
+        )}
+        {separate && !running && finished > 0 && (
+          <p className="status success" role="status">
+            <Icon name="check" size={14} />
+            {t("export.jobsDone", { done: finished, total: clips.length })}
+          </p>
+        )}
+        {done && !separate && (
           <p className="status success" role="status">
             <Icon name="check" size={14} />
             {t("export.multiDone")}
@@ -602,7 +946,9 @@ export default function ExportMultiModal({
           <button
             type="button"
             className="btn primary"
-            onClick={start}
+            onClick={
+              !separate ? start : allDone ? startOver : startSeparate
+            }
             disabled={running || !supported || clips.length === 0}
           >
             {running ? (
@@ -613,11 +959,24 @@ export default function ExportMultiModal({
             ) : (
               <>
                 <Icon name="wand" size={15} />
-                {t("export.exportN", { n: clips.length })}
+                {separate && allDone
+                  ? t("export.startOver")
+                  : separate && finished + failed > 0
+                    ? t("export.continueN", { n: clips.length - finished })
+                    : t("export.exportN", { n: clips.length })}
               </>
             )}
           </button>
-          {blobUrl && (
+          {running && (
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={() => abortRef.current?.abort()}
+            >
+              {t("export.stop")}
+            </button>
+          )}
+          {blobUrl && !separate && (
             <a
               className="btn ghost"
               href={blobUrl}

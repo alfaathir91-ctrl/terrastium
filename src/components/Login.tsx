@@ -51,6 +51,7 @@ const ERROR_KEYS: Record<string, string> = {
   db_unavailable: "auth.errorDbUnavailable",
   unauthorized: "auth.errorInvalidState",
   rate_limited: "auth.errorRateLimited",
+  signup_closed: "auth.errorSignupClosed",
 };
 
 export default function Login() {
@@ -59,15 +60,17 @@ export default function Login() {
     user,
     configured,
     localAuth,
+    signups,
     loading,
     logout,
     updateUsername,
   } = useAuth();
-  const [mode, setMode] = React.useState<"signin" | "signup">(() =>
+  const [chosenMode, setMode] = React.useState<"signin" | "signup">(() =>
     new URLSearchParams(window.location.search).get("mode") === "signup"
       ? "signup"
       : "signin"
   );
+  const mode = signups ? chosenMode : "signin";
   const [errorCode, setErrorCode] = React.useState(
     () => new URLSearchParams(window.location.search).get("error") || ""
   );
@@ -230,6 +233,11 @@ export default function Login() {
               </>
             )}
 
+            {!signups && (
+              <p className="muted tiny auth-closed">{t("auth.signupClosed")}</p>
+            )}
+
+            {signups && (
             <div className="auth-tabs" role="tablist" ref={tabsRef}>
               <button
                 type="button"
@@ -256,6 +264,7 @@ export default function Login() {
                 {t("auth.signUp")}
               </button>
             </div>
+            )}
 
             <form className="auth-form" onSubmit={submit}>
               {mode === "signup" && (

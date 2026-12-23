@@ -248,7 +248,13 @@ function ProcessSection() {
   );
 }
 
-function PricingSection({ studioHref }: { studioHref: string }) {
+function PricingSection({
+  studioHref,
+  signups,
+}: {
+  studioHref: string;
+  signups: boolean;
+}) {
   const { t } = useLanguage();
   const freeFeatures = [1, 2, 3, 4].map((n) => t(`landing.pricing.freeF${n}`));
 
@@ -298,7 +304,7 @@ function PricingSection({ studioHref }: { studioHref: string }) {
 
             <div className="pricing-foot">
               <a className="btn btn-primary btn-lg pricing-cta" href={studioHref}>
-                {t("landing.pricing.ctaFree")}
+                {signups ? t("landing.pricing.ctaFree") : t("auth.signIn")}
                 <Icon name="arrow" size={16} />
               </a>
               <span className="pricing-no-card">
@@ -478,8 +484,12 @@ function TrackingSection() {
 
 export default function Landing() {
   const { t } = useLanguage();
-  const { user, loading: authLoading } = useAuth();
-  const studioHref = user ? "/dashboard" : "/login?mode=signup";
+  const { user, signups, loading: authLoading } = useAuth();
+  const studioHref = user
+    ? "/dashboard"
+    : signups
+      ? "/login?mode=signup"
+      : "/login";
   const [stickyDismissed, setStickyDismissed] = React.useState(() => {
     try {
       return localStorage.getItem("terrastium-sticky-dismissed") === "1";
@@ -719,7 +729,7 @@ export default function Landing() {
 
       <ClipWallSection />
 
-      <PricingSection studioHref={studioHref} />
+      <PricingSection studioHref={studioHref} signups={signups} />
 
       <section className="section faq-section" id="faq">
         <div className="shell faq-grid">

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { tokenLimitFor } from "../.test-build/worker.mjs";
+import worker, { isAiAllocationError, tokenLimitFor } from "../.test-build/worker.mjs";
 import {
   signSession,
   serializeCookie,
@@ -245,12 +245,9 @@ test("quota reports per-plan daily token balances", async () => {
   const ultraBody = JSON.parse(ultra.text);
   assert.equal(ultraBody.plan, "ultra");
   assert.equal(ultraBody.tokens_limit, 500);
-  // Tokens are unlimited for now (UNLIMITED_TOKENS in the worker): the
-  // configured plan limit is reported as remaining and usage is still
-  // recorded. When the cap is turned back on, remaining becomes 460 here.
-  assert.equal(ultraBody.unlimited, true);
+  assert.equal(ultraBody.unlimited, false);
   assert.equal(ultraBody.tokens_used, 40);
-  assert.equal(ultraBody.tokens_remaining, 500);
+  assert.equal(ultraBody.tokens_remaining, 460);
 
   const free = await call("/api/quota", {
     cookie,
@@ -259,7 +256,7 @@ test("quota reports per-plan daily token balances", async () => {
   const freeBody = JSON.parse(free.text);
   assert.equal(freeBody.plan, "free");
   assert.equal(freeBody.tokens_limit, 150);
-  assert.equal(freeBody.unlimited, true);
+  assert.equal(freeBody.unlimited, false);
   assert.equal(freeBody.tokens_remaining, 150);
 });
 
@@ -350,21 +347,16 @@ test("a session signed before logout is rejected after the version bumps", async
   assert.equal(current.status, 200);
 });
 
-test("token limits: unlimited now, caps still defined for later", () => {
-  // One switch flips the whole economy back; both modes are tested here so
-  // turning the cap on later is a config change, not a rewrite.
+test("token limits are enforced by default", () => {
+  assert.equal(tokenLimitFor("free"), 150);
+  assert.equal(tokenLimitFor("ultra"), 500);
   assert.equal(tokenLimitFor("free", true), Infinity);
   assert.equal(tokenLimitFor("ultra", true), Infinity);
   assert.equal(tokenLimitFor("free", false), 150);
   assert.equal(tokenLimitFor("ultra", false), 500);
 });
 
-test("transcribe is never quota-blocked while tokens are unlimited", async () => {
-  const env = {
-    ...makeEnv(),
-    DB: fakeTokenDb({ plan: "ultra", tokensUsed: 490 }),
-    AI: {},
-  };
+async function transcribeWith(env) {
   const res = await worker.fetch(
     new Request("https://studio.test/api/transcribe?duration=300", {
       method: "POST",
@@ -377,7 +369,198 @@ test("transcribe is never quota-blocked while tokens are unlimited", async () =>
     env,
     {}
   );
-  // With the cap off, the 429 quota gate must not fire (the AI stub then
-  // fails downstream, which is fine for this assertion).
-  assert.notEqual(res.status, 429);
+  return { status: res.status, body: await res.json() };
+}
+
+test("transcribe stops before the AI runs once the balance cannot pay", async () => {
+  let aiCalls = 0;
+  const AI = {
+    run: async () => {
+      aiCalls += 1;
+      return { text: "hi", segments: [] };
+    },
+  };
+  // 300 seconds cost 30 tokens; 490 of 500 are gone.
+  const blocked = await transcribeWith({
+    ...makeEnv(),
+    DB: fakeTokenDb({ plan: "ultra", tokensUsed: 490 }),
+    AI,
+  });
+  assert.equal(blocked.status, 429);
+  assert.equal(aiCalls, 0);
+
+  const allowed = await transcribeWith({
+    ...makeEnv(),
+    DB: fakeTokenDb({ plan: "ultra", tokensUsed: 470 }),
+    AI,
+  });
+  assert.equal(allowed.status, 200);
+  assert.equal(aiCalls, 1);
+});
+
+test("the owner (admin) gets the larger balance on a free plan", async () => {
+  const res = await call("/api/quota", {
+    cookie: await sessionCookie(),
+    env: { ...makeEnv(), DB: fakeTokenDb({ plan: "free", role: "admin" }) },
+  });
+  assert.equal(JSON.parse(res.text).tokens_limit, 500);
+});
+
+test("a spent free AI allocation is reported as such", async () => {
+  assert.equal(isAiAllocationError("AiError: 3036: Account limited"), true);
+  assert.equal(isAiAllocationError("5007: No such model"), false);
+  const res = await transcribeWith({
+    ...makeEnv(),
+    DB: fakeTokenDb({ plan: "ultra" }),
+    AI: {
+      run: async () => {
+        throw new Error(
+          "you have used up your daily free allocation of 10,000 neurons"
+        );
+      },
+    },
+  });
+  assert.equal(res.status, 503);
+  assert.equal(res.body.code, "AI_DAILY_LIMIT");
+});
+
+// A users table with real rows, so registration rules are tested end to end.
+function accountDb(rows = [], { failCount = false } = {}) {
+  return {
+    rows,
+    prepare(sql) {
+      let args = [];
+      const stmt = {
+        bind(...a) {
+          args = a;
+          return stmt;
+        },
+        async first() {
+          if (sql.includes("COUNT(*)")) {
+            if (failCount) throw new Error("D1 down");
+            return { total: rows.length };
+          }
+          const column = /FROM users WHERE (\w+) = \?/.exec(sql)?.[1];
+          return column ? rows.find((r) => r[column] === args[0]) || null : null;
+        },
+        async run() {
+          if (sql.startsWith("INSERT INTO users")) {
+            const names = /\(([^)]+)\) VALUES/.exec(sql)[1].split(", ");
+            rows.push(Object.fromEntries(names.map((n, k) => [n, args[k]])));
+          }
+          return { success: true };
+        },
+        async all() {
+          return { results: [] };
+        },
+      };
+      return stmt;
+    },
+  };
+}
+
+const KEY = Buffer.from("x".repeat(32)).toString("base64");
+const register = (env, name) =>
+  call("/api/auth/register", {
+    env,
+    method: "POST",
+    body: { email: `${name}@example.com`, username: name, key: KEY },
+  });
+
+test("registration is closed once an account exists; that account still signs in", async () => {
+  const env = { ...makeEnv(), DB: accountDb() };
+  assert.equal(JSON.parse((await call("/api/auth/me", { env })).text).signups, true);
+  assert.equal((await register(env, "owner")).status, 200);
+
+  const stranger = await register(env, "stranger");
+  assert.equal(stranger.status, 403);
+  assert.equal(JSON.parse(stranger.text).error, "signup_closed");
+  assert.equal(env.DB.rows.length, 1);
+  assert.equal(JSON.parse((await call("/api/auth/me", { env })).text).signups, false);
+
+  const login = await call("/api/auth/login", {
+    env,
+    method: "POST",
+    body: { email: "owner@example.com", key: KEY },
+  });
+  assert.equal(login.status, 200);
+  assert.ok(login.headers.get("set-cookie").includes(SESSION_COOKIE));
+});
+
+test("registration stays closed when accounts cannot be counted, and reopens by variable", async () => {
+  const down = { ...makeEnv(), DB: accountDb([], { failCount: true }) };
+  assert.equal((await register(down, "someone")).status, 403);
+
+  const open = {
+    ...makeEnv(),
+    SIGNUPS_OPEN: "true",
+    DB: accountDb([{ sub: "local:1", email: "a@example.com", username: "a" }]),
+  };
+  assert.equal((await register(open, "second")).status, 200);
+});
+
+test("Google sign-in lets known accounts in and turns new ones away", async () => {
+  const { publicKey, privateKey } = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"]
+  );
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", publicKey)), kid: "k1" };
+  const b64 = (value) => Buffer.from(value).toString("base64url");
+  const idToken = async (sub) => {
+    const head = b64(JSON.stringify({ alg: "RS256", kid: "k1" }));
+    const claims = b64(
+      JSON.stringify({
+        iss: "https://accounts.google.com",
+        aud: "client",
+        exp: Math.floor(Date.now() / 1000) + 600,
+        nonce: "n",
+        sub,
+        email: `${sub}@example.com`,
+        name: sub,
+      })
+    );
+    const sig = await crypto.subtle.sign(
+      "RSASSA-PKCS1-v1_5",
+      privateKey,
+      Buffer.from(`${head}.${claims}`)
+    );
+    return `${head}.${claims}.${b64(Buffer.from(sig))}`;
+  };
+  const env = {
+    ...makeEnv(),
+    GOOGLE_CLIENT_ID: "client",
+    GOOGLE_CLIENT_SECRET: "test",
+    DB: accountDb([
+      { sub: "owner", email: "owner@example.com", username: "owner" },
+    ]),
+  };
+  const realFetch = globalThis.fetch;
+  const signIn = async (sub) => {
+    const token = await idToken(sub);
+    globalThis.fetch = async (input) =>
+      String(input).includes("/token")
+        ? Response.json({ id_token: token })
+        : Response.json({ keys: [jwk] });
+    try {
+      return await call("/api/auth/callback?code=c&state=s", {
+        env,
+        cookie: "terrastium_oauth_state=s.n",
+      });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  };
+  const owner = await signIn("owner");
+  assert.equal(owner.headers.get("location"), "/dashboard");
+  assert.ok(owner.headers.get("set-cookie").includes(SESSION_COOKIE));
+
+  const stranger = await signIn("stranger");
+  assert.equal(stranger.headers.get("location"), "/login?error=signup_closed");
+  assert.equal(env.DB.rows.some((row) => row.sub === "stranger"), false);
 });

@@ -19,6 +19,7 @@ import { findTightenCuts } from "../lib/tightenCuts";
 import { buildCaption, clipFileName } from "../lib/postKit";
 import StylePicker from "./StylePicker";
 import Icon from "./Icon";
+import { useMp4Support } from "../hooks/useMp4Support";
 import TimeLeft from "./TimeLeft";
 import {
   exportSeconds,
@@ -110,6 +111,7 @@ export default function ExportModal({
   );
   const [quality, setQuality] = React.useState<ExportQuality>("720p");
   const dims = QUALITY_SIZES[quality][aspectRatio] ?? QUALITY_SIZES[quality]["9:16"];
+  const mp4Ready = useMp4Support(dims.width, dims.height);
   const [done, setDone] = React.useState(false);
   const canvasHost = React.useRef<HTMLDivElement | null>(null);
   const abortRef = React.useRef<AbortController | null>(null);
@@ -877,6 +879,9 @@ export default function ExportModal({
           </p>
         )}
 
+        {supported && mp4Ready === false && !formatInfo && (
+          <p className="muted tiny export-field-hint">{t("export.noMp4")}</p>
+        )}
         {!supported && (
           <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
         )}
