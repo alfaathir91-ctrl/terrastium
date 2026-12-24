@@ -18,6 +18,8 @@ import {
 import { findTightenCuts } from "../lib/tightenCuts";
 import { buildCaption, clipFileName } from "../lib/postKit";
 import StylePicker from "./StylePicker";
+import LiveFrame from "./LiveFrame";
+import { useSlidingIndicator } from "./fx";
 import Icon from "./Icon";
 import { useMp4Support } from "../hooks/useMp4Support";
 import TimeLeft from "./TimeLeft";
@@ -59,6 +61,8 @@ type Props = {
   onClose: () => void;
 };
 
+const TABS = ["style", "cut", "output"] as const;
+
 function formatTime(totalSeconds: number) {
   const safe = Math.max(0, Math.floor(totalSeconds || 0));
   const m = Math.floor(safe / 60);
@@ -97,6 +101,8 @@ export default function ExportModal({
   const [headline, setHeadline] = React.useState(
     clip.headline || clip.title || ""
   );
+  const [tab, setTab] = React.useState<(typeof TABS)[number]>("style");
+  const tabsRef = useSlidingIndicator<HTMLDivElement>("button.active", tab);
   const [autoEdit, setAutoEdit] = React.useState(true);
   const [soundEffects, setSoundEffects] = React.useState(true);
   const [captionCopied, setCaptionCopied] = React.useState(false);
@@ -132,6 +138,21 @@ export default function ExportModal({
   React.useEffect(() => {
     setCueTexts(null);
   }, [trimStart, trimEnd, segments]);
+
+  // The preview shows the same edited captions the export will burn in.
+  const liveCues = React.useMemo(
+    () =>
+      baseCues.map((cue, index) => ({
+        ...cue,
+        text: cueTexts?.[index] ?? cue.text,
+      })),
+    [baseCues, cueTexts]
+  );
+
+  const liveWords = React.useMemo(
+    () => buildWordCues(segments, trimStart, trimEnd),
+    [segments, trimStart, trimEnd]
+  );
 
   // Stock overlays: the AI's idea and keywords steer which asset matches, the
   // transcript decides where it is allowed to appear.
@@ -314,7 +335,6 @@ export default function ExportModal({
           host.replaceChildren();
           canvas.style.display = "block";
           canvas.style.maxWidth = "100%";
-          canvas.style.maxHeight = "min(44vh, 430px)";
           canvas.style.height = "auto";
           canvas.style.borderRadius = "12px";
           host.appendChild(canvas);
@@ -375,7 +395,6 @@ export default function ExportModal({
       >
         <header className="modal-head">
           <div className="modal-head-copy">
-            <span className="modal-kicker">{t("export.title")}</span>
             <h3 id="export-modal-title" title={clip.title}>
               {clip.title || t("export.title")}
             </h3>
@@ -397,8 +416,158 @@ export default function ExportModal({
           </button>
         </header>
 
-        <p className="muted">{t("export.subtitle")}</p>
+        <div className="export-work">
+          <div className="export-stage">
+        <section className="export-preview-block" aria-label={t("export.preview")}>
+          <div className="export-section-head">
+            <span className="export-section-label">{t("export.preview")}</span>
+            <span
+              className="export-state"
+              role="status"
+              data-state={
+                running ? "running" : done ? "done" : error ? "error" : "idle"
+              }
+            >
+              {running
+                ? t("export.exporting")
+                : done
+                  ? t("export.complete")
+                  : error
+                    ? t("export.failed")
+                    : t("export.ready")}
+            </span>
+          </div>
 
+          <div className="preview-box">
+            {detectedLayout && (running || done) && (
+              <span className="layout-badge">
+                {t("layout.live")}: {t(`layout.${detectedLayout}`)}
+              </span>
+            )}
+            {done && blobUrl ? (
+              <video
+                className="export-preview"
+                src={blobUrl}
+                controls
+                playsInline
+              />
+            ) : (
+              !running && (
+              <LiveFrame
+                sourceUrl={sourceUrl}
+                kind={kind}
+                start={trimStart}
+                end={trimEnd}
+                aspect={aspectRatio}
+                style={style}
+                cues={liveCues}
+                words={liveWords}
+                keywords={clip.keywords}
+                offsetX={offsetX}
+                headline={headline}
+              />
+              )
+            )}
+            {/* Always mounted: the renderer hands over its canvas at once. */}
+            <div className="canvas-host" ref={canvasHost} hidden={!running} />
+          </div>
+        </section>
+
+            {!running && !done && (
+              <p className="muted tiny">{t("export.liveHint")}</p>
+            )}
+        <dl className="export-facts">
+          <div>
+            <dt>{t("export.quality")}</dt>
+            <dd>
+              {fast ? Math.round(dims.width / 4) * 2 : dims.width}×
+              {fast ? Math.round(dims.height / 4) * 2 : dims.height}
+              {formatInfo
+                ? ` · ${(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps`
+                : ""}
+            </dd>
+          </div>
+          {kind === "video" && (
+            <div>
+              <dt>{t("layout.title")}</dt>
+              <dd>
+                {detectedLayout
+                  ? t(`layout.${detectedLayout}`)
+                  : layoutMode === "auto"
+                    ? t("layout.auto")
+                    : t(`layout.${layoutMode}`)}
+              </dd>
+            </div>
+          )}
+          {formatInfo && (
+            <div>
+              <dt>{t("export.format")}</dt>
+              <dd>
+                {formatInfo.container.toUpperCase()} · {formatInfo.video}
+                {formatInfo.audio ? ` + ${formatInfo.audio}` : ""}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {formatInfo?.container === "webm" && roughCut && (
+          <p className="muted tiny export-field-hint">
+            {t("export.roughCutUnavailable")}
+          </p>
+        )}
+
+        {supported && mp4Ready === false && !formatInfo && (
+          <p className="muted tiny export-field-hint">{t("export.noMp4")}</p>
+        )}
+        {!supported && (
+          <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
+        )}
+
+        {done && (
+          <section className="export-section export-post">
+            <div className="export-section-head">
+              <span className="export-section-label">{t("export.postText")}</span>
+              <button type="button" className="btn ghost" onClick={copyCaption}>
+                <Icon name="captions" size={13} />
+                {captionCopied ? t("highlights.copied") : t("highlights.copyPost")}
+              </button>
+            </div>
+            <p className="export-post-text">{postCaption}</p>
+          </section>
+        )}
+
+          </div>
+
+          <div className="export-settings">
+            <div
+              className="export-tabs"
+              role="tablist"
+              aria-label={t("export.title")}
+              ref={tabsRef}
+            >
+              {TABS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`export-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls="export-panel"
+                  className={tab === id ? "active" : ""}
+                  onClick={() => setTab(id)}
+                >
+                  {t(`export.tab.${id}`)}
+                </button>
+              ))}
+            </div>
+            <div
+              className="export-panel"
+              id="export-panel"
+              role="tabpanel"
+              aria-labelledby={`export-tab-${tab}`}
+            >
+              {tab === "style" && (
+                <>
         <section className="export-section export-style-section">
           <div className="export-section-head">
             <span className="export-section-label" id="export-style-label">
@@ -414,84 +583,28 @@ export default function ExportModal({
           />
         </section>
 
-        <section className="export-section export-output">
-          <div className="export-section-head">
-            <span className="export-section-label">{t("export.output")}</span>
-            <span className="muted tiny">
-              {t("export.qualityHint", {
-                w: fast ? Math.round(dims.width / 4) * 2 : dims.width,
-                h: fast ? Math.round(dims.height / 4) * 2 : dims.height,
-              })}
-            </span>
-          </div>
-          <div className="export-fields">
             <label className="export-field">
-              <span className="export-field-label" id="export-quality-label">
-                {t("export.quality")}
-              </span>
+              <span className="export-field-label">{t("export.emoji")}</span>
               <select
                 className="trim-input export-select"
-                value={quality}
+                value={emojiMode}
                 onChange={(event) =>
-                  setQuality(event.target.value as ExportQuality)
+                  setEmojiMode(event.target.value as "" | EmojiMode)
                 }
                 disabled={running}
-                aria-labelledby="export-quality-label"
               >
-                <option value="720p">{t("export.quality720")}</option>
-                <option value="1080p">{t("export.quality1080")}</option>
+                <option value="">{t("export.emojiDefault")}</option>
+                <option value="none">{t("export.emojiNone")}</option>
+                <option value="auto">{t("export.emojiAuto")}</option>
+                <option value="start">{t("export.emojiStart")}</option>
+                <option value="end">{t("export.emojiEnd")}</option>
+                <option value="both">{t("export.emojiBoth")}</option>
               </select>
             </label>
-            {kind === "video" && (
-              <label className="export-field">
-                <span className="export-field-label" id="export-layout-label">
-                  {t("layout.title")}
-                </span>
-                <select
-                  className="trim-input export-select"
-                  value={layoutMode}
-                  onChange={(event) => {
-                    setLayoutMode(event.target.value as LayoutMode);
-                    setDetectedLayout(null);
-                  }}
-                  disabled={running}
-                  aria-labelledby="export-layout-label"
-                >
-                  <option value="auto">{t("layout.auto")}</option>
-                  {LAYOUT_KINDS.map((item) => (
-                    <option key={item} value={item}>
-                      {t(`layout.${item}`)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-          </div>
-          {kind === "video" && (
-            <p className="muted tiny export-field-hint">
-              {layoutMode === "auto"
-                ? t("layout.autoHint")
-                : t(`layout.hint.${layoutMode}`)}
-            </p>
-          )}
-        </section>
-
-        <details className="export-advanced">
-          <summary>
-            <span className="export-advanced-title">
-              <Icon name="settings" size={14} />
-              {t("export.advanced")}
-            </span>
-            <span className="muted tiny export-advanced-hint">
-              {t("export.advancedHint")}
-            </span>
-            <Icon
-              name="chevron-down"
-              size={15}
-              className="export-advanced-chevron"
-            />
-          </summary>
-
+                </>
+              )}
+              {tab === "cut" && (
+                <>
           <div className="trim-block">
             <span className="muted tiny" id="export-trim-label">
               {t("export.trimTitle")}
@@ -579,7 +692,6 @@ export default function ExportModal({
             </div>
           </div>
 
-          <div className="export-fields">
             <label className="export-field">
               <span className="export-field-label">{t("export.headline")}</span>
               <input
@@ -592,25 +704,107 @@ export default function ExportModal({
               />
             </label>
 
+                  {baseCues.length > 0 && (
+                    <section className="export-section">
+                      <div className="export-section-head">
+                        <span className="export-section-label">
+                          {t("export.captionsEdit")}
+                        </span>
+                        <span className="muted tiny">
+                          {t("export.captionsHint")}
+                        </span>
+                      </div>
+              <div className="caption-edit-list">
+                {baseCues.map((cue, index) => (
+                  <label className="caption-edit-row" key={`${cue.start}-${index}`}>
+                    <span className="mono muted tiny">
+                      {formatTime(cue.start)}–{formatTime(cue.end)}
+                    </span>
+                    <input
+                      className="trim-input"
+                      value={cueTexts?.[index] ?? cue.text}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setCueTexts((prev) => {
+                          const next = baseCues.map(
+                            (item, j) => prev?.[j] ?? item.text
+                          );
+                          next[index] = value;
+                          return next;
+                        });
+                      }}
+                      disabled={running}
+                    />
+                  </label>
+                ))}
+              </div>
+                    </section>
+                  )}
+                </>
+              )}
+              {tab === "output" && (
+                <>
+        <section className="export-section export-output">
+          <div className="export-section-head">
+            <span className="export-section-label">{t("export.output")}</span>
+            <span className="muted tiny">
+              {t("export.qualityHint", {
+                w: fast ? Math.round(dims.width / 4) * 2 : dims.width,
+                h: fast ? Math.round(dims.height / 4) * 2 : dims.height,
+              })}
+            </span>
+          </div>
+          <div className="export-fields">
             <label className="export-field">
-              <span className="export-field-label">{t("export.emoji")}</span>
+              <span className="export-field-label" id="export-quality-label">
+                {t("export.quality")}
+              </span>
               <select
                 className="trim-input export-select"
-                value={emojiMode}
+                value={quality}
                 onChange={(event) =>
-                  setEmojiMode(event.target.value as "" | EmojiMode)
+                  setQuality(event.target.value as ExportQuality)
                 }
                 disabled={running}
+                aria-labelledby="export-quality-label"
               >
-                <option value="">{t("export.emojiDefault")}</option>
-                <option value="none">{t("export.emojiNone")}</option>
-                <option value="auto">{t("export.emojiAuto")}</option>
-                <option value="start">{t("export.emojiStart")}</option>
-                <option value="end">{t("export.emojiEnd")}</option>
-                <option value="both">{t("export.emojiBoth")}</option>
+                <option value="720p">{t("export.quality720")}</option>
+                <option value="1080p">{t("export.quality1080")}</option>
               </select>
             </label>
+            {kind === "video" && (
+              <label className="export-field">
+                <span className="export-field-label" id="export-layout-label">
+                  {t("layout.title")}
+                </span>
+                <select
+                  className="trim-input export-select"
+                  value={layoutMode}
+                  onChange={(event) => {
+                    setLayoutMode(event.target.value as LayoutMode);
+                    setDetectedLayout(null);
+                  }}
+                  disabled={running}
+                  aria-labelledby="export-layout-label"
+                >
+                  <option value="auto">{t("layout.auto")}</option>
+                  {LAYOUT_KINDS.map((item) => (
+                    <option key={item} value={item}>
+                      {t(`layout.${item}`)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </div>
+          {kind === "video" && (
+            <p className="muted tiny export-field-hint">
+              {layoutMode === "auto"
+                ? t("layout.autoHint")
+                : t(`layout.hint.${layoutMode}`)}
+            </p>
+          )}
+        </section>
 
           {kind === "video" && (
             <div className="style-row export-field-row">
@@ -636,39 +830,6 @@ export default function ExportModal({
                 ))}
               </div>
             </div>
-          )}
-
-          {baseCues.length > 0 && (
-            <details className="caption-edit">
-              <summary>
-                <span>{t("export.captionsEdit")}</span>
-                <span className="muted tiny">{t("export.captionsHint")}</span>
-              </summary>
-              <div className="caption-edit-list">
-                {baseCues.map((cue, index) => (
-                  <label className="caption-edit-row" key={`${cue.start}-${index}`}>
-                    <span className="mono muted tiny">
-                      {formatTime(cue.start)}–{formatTime(cue.end)}
-                    </span>
-                    <input
-                      className="trim-input"
-                      value={cueTexts?.[index] ?? cue.text}
-                      onChange={(event) => {
-                        const value = event.target.value;
-                        setCueTexts((prev) => {
-                          const next = baseCues.map(
-                            (item, j) => prev?.[j] ?? item.text
-                          );
-                          next[index] = value;
-                          return next;
-                        });
-                      }}
-                      disabled={running}
-                    />
-                  </label>
-                ))}
-              </div>
-            </details>
           )}
 
           <div className="export-toggles">
@@ -795,97 +956,14 @@ export default function ExportModal({
               </div>
             )}
           </div>
-        </details>
-
-        <section className="export-preview-block" aria-label={t("export.preview")}>
-          <div className="export-section-head">
-            <span className="export-section-label">{t("export.preview")}</span>
-            <span
-              className="export-state"
-              role="status"
-              data-state={
-                running ? "running" : done ? "done" : error ? "error" : "idle"
-              }
-            >
-              {running
-                ? t("export.exporting")
-                : done
-                  ? t("export.complete")
-                  : error
-                    ? t("export.failed")
-                    : t("export.ready")}
-            </span>
-          </div>
-
-          <div className="preview-box">
-            {!running && !done && (
-              <span className="muted">{t("export.previewHint")}</span>
-            )}
-            {detectedLayout && (running || done) && (
-              <span className="layout-badge">
-                {t("layout.live")}: {t(`layout.${detectedLayout}`)}
-              </span>
-            )}
-            {done && blobUrl ? (
-              <video
-                className="export-preview"
-                src={blobUrl}
-                controls
-                playsInline
-              />
-            ) : (
-              <div className="canvas-host" ref={canvasHost} />
-            )}
-          </div>
-        </section>
-
-        <dl className="export-facts">
-          <div>
-            <dt>{t("export.quality")}</dt>
-            <dd>
-              {fast ? Math.round(dims.width / 4) * 2 : dims.width}×
-              {fast ? Math.round(dims.height / 4) * 2 : dims.height}
-              {formatInfo
-                ? ` · ${(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps`
-                : ""}
-            </dd>
-          </div>
-          {kind === "video" && (
-            <div>
-              <dt>{t("layout.title")}</dt>
-              <dd>
-                {detectedLayout
-                  ? t(`layout.${detectedLayout}`)
-                  : layoutMode === "auto"
-                    ? t("layout.auto")
-                    : t(`layout.${layoutMode}`)}
-              </dd>
+                </>
+              )}
             </div>
-          )}
-          {formatInfo && (
-            <div>
-              <dt>{t("export.format")}</dt>
-              <dd>
-                {formatInfo.container.toUpperCase()} · {formatInfo.video}
-                {formatInfo.audio ? ` + ${formatInfo.audio}` : ""}
-              </dd>
-            </div>
-          )}
-        </dl>
+          </div>
+        </div>
 
-        {formatInfo?.container === "webm" && roughCut && (
-          <p className="muted tiny export-field-hint">
-            {t("export.roughCutUnavailable")}
-          </p>
-        )}
-
-        {supported && mp4Ready === false && !formatInfo && (
-          <p className="muted tiny export-field-hint">{t("export.noMp4")}</p>
-        )}
-        {!supported && (
-          <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
-        )}
-
+        <footer className="export-foot">
+          <div className="export-foot-status">
         {running && (
           <div className="extract export-progress" role="status" aria-live="polite">
             <div className="quota-row">
@@ -925,41 +1003,11 @@ export default function ExportModal({
           </p>
         )}
 
-        {done && (
-          <section className="export-section export-post">
-            <div className="export-section-head">
-              <span className="export-section-label">{t("export.postText")}</span>
-              <button type="button" className="btn ghost" onClick={copyCaption}>
-                <Icon name="captions" size={13} />
-                {captionCopied ? t("highlights.copied") : t("highlights.copyPost")}
-              </button>
-            </div>
-            <p className="export-post-text">{postCaption}</p>
-          </section>
-        )}
-
+          </div>
         <div className="tool-actions modal-actions export-actions">
-          <button
-            type="button"
-            className="btn primary"
-            onClick={start}
-            disabled={running || !supported}
-          >
-            {running ? (
-              <>
-                <span className="spinner" />
-                {t("export.exporting")}
-              </>
-            ) : (
-              <>
-                <Icon name="wand" size={15} />
-                {t("export.start")}
-              </>
-            )}
-          </button>
           {blobUrl && (
             <a
-              className="btn ghost"
+              className="btn primary"
               href={blobUrl}
               download={clipFileName(
                 headline.trim() || clip.title,
@@ -972,6 +1020,24 @@ export default function ExportModal({
           )}
           <button
             type="button"
+            className={blobUrl ? "btn ghost" : "btn primary"}
+            onClick={start}
+            disabled={running || !supported}
+          >
+            {running ? (
+              <>
+                <span className="spinner" />
+                {t("export.exporting")}
+              </>
+            ) : (
+              <>
+                <Icon name="wand" size={15} />
+                {t(blobUrl ? "export.startAgain" : "export.start")}
+              </>
+            )}
+          </button>
+          <button
+            type="button"
             className="btn ghost"
             onClick={close}
             disabled={running}
@@ -979,6 +1045,7 @@ export default function ExportModal({
             {t("export.close")}
           </button>
         </div>
+        </footer>
       </div>
     </div>
   );

@@ -101,14 +101,16 @@ function ClipThumb({
   mediaKind,
   onPlay,
   playLabel,
+  score,
 }: {
   start: number;
   end: number;
   poster?: string | null;
   mediaUrl?: string | null;
   mediaKind?: "audio" | "video" | "youtube" | null;
-  onPlay: () => void;
+  onPlay?: () => void;
   playLabel: string;
+  score: number;
 }) {
   const [src, setSrc] = React.useState<string | null>(poster || null);
   const thumbRef = React.useRef<HTMLButtonElement | null>(null);
@@ -205,6 +207,7 @@ function ClipThumb({
       onClick={onPlay}
       aria-label={playLabel}
       title={playLabel}
+      disabled={!onPlay}
     >
       {src ? (
         <img src={src} alt="" loading="lazy" decoding="async" />
@@ -217,7 +220,14 @@ function ClipThumb({
       )}
       <span className="clip-thumb-shade" aria-hidden="true" />
       <span className="clip-thumb-play" aria-hidden="true">
-        <Icon name="play" size={13} />
+        <Icon name="play" size={20} />
+      </span>
+      <span
+        className="score-ring"
+        style={{ "--score": score } as React.CSSProperties}
+        aria-hidden="true"
+      >
+        <b>{score}</b>
       </span>
       <span className="clip-thumb-meta mono" aria-hidden="true">
         {durationLabel}
@@ -262,14 +272,6 @@ function formatTime(totalSeconds: number) {
 function viralityValue(score: number) {
   if (!Number.isFinite(score)) return 1;
   return Math.max(1, Math.min(100, Math.round(score)));
-}
-
-function viralityBand(score: number): "low" | "mid" | "high" | "top" {
-  const value = viralityValue(score);
-  if (value >= 90) return "top";
-  if (value >= 70) return "high";
-  if (value >= 40) return "mid";
-  return "low";
 }
 
 export default function Highlights({
@@ -584,118 +586,7 @@ export default function Highlights({
 
   return (
     <div className="highlights">
-      <div className="highlights-head">
-        <div className="highlights-title">
-          <span className="eyebrow">{t("highlights.eyebrow")}</span>
-          <h4>{t("highlights.title")}</h4>
-          <span className="muted tiny">{t("highlights.hint")}</span>
-        </div>
-        <div className="tool-actions highlight-tools">
-          {clips.length > 0 && (
-            <span className="highlight-count mono">
-              {t("studio.clipsReady", { count: clips.length })}
-            </span>
-          )}
-          {remaining !== null && (
-            <span className="quota-pill">
-              <Icon name="sparkles" size={13} />
-              {unlimited ? t("studio.quotaUnlimited") : remaining}{" "}
-              {t("highlights.quota")}
-            </span>
-          )}
-          {selectedClips.size > 0 && (
-            <>
-              <span className="muted tiny">
-                {selectedClips.size} {t("highlights.selected")}
-              </span>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={selectNone}
-              >
-                {t("highlights.selectNone")}
-              </button>
-              {onExportMulti && (
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() =>
-                    onExportMulti(
-                      clips.filter((_, index) => selectedClips.has(index))
-                    )
-                  }
-                  disabled={loading || moreLoading}
-                >
-                  <Icon name="download" size={15} />
-                  {t("highlights.exportSelected")}
-                </button>
-              )}
-            </>
-          )}
-          {selectedClips.size === 0 && clips.length > 1 && onExportMulti && (
-            <button
-              type="button"
-              className="btn primary"
-              onClick={() => onExportMulti(clips)}
-              disabled={loading || moreLoading}
-            >
-              <Icon name="download" size={15} />
-              {t("highlights.exportAll", { n: clips.length })}
-            </button>
-          )}
-          {selectedClips.size === 0 && (
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={selectAll}
-              disabled={loading || clips.length === 0}
-            >
-              <Icon name="layers" size={15} />
-              {t("highlights.selectAll")}
-            </button>
-          )}
-          {clips.length > 0 && (
-            <button
-              type="button"
-              className="btn ghost"
-              onClick={findMore}
-              disabled={loading || moreLoading || (!unlimited && remaining === 0)}
-            >
-              <Icon name="plus" size={15} />
-              {moreLoading ? t("highlights.findingMore") : t("highlights.more")}
-            </button>
-          )}
-          <button
-            type="button"
-            className={clips.length > 0 ? "btn ghost" : "btn primary"}
-            onClick={() => findHighlights(clips.length > 0)}
-            disabled={loading || moreLoading}
-          >
-            <Icon name="wand" size={15} />
-            {loading
-              ? t("highlights.finding")
-              : clips.length > 0
-                ? t("highlights.regenerate")
-                : t("highlights.button")}
-          </button>
-        </div>
-      </div>
-
-      <div className="clip-options">
-        <label className="clip-option">
-          <span>{t("highlights.clipCount")}</span>
-          <select
-            value={clipCount}
-            onChange={(event) => setClipCount(Number(event.target.value))}
-            disabled={loading || moreLoading}
-          >
-            <option value={5}>5</option>
-            <option value={10}>10</option>
-            <option value={15}>15</option>
-            <option value={20}>20</option>
-            <option value={25}>25</option>
-          </select>
-        </label>
+      <div className="clip-toolbar">
         <label className="clip-option">
           <span>{t("highlights.sort")}</span>
           <select
@@ -710,6 +601,76 @@ export default function Highlights({
             <option value="time">{t("highlights.sortTime")}</option>
           </select>
         </label>
+        <label className="clip-option">
+          <span>{t("highlights.clipCount")}</span>
+          <select
+            value={clipCount}
+            onChange={(event) => setClipCount(Number(event.target.value))}
+            disabled={loading || moreLoading}
+          >
+            {[5, 10, 15, 20, 25].map((count) => (
+              <option key={count} value={count}>
+                {count}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          type="button"
+          className={clips.length > 0 ? "btn ghost" : "btn primary"}
+          onClick={() => findHighlights(clips.length > 0)}
+          disabled={loading || moreLoading}
+        >
+          <Icon name="rotate-ccw" size={15} />
+          {loading
+            ? t("highlights.finding")
+            : clips.length > 0
+              ? t("highlights.regenerate")
+              : t("highlights.button")}
+        </button>
+        {clips.length > 0 && (
+          <button
+            type="button"
+            className="btn ghost"
+            onClick={findMore}
+            disabled={loading || moreLoading || (!unlimited && remaining === 0)}
+          >
+            <Icon name="plus" size={15} />
+            {moreLoading ? t("highlights.findingMore") : t("highlights.more")}
+          </button>
+        )}
+
+        {clips.length > 1 && onExportMulti && (
+          <div className="clip-toolbar-export">
+            <button
+              type="button"
+              className="btn ghost"
+              onClick={selectedClips.size > 0 ? selectNone : selectAll}
+              disabled={loading}
+            >
+              {selectedClips.size > 0
+                ? t("highlights.selectNone")
+                : t("highlights.selectAll")}
+            </button>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() =>
+                onExportMulti(
+                  selectedClips.size > 0
+                    ? clips.filter((_, index) => selectedClips.has(index))
+                    : clips
+                )
+              }
+              disabled={loading || moreLoading}
+            >
+              <Icon name="download" size={15} />
+              {selectedClips.size > 0
+                ? t("highlights.exportCount", { n: selectedClips.size })
+                : t("highlights.exportAll", { n: clips.length })}
+            </button>
+          </div>
+        )}
       </div>
 
       {moreLoading && (
@@ -726,30 +687,14 @@ export default function Highlights({
             <TimeLeft seconds={searchSeconds} />
           </div>
           <div className="clip-skeletons" aria-hidden="true">
-            {[0, 1, 2].map((item) => (
-              <div className="clip-skeleton" key={item}>
-                <div className="skeleton-top">
-                  <span className="skeleton-line skeleton-line-sm" />
-                  <span className="skeleton-pill" />
-                </div>
-                <div className="skeleton-body">
-                  <span className="skeleton-thumb" />
-                  <div className="skeleton-copy">
-                    <span className="skeleton-line skeleton-line-lg" />
-                    <span className="skeleton-line" />
-                    <span className="skeleton-line skeleton-line-md" />
-                  </div>
-                </div>
-                <span className="skeleton-actions" />
+            {Array.from({ length: Math.min(clipCount, 5) }).map((_, item) => (
+              <div className="clip-ghost" key={item}>
+                <span />
+                <i />
+                <i />
               </div>
             ))}
           </div>
-        </div>
-      )}
-
-      {moreLoading && (
-        <div className="status" role="status">
-          <span className="spinner" /> {t("highlights.findingMore")}
         </div>
       )}
 
@@ -793,7 +738,7 @@ export default function Highlights({
       )}
 
       {clips.length > 0 && !loading && (
-        <ul className="highlight-list">
+        <ul className="clip-grid">
           {orderedEntries.map(({ clip, index }, position) => {
             const tStart = clip.start;
             const tEnd = clip.end;
@@ -809,98 +754,165 @@ export default function Highlights({
               .trim();
             return (
               <li
-                className={`highlight clip-card ${
+                className={`clip-tile-card ${
                   selectedClips.has(index) ? "selected" : ""
                 }`}
                 key={`${clip.start}-${clip.end}-${index}`}
+                style={{ "--i": position } as React.CSSProperties}
               >
-                <label className="clip-select" title={t("highlights.selectClip", { n: index + 1 })}>
-                  <input
-                    type="checkbox"
-                    checked={selectedClips.has(index)}
-                    onChange={() => toggleSelect(index)}
-                    aria-label={t("highlights.selectClip", { n: index + 1 })}
-                  />
-                </label>
-
-                <div className="clip-card-top">
-                  <span className="clip-rank">{String(position + 1).padStart(2, "0")}</span>
-                  <span className="clip-meta mono">
-                    {formatTime(tStart)} – {formatTime(tEnd)}
-                  </span>
-                  <span
-                    className="layout-chip"
-                    title={
-                      usedLayout
-                        ? t(`layout.hint.${usedLayout}`)
-                        : t("layout.autoHint")
-                    }
-                  >
-                    <Icon name="layers" size={12} />
-                    {usedLayout
-                      ? t(`layout.${usedLayout}`)
-                      : t("layout.autoChip")}
-                  </span>
-                  <span
-                    className={`virality-badge band-${viralityBand(clip.virality)}`}
-                    style={
-                      { "--score": viralityValue(clip.virality) } as React.CSSProperties
-                    }
-                    title={t("highlights.viralityHint")}
-                  >
-                    <Icon name="sparkles" size={12} />
-                    {viralityValue(clip.virality)}/100
-                    <i className="virality-band-label">
-                      {t(`highlights.band.${viralityBand(clip.virality)}`)}
-                    </i>
-                  </span>
-                </div>
-
-                <div className="clip-card-body">
+                <div className="clip-poster">
                   <ClipThumb
                     start={tStart}
                     end={tEnd}
                     poster={poster}
                     mediaUrl={mediaUrl}
                     mediaKind={mediaKind}
-                    onPlay={() => onPreview(tStart, tEnd, clip.title)}
-                    playLabel={t("highlights.preview")}
+                    score={viralityValue(clip.virality)}
+                    onPlay={
+                      canPreview
+                        ? () => onPreview(tStart, tEnd, clip.title)
+                        : undefined
+                    }
+                    playLabel={
+                      canPreview
+                        ? `${t("highlights.preview")}: ${clip.title}`
+                        : t("transcribe.previewNeedsStream")
+                    }
                   />
-
-                  <div className="clip-card-copy">
-                    <div className="clip-title-row">
-                      <span className="clip-emoji">{clip.emoji || "🎬"}</span>
-                      <strong>{clip.title}</strong>
-                    </div>
-
-                    {spokenText && (
-                      <p className="clip-subtitle-text" title={spokenText}>
-                        {spokenText}
-                      </p>
-                    )}
-
-                    {clip.hook && (
-                      <p className="hook">
-                        <span className="quote-mark">“</span>
-                        {clip.hook}
-                        <span className="quote-mark">”</span>
-                      </p>
-                    )}
-                  </div>
+                  {onExportMulti && (
+                    <label
+                      className="clip-select"
+                      title={t("highlights.selectClip", { n: position + 1 })}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={selectedClips.has(index)}
+                        onChange={() => toggleSelect(index)}
+                        aria-label={t("highlights.selectClip", {
+                          n: position + 1,
+                        })}
+                      />
+                    </label>
+                  )}
                 </div>
 
-                <details className="clip-details">
+                <div className="clip-tile-copy">
+                  <strong title={clip.title}>{clip.title}</strong>
+                  {(clip.hook || spokenText) && (
+                    <p title={spokenText}>{clip.hook || spokenText}</p>
+                  )}
+                </div>
+
+                {clip.subScores && (
+                  <dl
+                    className="clip-scores"
+                    title={t("highlights.viralityHint")}
+                  >
+                    {(["hook", "flow", "value", "emotion"] as const).map(
+                      (key) => {
+                        const value = clip.subScores?.[key];
+                        if (value === undefined) return null;
+                        return (
+                          <div key={key}>
+                            <dt>{t(`highlights.subScore.${key}`)}</dt>
+                            <dd>{value}</dd>
+                            <i style={{ width: `${value}%` }} />
+                          </div>
+                        );
+                      }
+                    )}
+                  </dl>
+                )}
+
+                <div className="clip-tile-actions">
+                  {onExport && (
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() =>
+                        onExport({ ...clip, start: tStart, end: tEnd })
+                      }
+                    >
+                      <Icon name="download" size={14} />
+                      {t("export.clipButton")}
+                    </button>
+                  )}
+                  {watchUrl && (
+                    <a
+                      className="btn ghost"
+                      href={watchUrl(tStart)}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                    >
+                      <Icon name="youtube" size={14} />
+                      {formatTime(tStart)}
+                    </a>
+                  )}
+                  <details className="clip-copy-menu">
+                    <summary
+                      className="btn ghost"
+                      aria-label={t("highlights.copy")}
+                      title={t("highlights.copy")}
+                    >
+                      <Icon name="captions" size={15} />
+                    </summary>
+                    <div className="clip-copy-items">
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => copyText(hashtagsText(clip), `${index}:tags`)}
+                      >
+                        <Icon name="captions" size={13} />
+                        {copiedKey === `${index}:tags`
+                          ? t("highlights.copied")
+                          : t("highlights.copyHashtags")}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => copyText(buildCaption(clip), `${index}:post`)}
+                      >
+                        <Icon name="captions" size={13} />
+                        {copiedKey === `${index}:post`
+                          ? t("highlights.copied")
+                          : t("highlights.copyPost")}
+                      </button>
+                      {clip.hook && (
+                        <button
+                          type="button"
+                          className="btn ghost"
+                          onClick={() => copyText(clip.hook, `${index}:hook`)}
+                        >
+                          <Icon name="captions" size={13} />
+                          {copiedKey === `${index}:hook`
+                            ? t("highlights.copied")
+                            : t("highlights.copyHook")}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => copyText(buildCaption(clip), `${index}:caption`)}
+                      >
+                        <Icon name="captions" size={13} />
+                        {copiedKey === `${index}:caption`
+                          ? t("highlights.copied")
+                          : t("highlights.copyCaption")}
+                      </button>
+                    </div>
+                  </details>
+                </div>
+
+                <details className="clip-why">
                   <summary>
-                    <span className="clip-details-label">
-                      {t("studio.clipDetails")}
-                    </span>
-                    <span className="clip-details-hint">
-                      {t("studio.clipDetailsHint")}
-                    </span>
+                    {t("highlights.reason")}
                     <Icon name="chevron-down" size={14} />
                   </summary>
-
                   <div className="clip-details-body">
+                    <span className="mono muted tiny">
+                      {formatTime(tStart)} – {formatTime(tEnd)}
+                      {usedLayout ? `, ${t(`layout.${usedLayout}`)}` : ""}
+                    </span>
                     {clip.origin === "heuristic" && (
                       <span className="origin-pill">
                         {t("highlights.heuristicTag")}
@@ -914,40 +926,6 @@ export default function Highlights({
                         </span>
                         {clip.reason}
                       </p>
-                    )}
-
-                    {clip.subScores && (
-                      <div className="clip-score-breakdown">
-                        <span className="eyebrow">
-                          {t("highlights.subScores")}
-                        </span>
-                        {(
-                          ["hook", "flow", "value", "emotion"] as const
-                        ).map((key) => {
-                          const value = clip.subScores?.[key];
-                          if (value === undefined) return null;
-                          return (
-                            <div className="score-meter" key={key}>
-                              <span className="score-meter-label">
-                                {t(`highlights.subScore.${key}`)}
-                              </span>
-                              <span
-                                className="score-meter-track"
-                                role="meter"
-                                aria-label={t(`highlights.subScore.${key}`)}
-                                aria-valuemin={0}
-                                aria-valuemax={100}
-                                aria-valuenow={value}
-                              >
-                                <span style={{ width: `${value}%` }} />
-                              </span>
-                              <span className="score-meter-value mono">
-                                {value}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
                     )}
 
                     {(clip.moment ||
@@ -1079,94 +1057,6 @@ export default function Highlights({
                     </div>
                   </div>
                 </details>
-
-                <div className="tool-actions clip-actions">
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    onClick={() => onPreview(tStart, tEnd, clip.title)}
-                    disabled={!canPreview}
-                    title={
-                      canPreview
-                        ? t("highlights.preview")
-                        : t("transcribe.previewNeedsStream")
-                    }
-                  >
-                    <Icon name="play" size={14} />
-                    {t("highlights.preview")}
-                  </button>
-                  {onExport && (
-                    <button
-                      type="button"
-                      className="btn primary clip-export"
-                      onClick={() => onExport({ ...clip, start: tStart, end: tEnd })}
-                    >
-                      <Icon name="download" size={14} />
-                      {t("export.clipButton")}
-                    </button>
-                  )}
-                  {watchUrl && (
-                    <a
-                      className="btn ghost"
-                      href={watchUrl(tStart)}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                    >
-                      <Icon name="youtube" size={14} />
-                      {t("highlights.watchAt", { time: formatTime(tStart) })}
-                    </a>
-                  )}
-                  <details className="clip-copy-menu">
-                    <summary className="btn ghost">
-                      <Icon name="captions" size={14} />
-                      {t("highlights.copy")}
-                    </summary>
-                    <div className="clip-copy-items">
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        onClick={() => copyText(hashtagsText(clip), `${index}:tags`)}
-                      >
-                        <Icon name="captions" size={13} />
-                        {copiedKey === `${index}:tags`
-                          ? t("highlights.copied")
-                          : t("highlights.copyHashtags")}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        onClick={() => copyText(buildCaption(clip), `${index}:post`)}
-                      >
-                        <Icon name="captions" size={13} />
-                        {copiedKey === `${index}:post`
-                          ? t("highlights.copied")
-                          : t("highlights.copyPost")}
-                      </button>
-                      {clip.hook && (
-                        <button
-                          type="button"
-                          className="btn ghost"
-                          onClick={() => copyText(clip.hook, `${index}:hook`)}
-                        >
-                          <Icon name="captions" size={13} />
-                          {copiedKey === `${index}:hook`
-                            ? t("highlights.copied")
-                            : t("highlights.copyHook")}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn ghost"
-                        onClick={() => copyText(buildCaption(clip), `${index}:caption`)}
-                      >
-                        <Icon name="captions" size={13} />
-                        {copiedKey === `${index}:caption`
-                          ? t("highlights.copied")
-                          : t("highlights.copyCaption")}
-                      </button>
-                    </div>
-                  </details>
-                </div>
               </li>
             );
           })}

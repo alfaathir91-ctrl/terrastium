@@ -2,11 +2,11 @@ import React from "react";
 import { isStudioView, type StudioView } from "../lib/studioTypes";
 
 function readView(): StudioView {
-  if (typeof window === "undefined") return "overview";
+  if (typeof window === "undefined") return "import";
   const raw = window.location.hash.replace(/^#\/?/, "");
   const [section, view] = raw.split("/");
   if (section === "studio" && view && isStudioView(view)) return view;
-  return "overview";
+  return "import";
 }
 
 export function useStudioView() {

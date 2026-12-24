@@ -7,10 +7,10 @@ import "./styles/landing.css";
 import "./styles/sections.css";
 import "./styles/studio.css";
 import "./styles/modals.css";
-import "./styles/tilted-hero.css";
 import "./styles/auth.css";
 import "./styles/titanium.css";
 import "./styles/motion.css";
+import "./styles/workspace.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

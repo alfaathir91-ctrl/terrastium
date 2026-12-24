@@ -1,6 +1,5 @@
 {
   "nav": {
-    "home": "Home",
     "dashboard": "Dashboard",
     "theme": "Theme",
     "product": "Product",
@@ -8,14 +7,9 @@
     "how": "How it works",
     "pricing": "Pricing",
     "faq": "FAQ",
-    "studio": "Studio",
-    "openStudio": "Open studio",
-    "backHome": "Back to home",
     "openMenu": "Open menu",
     "closeMenu": "Close menu",
     "videoLink": "Video link",
-    "videoLinkPlaceholder": "Paste a YouTube link…",
-    "import": "Import video",
     "freeSignup": "Start free",
     "skip": "Skip to content"
   },
@@ -41,48 +35,23 @@
   },
   "landing": {
     "hero": {
-      "eyebrow": "AI clip studio",
       "titleA": "One long video.",
       "titleB": "A feed full of clips.",
       "subtitle": "Terrastium finds the moments people actually watch, cuts them to 9:16, and gets them ready to post.",
-      "cta": "Create your first clip",
       "ctaSecondary": "See how it works",
-      "demoLabel": "LIVE CLIP PREVIEW",
-      "demoCut": "Context-aware cut",
+      "floatHook": "Hook detected",
+      "demoPrivate": "Processed in your browser",
+      "micro": "Free during early access · No credit card required",
+      "fact1": "Your video stays in your browser",
+      "fact2": "No watermark",
+      "fact3": "Free during early access",
       "demoCaption1": "Wake up 15 minutes earlier.",
       "demoCaption2": "Don't touch your phone.",
       "demoCaption3": "That's the whole ritual.",
-      "demoCaption4": "Small change. Calmer day.",
-      "floatHook": "Hook detected",
-      "floatHookBody": "setup + payoff kept together",
-      "demoReady": "9:16 ready",
-      "demoReadyBody": "framed for every feed",
-      "demoPrivate": "Processed in your browser",
-      "linkPlaceholder": "Paste a YouTube link to start…",
-      "linkCta": "Clip it",
-      "micro": "Free during early access · No credit card required",
-      "stickyText": "Your next clip is already in your recording.",
-      "stickyClose": "Dismiss"
-    },
-    "ticker": {
-      "label": "BUILT FOR",
-      "item1": "Podcasts",
-      "item2": "Webinars",
-      "item3": "Interviews",
-      "item4": "Course videos",
-      "item5": "Livestreams",
-      "item6": "YouTube"
+      "demoCaption4": "Small change. Calmer day."
     },
     "promise": {
-      "eyebrow": "THE SHIFT",
-      "title": "Stop scrubbing. Start posting.",
-      "body": "The best clip is already inside your recording. Terrastium listens for the hook, the payoff, and the clean ending — then gives you a clip you can publish.",
-      "point1": "Context-aware cuts, not random slices",
-      "point2": "Hooks and captions included",
-      "point3": "Vertical exports from the browser",
       "longLabel": "01:12:40 RAW FOOTAGE",
-      "raw": "RAW",
-      "ready": "ready",
       "clip1": "The 5-minute rule",
       "clip2": "What nobody tells you",
       "clip3": "One habit, 30 days"
@@ -104,12 +73,11 @@
       "settingsBody": "Choose clip length, aspect ratio, and caption style before AI generates."
     },
     "process": {
-      "eyebrow": "HOW IT WORKS",
-      "title": "From raw recording to ready-to-post.",
+      "title": "Long recording in, short clips out.",
       "body": "Three steps, one tab.",
       "stepLabel": "STEP",
       "step1": "Drop in your video",
-      "step1Body": "Upload a file or paste a direct media URL. Video stays local; only audio goes to the AI.",
+      "step1Body": "Drop a file or paste a link. The video stays on your device; only the audio goes to the AI.",
       "step2": "AI finds the moments",
       "step2Body": "Terrastium listens for hooks, numbers, emotion, and clean topic boundaries. You get clips that stand on their own.",
       "step3": "Style it and export",
@@ -118,15 +86,7 @@
       "visual2": "Cutting the strongest moments",
       "visual3": "Rendering 9:16"
     },
-    "showcase": {
-      "eyebrow": "MOMENTS IN MOTION",
-      "title": "Every frame is a chance to stop the scroll.",
-      "body": "A wall of creator moments. Terrastium finds the ones worth watching, frames them for vertical, and hands you a post-ready cut.",
-      "cta": "Make a clip from your footage",
-      "credit": "Photos via"
-    },
     "pricing": {
-      "eyebrow": "PRICING",
       "title": "One plan. The whole studio.",
       "body": "Terrastium is free during early access. No card, no checkout, no tiers to compare.",
       "freeName": "Free",
@@ -134,55 +94,40 @@
       "freePeriod": "during early access",
       "freeBadge": "Early access",
       "freeTagline": "The full studio, for every creator",
+      "ctaFree": "Start free",
+      "noCard": "No card required",
+      "costHint": "Token cost: transcription ≈ 1 token per 10s of audio · highlights 5 + 1 per clip.",
       "freeF1": "250 tokens every day",
       "freeF2": "About 40 minutes of transcription per day",
       "freeF3": "Transcription, highlights & exports",
-      "freeF4": "All caption styles + transcript downloads (.txt/.srt/.vtt)",
-      "ctaFree": "Start free",
-      "noCard": "No card required",
-      "costHint": "Token cost: transcription ≈ 1 token per 10s of audio · highlights 5 + 1 per clip."
+      "freeF4": "All caption styles + transcript downloads (.txt/.srt/.vtt)"
     },
     "faq": {
-      "eyebrow": "FAQ",
       "title": "Good questions, straight answers.",
       "body": "Short answers to the questions people ask before their first clip.",
       "q1": "Do you store my video?",
       "a1": "No. Video is processed in your browser. Only the extracted audio is sent for transcription, and Terrastium does not store the media.",
       "q2": "What can I upload?",
-      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM. Files up to 8 GB; transcription processes up to 5 minutes of audio per run, from any start point you pick.",
+      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, and WebM, up to 8 GB. Long recordings are processed in 5-minute parts until the end, as long as your daily tokens cover them.",
       "q3": "Do I need editing experience?",
       "a3": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required.",
       "q4": "How do tokens work?",
       "a4": "Each AI run spends tokens from your daily balance: 1 token per 10 seconds of transcription, plus 5 tokens and 1 per clip for highlights. The balance is 250 tokens a day and resets at 00:00 UTC."
     },
     "cta": {
-      "eyebrow": "YOUR NEXT CLIP IS IN THERE",
       "title": "Upload once. Post all week.",
       "body": "Open the studio and turn your next recording into clips worth watching.",
       "button": "Open the studio"
     },
-    "clips": {
-      "eyebrow": "Example output",
-      "title": "Clips that look edited, not generated.",
-      "body": "Every cut keeps the speaker in frame, the caption readable, and the hook intact.",
-      "caption1": "Most people quit on the first hard day.",
-      "caption2": "The 1% rule compounds faster than motivation.",
-      "caption3": "Here is what nobody says about consistency.",
-      "score": "virality",
-      "follow": "speaker follow",
-      "ready": "ready to post"
-    },
     "tracking": {
-      "eyebrow": "Active speaker",
       "title": "The camera follows whoever is talking.",
-      "body": "Multi-face detection scores mouth movement every frame, keeps a one-second memory, and glides the crop instead of snapping.",
-      "point1": "Every face scored, frame by frame",
-      "point2": "Smooth crop with hysteresis",
-      "point3": "Tracks multiple speakers in the same frame",
-      "hud": "ACTIVE SPEAKER · 02",
-      "line1": "So the first thing I changed was…",
-      "line2": "…the way I measured progress.",
-      "line3": "And that made the rest easier."
+      "body": "When several people are in the shot, the frame glides to the one speaking.",
+      "hud": "ACTIVE SPEAKER · 02"
+    },
+    "captions": {
+      "title": "Captions you can judge before you export",
+      "body": "Pick a style. The preview uses the same drawing code as the finished clip.",
+      "sample": "Post every day"
     }
   },
   "transcribe": {
@@ -301,9 +246,7 @@
     "exportSeconds": "Exporting will take about {n} seconds."
   },
   "highlights": {
-    "eyebrow": "AI EDIT",
-    "title": "Suggested clips",
-    "hint": "AI picks the strongest moments from your video.",
+    "title": "No clips yet",
     "button": "Find clips",
     "finding": "Building clips…",
     "regenerate": "Regenerate",
@@ -313,13 +256,11 @@
     "empty": "No strong moments found. Try a longer clip.",
     "error": "Could not create clips. Please try again.",
     "errorQuota": "Daily token quota reached. Try again tomorrow (UTC).",
-    "quota": "tokens left today",
     "preview": "Preview",
     "copyHook": "Copy hook",
     "copied": "Copied!",
     "copy": "Copy",
     "reason": "Why this clip",
-    "subScores": "AI breakdown",
     "subScore": {
       "hook": "Hook",
       "flow": "Flow",
@@ -336,27 +277,16 @@
       "weaknesses": "Risks",
       "confidence": "AI confidence {value}%"
     },
-    "virality": "Virality",
-    "viralityScale": "Virality score 1–100",
     "viralityHint": "Estimated hook potential from audio and text signals. Not a guarantee of views.",
-    "band": {
-      "low": "Low",
-      "mid": "Good",
-      "high": "Strong",
-      "top": "Exceptional"
-    },
     "suggestionTitle": "Caption & hashtag suggestions",
     "suggestionHint": "Built from this clip's hook and keywords.",
     "copyHashtags": "Copy hashtags",
     "copyPost": "Copy post",
-    "keywords": "Keywords",
-    "selected": "selected",
     "selectAll": "Select all",
     "selectNone": "Select none",
     "selectClip": "Select clip {n}",
-    "exportSelected": "Export selected",
     "clipCount": "Clip count",
-    "sort": "Sort clips",
+    "sort": "Sort",
     "sortAi": "AI order",
     "sortScore": "Virality",
     "sortTime": "Timeline",
@@ -380,8 +310,8 @@
       "arc": "full story arc"
     },
     "exportAll": "Export all ({n})",
-    "watchAt": "YouTube {time}",
-    "unread": "The AI has not read {n} of {total} parts of this video. Select Regenerate to try again."
+    "unread": "The AI has not read {n} of {total} parts of this video. Select Regenerate to try again.",
+    "exportCount": "Export {n} selected"
   },
   "preview": {
     "title": "Clip preview",
@@ -410,7 +340,17 @@
     "hint.four": "Four speakers in a 2x2 grid.",
     "hint.screenshare": "The screen stays the focus with the speaker in a bubble.",
     "hint.gameplay": "Gameplay on top, facecam close-up below.",
-    "hint.bubble": "The frame fills the clip with the speaker in a small bubble."
+    "hint.bubble": "The frame fills the clip with the speaker in a small bubble.",
+    "hint": {
+      "fill": "One speaker fills the frame, following the face.",
+      "fit": "The whole frame stays visible on a blurred background.",
+      "split": "Two speakers, one panel each.",
+      "three": "Three speakers in three panels.",
+      "four": "Four speakers in a 2x2 grid.",
+      "screenshare": "The screen stays the focus with the speaker in a bubble.",
+      "gameplay": "Gameplay on top, facecam close-up below.",
+      "bubble": "The frame fills the clip with the speaker in a small bubble."
+    }
   },
   "export": {
     "clipButton": "Export clip",
@@ -486,6 +426,7 @@
     "note": "Keep this tab open until it finishes.",
     "done": "Export complete — check the preview, then download.",
     "start": "Start export",
+    "startAgain": "Export again",
     "again": "Download again",
     "download": "Download clip",
     "downloadMulti": "Download video",
@@ -542,7 +483,13 @@
     "startOver": "Change settings & export again",
     "stop": "Stop",
     "copyFailed": "The browser blocked copying.",
-    "noMp4": "This browser cannot create MP4, so the result will be WebM. For MP4, use Chrome or Edge on a computer."
+    "noMp4": "This browser cannot create MP4, so the result will be WebM. For MP4, use Chrome or Edge on a computer.",
+    "tab": {
+      "style": "Caption",
+      "cut": "Trim & text",
+      "output": "Output"
+    },
+    "liveHint": "Quick preview. Speaker tracking, cuts and effects are added during export."
   },
   "genSettings": {
     "title": "Clip settings",
@@ -611,53 +558,21 @@
       "project": "Project",
       "untitled": "Untitled project",
       "overview": "Overview",
-      "import": "Import",
+      "import": "Video",
       "transcript": "Transcript",
-      "highlights": "Highlights",
+      "highlights": "Clips",
       "settings": "Settings",
       "quota": "Daily tokens",
-      "newImport": "New import",
+      "newImport": "New video",
       "replaceSource": "Replace source",
       "ofLimit": "of {limit} tokens",
-      "highlightsLeft": "{count} tokens left"
+      "highlightsLeft": "{count} tokens left",
+      "tokens": "tokens"
     },
     "overview": {
-      "kickerActive": "PROJECT LOADED",
-      "kicker": "NEW PROJECT",
-      "startKickerActive": "PROJECT LOADED",
-      "startKicker": "NEW PROJECT",
-      "startTitleActive": "Your recording is ready",
-      "startTitle": "Start a new project",
-      "startBodyActive": "AI has processed your audio. Jump to the transcript or highlights.",
-      "startBody": "Upload a video or audio file, or paste a YouTube link. Terrastium extracts the audio, transcribes it, and finds the best clips.",
-      "upload": "Upload file",
-      "link": "Paste link",
-      "pipeline": "Pipeline",
-      "pipelineHint": "Each step unlocks the next. Click to jump.",
-      "step1": "Import",
-      "step1Body": "Waiting for a file or link",
-      "step2": "Transcript",
-      "step2Body": "Transcribe to unlock highlights",
-      "step2Done": "{count} segments ready",
-      "step3": "Highlights",
-      "step3Body": "Generate clips from transcript",
-      "step3Done": "{count} clips generated",
-      "statLength": "Length",
-      "statSegments": "Segments",
-      "statClips": "Clips",
-      "statQuota": "Quota left",
-      "statEmpty": "—",
-      "statSegmentsMeta": "transcribed",
-      "statClipsMeta": "ready to export",
-      "statQuotaMeta": "{count} tokens left",
-      "statQuotaMetaUnlimited": "Unlimited for now",
-      "recent": "Recent clips",
-      "recentHint": "Top picks from this project",
-      "openHighlights": "Open highlights",
-      "virality": "Virality {score}",
-      "noClips": "No clips yet",
-      "noClipsHint": "Transcribe your recording to generate clips",
-      "openImport": "Import a file"
+      "step2Body": "Add a video and its transcript appears here.",
+      "step3Body": "Add a video and its best moments appear here.",
+      "openImport": "Choose a video"
     },
     "transcript": {
       "label": "Transcript",
@@ -679,7 +594,7 @@
       "factSegments": "Segments",
       "hint": "Click a segment to preview from that point",
       "goImport": "Import video",
-      "continue": "Continue to highlights"
+      "continue": "Continue to clips"
     },
     "history": {
       "title": "History",
@@ -738,6 +653,42 @@
       "ofLimit": "of {limit} tokens",
       "saveHint": "Caption style and aspect apply instantly at export.",
       "saveRegenHint": "Clip count or focus changed — clips will regenerate on save."
+    },
+    "head": {
+      "start": "Start with a video",
+      "startBody": "Choose the clips you want, then add the video. The rest runs by itself.",
+      "project": "Your video",
+      "clips": "{count} clips",
+      "clipsEmpty": "Clips",
+      "settingsBody": "Used for the next clips and exports.",
+      "back": "Back to the current video",
+      "openClips": "Open the clips",
+      "otherPart": "Process another part"
     }
+  },
+  "console": {
+    "drop": "Drop your video here",
+    "release": "Let go to start",
+    "pick": "Choose a video",
+    "signIn": "Sign in to upload",
+    "signInHint": "Sign in first, then drop your video. Your clip settings below are kept.",
+    "hint": "MP4, MOV, WebM, MP3 or WAV, up to 8 GB",
+    "linkPlaceholder": "Or paste a YouTube link",
+    "linkCta": "Get clips",
+    "focus": "Focus",
+    "focusPlaceholder": "Tips, funny stories…",
+    "aspect": {
+      "9x16": "Vertical 9:16",
+      "1x1": "Square 1:1",
+      "16x9": "Wide 16:9"
+    }
+  },
+  "stages": {
+    "audio": "Prepare the audio",
+    "audioBody": "Taken from the video in this browser",
+    "transcribe": "Write the transcript",
+    "transcribeBody": "AI turns the speech into text",
+    "clips": "Choose the best moments",
+    "clipsBody": "AI reads the transcript and scores each clip"
   }
 }

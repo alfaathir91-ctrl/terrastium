@@ -3,6 +3,7 @@ import { useLanguage } from "../hooks/useLanguage";
 import { useAuth } from "../hooks/useAuth";
 import { deriveClientKey } from "../lib/clientAuth";
 import Icon from "./Icon";
+import HeroTimeline from "./HeroTimeline";
 import { BorderBeam, useSlidingIndicator } from "./fx";
 
 function GoogleG() {
@@ -150,6 +151,7 @@ export default function Login() {
       <div className="login-bg" aria-hidden="true">
         <span className="login-sheen" />
       </div>
+      <div className="login-shell">
       <div className="login-card glass">
         <BorderBeam />
         <h1>{user ? t("auth.accountTitle") : t("auth.title")}</h1>
@@ -324,6 +326,11 @@ export default function Login() {
             <p className="muted tiny auth-note">{t("auth.note")}</p>
           </>
         )}
+      </div>
+      <div className="login-scene">
+        <HeroTimeline />
+        <p>{t("landing.hero.subtitle")}</p>
+      </div>
       </div>
     </main>
   );

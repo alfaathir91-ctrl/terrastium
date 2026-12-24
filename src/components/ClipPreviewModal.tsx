@@ -128,7 +128,6 @@ export default function ClipPreviewModal({
       >
         <header className="modal-head">
           <div className="modal-head-copy preview-head-text">
-            <span className="modal-kicker">{t("highlights.preview")}</span>
             <h3 id="preview-modal-title" title={title || undefined}>
               {title || t("preview.title")}
             </h3>

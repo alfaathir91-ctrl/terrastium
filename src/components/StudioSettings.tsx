@@ -3,7 +3,7 @@ import { useLanguage } from "../hooks/useLanguage";
 import { useAuth } from "../hooks/useAuth";
 import Icon from "./Icon";
 import StylePicker from "./StylePicker";
-import type { GenSettings } from "./GenerationSettings";
+import { ASPECTS, CLIP_COUNTS, type GenSettings } from "../lib/genSettings";
 import type { BrollAssetFile } from "../lib/broll";
 
 type Quota = {
@@ -24,9 +24,6 @@ type Props = {
   onRemoveBroll: (id: string) => void;
   onUpdateBrollTags: (id: string, tags: string[]) => void;
 };
-
-const ASPECTS: GenSettings["aspect"][] = ["9:16", "1:1", "16:9"];
-const CLIP_COUNTS = [5, 10, 15, 20, 25];
 
 export default function StudioSettings({
   settings,
