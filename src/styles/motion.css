@@ -1469,11 +1469,7 @@ select:focus,
   order: 1;
 }
 
-/* Light theme: the pale green and the silver mark were too faint to read. */
+/* Light theme: the pale green was too faint to read. */
 :root[data-theme="light"] .band-high {
   --band-color: #0e6244;
-}
-
-:root[data-theme="light"] img[src*="terrastium-mark"] {
-  filter: brightness(0.5) contrast(1.2);
 }

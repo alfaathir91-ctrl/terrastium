@@ -518,38 +518,42 @@ ol {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.4rem;
   flex: 0 0 auto;
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 25%;
-  box-shadow: 0 8px 22px -10px var(--accent-glow);
+  display: block;
   flex: 0 0 auto;
 }
 
 .brand-mark img {
   display: block;
-  width: 100%;
+  width: auto;
   height: 100%;
-  object-fit: cover;
 }
 
-[data-theme="dark"] .brand-mark {
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.08),
-    0 10px 26px -14px rgba(0, 0, 0, 0.9);
+[data-theme="dark"] .brand-mark .brand-mark-light,
+[data-theme="light"] .brand-mark .brand-mark-dark {
+  display: none;
+}
+
+/* The page behind the logo is silver in the light theme, so the bright half of
+   the mark is toned down to keep its outline visible. */
+[data-theme="light"] .brand-mark-light {
+  filter: brightness(0.72) contrast(1.15);
 }
 
 .brand-word {
-  font-family: var(--font-display);
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
+  display: block;
+  width: auto;
+  flex: 0 0 auto;
   color: var(--text);
+}
+
+/* Phones: the mark alone, so the menu button stays on screen. */
+@media (max-width: 480px) {
+  .nav .brand-word { display: none; }
 }
 
 /* ----------------------------------- nav ---------------------------------- */
