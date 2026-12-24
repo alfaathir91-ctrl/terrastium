@@ -1,8 +1,10 @@
 /**
- * Hand a video link from the landing page to the studio across navigation.
+ * Hands an import from the landing page to the studio. A link survives a full
+ * page load (sign-in); a file only lives in memory, so it needs openPage().
  */
 
 const KEY = "terrastium-import-url";
+let queuedFile: File | null = null;
 
 export function queueVideoImport(value: string): void {
   try {
@@ -20,4 +22,14 @@ export function takeQueuedVideoImport(): string | null {
   } catch {
     return null;
   }
+}
+
+export function queueFileImport(file: File): void {
+  queuedFile = file;
+}
+
+export function takeQueuedFile(): File | null {
+  const file = queuedFile;
+  queuedFile = null;
+  return file;
 }

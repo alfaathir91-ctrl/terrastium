@@ -2,249 +2,122 @@ import React from "react";
 import { useLanguage } from "../hooks/useLanguage";
 import { useAuth } from "../hooks/useAuth";
 import Icon from "./Icon";
-import type { IconName } from "./Icon";
 import Reveal from "./Reveal";
 import HeroDotGrid from "./HeroDotGrid";
 import CursorRing from "./CursorRing";
 import HeroTimeline from "./HeroTimeline";
-import { BorderBeam, KaraokeText, SplitText } from "./fx";
-import { queueVideoImport } from "../lib/importQueue";
+import ImportConsole from "./ImportConsole";
+import CaptionDemo from "./CaptionDemo";
+import { BorderBeam, SplitText } from "./fx";
+import { openPage } from "../lib/appRoute";
+import { loadGenSettings, saveGenSettings } from "../lib/genSettings";
+import { queueFileImport, queueVideoImport } from "../lib/importQueue";
 
-type FeatureKind =
-  | "moments"
-  | "vertical"
-  | "captions"
-  | "settings"
-  | "export";
+/** The studio's own import console, usable before the studio is open. */
+function HeroConsole() {
+  const { t } = useLanguage();
+  const { user, loading } = useAuth();
+  const [settings, setSettings] = React.useState(loadGenSettings);
+  const [link, setLink] = React.useState("");
+  // A picked file cannot survive signing in, so sign-in comes first.
+  const blocked = !loading && !user;
 
-const FEATURES: ReadonlyArray<{ kind: FeatureKind; icon: IconName; wide?: boolean }> = [
-  { kind: "moments", icon: "sparkles", wide: true },
-  { kind: "vertical", icon: "film" },
-  { kind: "captions", icon: "captions" },
-  { kind: "settings", icon: "settings" },
-  { kind: "export", icon: "download" },
-];
+  return (
+    <ImportConsole
+      settings={settings}
+      onSettings={(next) => {
+        setSettings(next);
+        saveGenSettings(next);
+      }}
+      onFile={(file) => {
+        queueFileImport(file);
+        openPage("/dashboard");
+      }}
+      onLink={(url) => {
+        queueVideoImport(url);
+        openPage("/dashboard");
+      }}
+      link={link}
+      onLinkChange={setLink}
+      onBlocked={
+        blocked
+          ? () => {
+              window.location.href = "/login?next=/dashboard";
+            }
+          : undefined
+      }
+      hint={blocked ? t("console.signInHint") : t("console.hint")}
+    />
+  );
+}
 
-function FeatureVisual({ kind }: { kind: (typeof FEATURES)[number]["kind"] }) {
-  if (kind === "moments") {
+function StepVisual({ step }: { step: number }) {
+  const { t } = useLanguage();
+  if (step === 1) {
     return (
-      <div className="bento-visual visual-moments" aria-hidden="true">
-        <div className="mini-line">
-          <span className="mini-time">00:02</span>
-          <span>Most people think big change needs a big first step.</span>
+      <div className="panel-read">
+        <span className="panel-file">
+          <Icon name="film" size={18} />
+          <span>
+            <b>recording-01.mp4</b>
+            <small>01:12:40 · audio only</small>
+          </span>
+        </span>
+        <div className="panel-wave">
+          {Array.from({ length: 34 }).map((_, i) => (
+            <i key={i} style={{ "--i": i } as React.CSSProperties} />
+          ))}
+          <span className="panel-scan" />
         </div>
-        <div className="mini-line mini-line-hot">
-          <span className="mini-time">00:04</span>
-          <span>But 1% better every day lasts much longer.</span>
-          <span className="mini-cut">cut</span>
-        </div>
-        <div className="mini-line">
-          <span className="mini-time">00:09</span>
-          <span>Here is how to start.</span>
-        </div>
-        <div className="mini-line">
-          <span className="mini-time">00:13</span>
-          <span>Pick one habit. Make it take two minutes.</span>
-        </div>
-        <div className="mini-line">
-          <span className="mini-time">00:19</span>
-          <span>Then do it at the same time tomorrow.</span>
-        </div>
-        <span className="mini-sweep" />
-      </div>
-    );
-  }
-  if (kind === "vertical") {
-    return (
-      <div className="bento-visual visual-phone" aria-hidden="true">
-        <div className="phone-shell">
-          <span className="phone-notch" />
-          <div className="phone-screen">
-            <span className="phone-glow" />
-            <span className="phone-caption">WAKE UP<br />15 MIN EARLIER</span>
-            <span className="phone-play">
-              <Icon name="play" size={14} />
-            </span>
-          </div>
-        </div>
-      </div>
-    );
-  }
-  if (kind === "captions") {
-    return (
-      <div className="bento-visual visual-captions" aria-hidden="true">
-        <span className="caption-chip caption-clean">Clean</span>
-        <span className="caption-chip caption-bold">BOLD</span>
-        <span className="caption-chip caption-box">Boxed</span>
-        <span className="caption-chip caption-karaoke">karaoke</span>
-      </div>
-    );
-  }
-  if (kind === "settings") {
-    return (
-      <div className="bento-visual visual-settings" aria-hidden="true">
-        <div className="mock-row">
-          <span>Length</span>
-          <b>15s</b>
-        </div>
-        <div className="mock-row">
-          <span>Aspect</span>
-          <b>9:16</b>
-        </div>
-        <div className="mock-row">
-          <span>Captions</span>
-          <b>Karaoke</b>
-        </div>
-      </div>
-    );
-  }
-  if (kind === "export") {
-    return (
-      <div className="bento-visual visual-export" aria-hidden="true">
-        <div className="export-row">
-          <span>9:16 render</span>
-          <b>100%</b>
-        </div>
-        <div className="export-track">
-          <span />
-        </div>
-        <span className="export-ready">
-          <Icon name="check" size={13} /> clip_01.mp4
+        <span className="panel-status">
+          <span className="demo-live-dot" />
+          {t("landing.process.visual1")}
         </span>
       </div>
     );
   }
-  return null;
-}
-
-function ProcessSection() {
-  const { t } = useLanguage();
-  const [active, setActive] = React.useState(0);
-  const stepRefs = React.useRef<Array<HTMLElement | null>>([]);
-
-  React.useEffect(() => {
-    const nodes = stepRefs.current.filter(Boolean) as HTMLElement[];
-    if (!nodes.length) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const next = Number((entry.target as HTMLElement).dataset.step);
-          if (Number.isFinite(next)) setActive(next);
-        }
-      },
-      { rootMargin: "-38% 0px -46% 0px", threshold: 0 }
+  if (step === 2) {
+    return (
+      <div className="panel-cut">
+        {[1, 2].map((n) => (
+          <span className="panel-clip" key={n}>
+            <span className="panel-clip-thumb">
+              <i />
+            </span>
+            <span>
+              <b>{t(`landing.promise.clip${n}`)}</b>
+              <small>00:1{n} · 9:16</small>
+            </span>
+            <span className="panel-clip-score">{90 - n * 4}</span>
+          </span>
+        ))}
+        <span className="panel-status">
+          <Icon name="scissors" size={13} />
+          {t("landing.process.visual2")}
+        </span>
+      </div>
     );
-    nodes.forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
-  }, []);
-
+  }
   return (
-    <section className="section process-section" id="how">
-      <div className="shell">
-        <div className="process-grid">
-          <div className="process-sticky">
-            <Reveal>
-              <span className="eyebrow">{t("landing.process.eyebrow")}</span>
-              <h2>{t("landing.process.title")}</h2>
-              <p className="section-sub">{t("landing.process.body")}</p>
-            </Reveal>
-
-            <div className="process-visual" aria-hidden="true">
-              <div className={`process-panel ${active === 0 ? "active" : ""}`}>
-                <div className="panel-read">
-                  <span className="panel-file">
-                    <Icon name="film" size={18} />
-                    <span>
-                      <b>recording-01.mp4</b>
-                      <small>01:12:40 · audio only</small>
-                    </span>
-                  </span>
-                  <div className="panel-wave">
-                    {Array.from({ length: 34 }).map((_, i) => (
-                      <i key={i} style={{ "--i": i } as React.CSSProperties} />
-                    ))}
-                    <span className="panel-scan" />
-                  </div>
-                  <span className="panel-status">
-                    <span className="demo-live-dot" />
-                    {t("landing.process.visual1")}
-                  </span>
-                </div>
-              </div>
-
-              <div className={`process-panel ${active === 1 ? "active" : ""}`}>
-                <div className="panel-cut">
-                  {[1, 2, 3].map((n) => (
-                    <span className="panel-clip" key={n}>
-                      <span className="panel-clip-thumb">
-                        <i />
-                      </span>
-                      <span>
-                        <b>{t(`landing.promise.clip${n}`)}</b>
-                        <small>00:1{n} · 9:16</small>
-                      </span>
-                      <span className="panel-clip-score">{90 - n * 4}</span>
-                    </span>
-                  ))}
-                  <span className="panel-status">
-                    <Icon name="scissors" size={13} />
-                    {t("landing.process.visual2")}
-                  </span>
-                </div>
-              </div>
-
-              <div className={`process-panel ${active === 2 ? "active" : ""}`}>
-                <div className="panel-export">
-                  <div className="panel-export-phone">
-                    <span className="phone-notch" />
-                    <div className="panel-export-screen">
-                      <span className="phone-glow" />
-                      <span className="phone-caption">SMALL CHANGE.<br />CALMER DAY.</span>
-                    </div>
-                  </div>
-                  <div className="panel-export-meta">
-                    <span>
-                      <Icon name="download" size={15} />
-                      9:16 · MP4
-                    </span>
-                    <div className="export-track">
-                      <span />
-                    </div>
-                    <small>{t("landing.process.visual3")}</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="process-meter" aria-hidden="true">
-              <span style={{ width: `${((active + 1) / 3) * 100}%` }} />
-            </div>
-          </div>
-
-          <div className="process-steps">
-            {[1, 2, 3].map((n, i) => (
-              <article
-                key={n}
-                ref={(node) => {
-                  stepRefs.current[i] = node;
-                }}
-                data-step={i}
-                aria-current={active === i ? "step" : undefined}
-                className={`process-step ${active === i ? "active" : ""}`}
-              >
-                <span className="process-step-num">
-                  {t("landing.process.stepLabel")} 0{n}
-                </span>
-                <h3>{t(`landing.process.step${n}`)}</h3>
-                <p>{t(`landing.process.step${n}Body`)}</p>
-                <span className="process-step-line" />
-              </article>
-            ))}
-          </div>
+    <div className="panel-export">
+      <div className="panel-export-phone">
+        <span className="phone-notch" />
+        <div className="panel-export-screen">
+          <span className="phone-glow" />
+          <span className="phone-caption">SMALL CHANGE.<br />CALMER DAY.</span>
         </div>
       </div>
-    </section>
+      <div className="panel-export-meta">
+        <span>
+          <Icon name="download" size={15} />
+          9:16 · MP4
+        </span>
+        <div className="export-track">
+          <span />
+        </div>
+        <small>{t("landing.process.visual3")}</small>
+      </div>
+    </div>
   );
 }
 
@@ -275,10 +148,6 @@ function PricingSection({
     <section className="section pricing-section" id="pricing" aria-labelledby="pricing-title">
       <div className="shell">
         <Reveal className="section-head pricing-head">
-          <span className="eyebrow">
-            <span className="eyebrow-dot" />
-            {t("landing.pricing.eyebrow")}
-          </span>
           <h2 id="pricing-title">{t("landing.pricing.title")}</h2>
           <p className="section-sub">{t("landing.pricing.body")}</p>
         </Reveal>
@@ -325,216 +194,14 @@ function PricingSection({
   );
 }
 
-function HeroLinkForm() {
-  const { t } = useLanguage();
-  const [value, setValue] = React.useState("");
-
-  function submit(event: React.FormEvent) {
-    event.preventDefault();
-    if (!value.trim()) return;
-    queueVideoImport(value);
-    window.location.href = "/dashboard";
-  }
-
-  return (
-    <form className="hero-import" onSubmit={submit}>
-      <BorderBeam />
-      <span className="hero-import-icon" aria-hidden="true">
-        <Icon name="youtube" size={18} />
-      </span>
-      <input
-        type="url"
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        placeholder={t("landing.hero.linkPlaceholder")}
-        aria-label={t("nav.videoLink")}
-        autoComplete="off"
-        inputMode="url"
-        spellCheck={false}
-      />
-      <button className="btn btn-primary" type="submit" disabled={!value.trim()}>
-        {t("landing.hero.linkCta")}
-        <Icon name="arrow" size={16} />
-      </button>
-    </form>
-  );
-}
-
-const CLIP_SHOTS = [
-  { score: 94, time: "00:32", captionKey: "landing.clips.caption1", style: "karaoke", face: "a" },
-  { score: 88, time: "00:18", captionKey: "landing.clips.caption2", style: "boxed", face: "b" },
-  { score: 81, time: "00:41", captionKey: "landing.clips.caption3", style: "clean", face: "c" },
-];
-
-function ClipWallSection() {
-  const { t } = useLanguage();
-
-  return (
-    <section className="section clip-wall-section" aria-labelledby="clips-title">
-      <div className="shell">
-        <Reveal className="section-head clip-wall-head">
-          <span className="eyebrow">
-            <span className="eyebrow-dot" />
-            {t("landing.clips.eyebrow")}
-          </span>
-          <h2 id="clips-title">{t("landing.clips.title")}</h2>
-          <p className="section-sub">{t("landing.clips.body")}</p>
-        </Reveal>
-
-        <div className="clip-wall">
-          {CLIP_SHOTS.map((clip, i) => (
-            <Reveal
-              as="article"
-              className="clip-tile"
-              delay={i * 80}
-              key={clip.captionKey}
-            >
-              <div className={`clip-frame clip-frame-${clip.style}`}>
-                <span className="clip-topbar mono">
-                  <i />
-                  REC
-                  <b>9:16</b>
-                </span>
-                <span
-                  className={`clip-person clip-person-${clip.face}`}
-                  aria-hidden="true"
-                >
-                  <i className="clip-head" />
-                  <i className="clip-shoulders" />
-                </span>
-                <span className="clip-crop" aria-hidden="true" />
-                <span className="clip-caption">
-                  <KaraokeText text={t(clip.captionKey)} />
-                </span>
-                <span className="clip-score">
-                  <b>{clip.score}</b>
-                  <small>{t("landing.clips.score")}</small>
-                </span>
-                <span className="clip-time mono">{clip.time}</span>
-              </div>
-              <div className="clip-meta">
-                <span className="mono">{t("landing.clips.follow")}</span>
-                <span className="clip-meta-dot" aria-hidden="true" />
-                <span>{t("landing.clips.ready")}</span>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function TrackingSection() {
-  const { t } = useLanguage();
-
-  return (
-    <section
-      className="section tracking-section"
-      aria-labelledby="tracking-title"
-    >
-      <div className="shell tracking-grid">
-        <Reveal className="tracking-copy">
-          <span className="eyebrow">{t("landing.tracking.eyebrow")}</span>
-          <h2 id="tracking-title">{t("landing.tracking.title")}</h2>
-          <p className="section-sub">{t("landing.tracking.body")}</p>
-          <ul className="tracking-list">
-            {[1, 2, 3].map((n) => (
-              <li key={n}>
-                <span className="tracking-num mono">0{n}</span>
-                {t(`landing.tracking.point${n}`)}
-              </li>
-            ))}
-          </ul>
-        </Reveal>
-
-        <Reveal className="tracking-visual-wrap" delay={120}>
-          <div className="tracking-visual">
-            <div className="tracking-frame" aria-hidden="true">
-              <span className="tracking-grid-bg" />
-              <span className="tracking-face tracking-face-1">
-                <i />
-              </span>
-              <span className="tracking-face tracking-face-2">
-                <i />
-              </span>
-              <span className="tracking-face tracking-face-3">
-                <i />
-              </span>
-              <span className="tracking-crop" />
-              <span className="tracking-hud mono">
-                {t("landing.tracking.hud")}
-              </span>
-              <span className="tracking-time mono">00:04:12</span>
-            </div>
-            <div className="tracking-transcript">
-              {[1, 2, 3].map((n) => (
-                <p key={n} className={n === 2 ? "active" : ""}>
-                  <span className="mono">00:0{n * 2}</span>
-                  {t(`landing.tracking.line${n}`)}
-                </p>
-              ))}
-            </div>
-          </div>
-        </Reveal>
-      </div>
-    </section>
-  );
-}
-
 export default function Landing() {
   const { t } = useLanguage();
-  const { user, signups, loading: authLoading } = useAuth();
+  const { user, signups } = useAuth();
   const studioHref = user
     ? "/dashboard"
     : signups
       ? "/login?mode=signup"
       : "/login";
-  const [stickyDismissed, setStickyDismissed] = React.useState(() => {
-    try {
-      return localStorage.getItem("terrastium-sticky-dismissed") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const [stickyVisible, setStickyVisible] = React.useState(false);
-
-  React.useEffect(() => {
-    const onScroll = () => setStickyVisible(window.scrollY > 640);
-    onScroll();
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
-  }, []);
-
-  // Hide the sticky bar while the pricing or final CTA section is on screen
-  // so it never covers the real call-to-action.
-  const [ctaVisible, setCtaVisible] = React.useState(false);
-  React.useEffect(() => {
-    const targets = document.querySelectorAll(".pricing-section, .final-section");
-    if (!targets.length) return;
-    const visible = new Set<Element>();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) visible.add(entry.target);
-          else visible.delete(entry.target);
-        }
-        setCtaVisible(visible.size > 0);
-      },
-      { threshold: 0.12 }
-    );
-    targets.forEach((target) => observer.observe(target));
-    return () => observer.disconnect();
-  }, []);
-
-  function dismissSticky() {
-    setStickyDismissed(true);
-    try {
-      localStorage.setItem("terrastium-sticky-dismissed", "1");
-    } catch {
-      // dismissal only lasts this session if storage is unavailable
-    }
-  }
 
   function onHeroPointer(event: React.PointerEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -567,12 +234,8 @@ export default function Landing() {
           <HeroDotGrid />
         </div>
 
-        <div className="shell hero-shell">
-          <Reveal className="hero-copy">
-            <span className="eyebrow hero-eyebrow">
-              <span className="eyebrow-dot" />
-              {t("landing.hero.eyebrow")}
-            </span>
+        <div className="shell hero-split">
+          <div className="hero-copy">
             <h1>
               <SplitText text={t("landing.hero.titleA")} />
               <br />
@@ -583,176 +246,115 @@ export default function Landing() {
               />
             </h1>
             <p className="hero-sub">{t("landing.hero.subtitle")}</p>
-            <HeroLinkForm />
-            <div className="hero-actions">
-              <a className="btn btn-primary btn-lg" href={studioHref}>
-                {t("landing.hero.cta")}
-                <Icon name="arrow" size={18} />
-              </a>
-              <a className="btn btn-glass btn-lg" href="#how">
-                <Icon name="play" size={15} />
-                {t("landing.hero.ctaSecondary")}
-              </a>
-            </div>
-            <p className="muted tiny hero-micro">{t("landing.hero.micro")}</p>
-          </Reveal>
-
-          <Reveal className="hero-stage-wrap" delay={140}>
-            <HeroTimeline />
-          </Reveal>
-        </div>
-
-      </section>
-
-      <div className="ticker" aria-label={t("landing.ticker.label")}>
-        <div className="ticker-track">
-          {[0, 1].map((copy) => (
-            <div className="ticker-set" key={copy} aria-hidden={copy === 1}>
-              <span className="ticker-label">{t("landing.ticker.label")}</span>
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <span className="ticker-item" key={n}>
-                  <i />
-                  {t(`landing.ticker.item${n}`)}
-                </span>
+            <ul className="hero-facts">
+              {[1, 2, 3].map((n) => (
+                <li key={n}>
+                  <Icon name="check" size={15} />
+                  {t(`landing.hero.fact${n}`)}
+                </li>
               ))}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <section className="section promise-section" id="product">
-        <div className="shell split">
-          <Reveal className="split-copy">
-            <span className="eyebrow">{t("landing.promise.eyebrow")}</span>
-            <h2>{t("landing.promise.title")}</h2>
-            <p className="section-sub">{t("landing.promise.body")}</p>
-            <ul className="check-list">
-              <li>
-                <span className="check-icon">
-                  <Icon name="check" size={14} />
-                </span>
-                {t("landing.promise.point1")}
-              </li>
-              <li>
-                <span className="check-icon">
-                  <Icon name="check" size={14} />
-                </span>
-                {t("landing.promise.point2")}
-              </li>
-              <li>
-                <span className="check-icon">
-                  <Icon name="check" size={14} />
-                </span>
-                {t("landing.promise.point3")}
-              </li>
             </ul>
-          </Reveal>
-
-          <Reveal className="promise-visual-wrap" delay={120}>
-            <div className="promise-visual">
-              <div className="raw-card">
-                <div className="raw-head">
-                  <span className="raw-dot" />
-                  <span className="mono">{t("landing.promise.longLabel")}</span>
-                  <span className="raw-pill">{t("landing.promise.raw")}</span>
-                </div>
-                <div className="raw-wave" aria-hidden="true">
-                  {Array.from({ length: 44 }).map((_, i) => (
-                    <i key={i} style={{ "--i": i } as React.CSSProperties} />
-                  ))}
-                  <span className="raw-scan" />
-                </div>
-                <div className="raw-line" />
-                <div className="raw-line raw-line-short" />
-              </div>
-
-              <div className="clip-fan">
-                {[1, 2, 3].map((n, i) => (
-                  <div className={`fan-card fan-card-${n}`} key={n}>
-                    <span className="fan-top">
-                      <span className="fan-num">0{n}</span>
-                      <span className="mono">00:1{n}</span>
-                    </span>
-                    <strong>{t(`landing.promise.clip${n}`)}</strong>
-                    <span className="fan-score">
-                      <span style={{ width: `${88 - i * 6}%` }} />
-                    </span>
-                    <small>9:16 · {t("landing.promise.ready")}</small>
-                  </div>
-                ))}
-              </div>
-              <span className="promise-glow" aria-hidden="true" />
-            </div>
-          </Reveal>
+            <a className="hero-more" href="#how">
+              {t("landing.hero.ctaSecondary")}
+              <Icon name="chevron-down" size={16} />
+            </a>
+          </div>
+          <HeroConsole />
         </div>
       </section>
 
-      <section className="section features-section" id="features">
+      <section className="section how-section" id="how" aria-labelledby="how-title">
+        <div className="shell">
+          <div className="how-head">
+            <Reveal className="section-head">
+              <h2 id="how-title">{t("landing.process.title")}</h2>
+              <p className="section-sub">{t("landing.process.body")}</p>
+            </Reveal>
+            <HeroTimeline />
+          </div>
+          <ol className="how-steps">
+            {[1, 2, 3].map((n) => (
+              <li key={n}>
+                <div className="how-visual" aria-hidden="true">
+                  <StepVisual step={n} />
+                </div>
+                <h3>
+                  <span>{n}</span>
+                  {t(`landing.process.step${n}`)}
+                </h3>
+                <p>{t(`landing.process.step${n}Body`)}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <section className="section features-section" id="features" aria-labelledby="features-title">
         <div className="shell">
           <Reveal className="section-head">
-            <span className="eyebrow">{t("landing.features.eyebrow")}</span>
-            <h2>{t("landing.features.title")}</h2>
+            <h2 id="features-title">{t("landing.features.title")}</h2>
             <p className="section-sub">{t("landing.features.body")}</p>
           </Reveal>
 
-          <div className="bento-grid">
-            {FEATURES.map((feature, i) => (
-              <Reveal
-                as="article"
-                className={`bento-card bento-${feature.kind} ${
-                  feature.wide ? "bento-wide" : ""
-                }`}
-                delay={i * 55}
-                key={feature.kind}
-              >
-                <div className="bento-top">
-                  <span className="bento-icon">
-                    <Icon name={feature.icon} size={18} />
-                  </span>
-                  <span className="bento-kicker mono">
-                    {String(i + 1).padStart(2, "0")}
-                    {feature.wide ? ` · ${t("landing.features.core")}` : ""}
-                  </span>
-                </div>
-                <h3>{t(`landing.features.${feature.kind}Title`)}</h3>
-                <p>{t(`landing.features.${feature.kind}Body`)}</p>
-                <FeatureVisual kind={feature.kind} />
-              </Reveal>
-            ))}
+          <CaptionDemo />
+
+          <div className="follow-demo">
+            <div className="follow-visual">
+            <div className="tracking-frame" aria-hidden="true">
+              <span className="tracking-grid-bg" />
+              <span className="tracking-face tracking-face-1">
+                <i />
+              </span>
+              <span className="tracking-face tracking-face-2">
+                <i />
+              </span>
+              <span className="tracking-face tracking-face-3">
+                <i />
+              </span>
+              <span className="tracking-crop" />
+              <span className="tracking-hud mono">
+                {t("landing.tracking.hud")}
+              </span>
+              <span className="tracking-time mono">00:04:12</span>
+            </div>
+            </div>
+            <div className="follow-copy">
+              <h3>{t("landing.tracking.title")}</h3>
+              <p>{t("landing.tracking.body")}</p>
+            </div>
           </div>
+
+          <dl className="feature-rows">
+            {["moments", "export", "settings"].map((key) => (
+              <div key={key}>
+                <dt>{t(`landing.features.${key}Title`)}</dt>
+                <dd>{t(`landing.features.${key}Body`)}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
-      <ProcessSection />
-
-      <TrackingSection />
-
-      <ClipWallSection />
-
       <PricingSection studioHref={studioHref} signups={signups} />
 
-      <section className="section faq-section" id="faq">
+      <section className="section faq-section" id="faq" aria-labelledby="faq-title">
         <div className="shell faq-grid">
           <Reveal className="faq-copy">
-            <span className="eyebrow">{t("landing.faq.eyebrow")}</span>
-            <h2>{t("landing.faq.title")}</h2>
+            <h2 id="faq-title">{t("landing.faq.title")}</h2>
             <p className="section-sub">{t("landing.faq.body")}</p>
           </Reveal>
 
           <div className="faq-list">
             {[1, 2, 3, 4].map((n, i) => (
-              <Reveal delay={i * 45} key={n}>
-                <details className="faq-item" open={i === 0}>
-                  <summary>
-                    <span className="faq-index mono">0{n}</span>
-                    <span className="faq-question">{t(`landing.faq.q${n}`)}</span>
-                    <span className="faq-icon">
-                      <Icon name="plus" size={16} />
-                    </span>
-                  </summary>
-                  <p>{t(`landing.faq.a${n}`)}</p>
-                </details>
-              </Reveal>
+              <details className="faq-item" open={i === 0} key={n}>
+                <summary>
+                  <span className="faq-question">{t(`landing.faq.q${n}`)}</span>
+                  <span className="faq-icon">
+                    <Icon name="plus" size={16} />
+                  </span>
+                </summary>
+                <p>{t(`landing.faq.a${n}`)}</p>
+              </details>
             ))}
           </div>
         </div>
@@ -764,34 +366,15 @@ export default function Landing() {
             <BorderBeam />
             <span className="final-orbit final-orbit-one" aria-hidden="true" />
             <span className="final-orbit final-orbit-two" aria-hidden="true" />
-            <span className="eyebrow eyebrow-light">{t("landing.cta.eyebrow")}</span>
             <h2>{t("landing.cta.title")}</h2>
             <p>{t("landing.cta.body")}</p>
-            <a className="btn btn-light btn-lg" href={studioHref}>
-              {t("landing.cta.button")}
+            <a className="btn btn-light btn-lg" href={user ? "#top" : studioHref}>
+              {user ? t("console.pick") : t("landing.cta.button")}
               <Icon name="arrow" size={18} />
             </a>
           </Reveal>
         </div>
       </section>
-
-      {!authLoading && !user && stickyVisible && !stickyDismissed && !ctaVisible && (
-        <div className="sticky-cta" role="region" aria-label={t("landing.hero.stickyText")}>
-          <p>{t("landing.hero.stickyText")}</p>
-          <a className="btn btn-primary" href={studioHref}>
-            {t("landing.hero.cta")}
-            <Icon name="arrow" size={15} />
-          </a>
-          <button
-            type="button"
-            className="icon-btn sticky-cta-close"
-            onClick={dismissSticky}
-            aria-label={t("landing.hero.stickyClose")}
-          >
-            <Icon name="close" size={15} />
-          </button>
-        </div>
-      )}
     </main>
   );
 }

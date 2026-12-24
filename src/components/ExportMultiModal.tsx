@@ -484,10 +484,11 @@ export default function ExportMultiModal({
           </button>
         </header>
 
-        <p className="muted">
-          {t(separate ? "export.separateSubtitle" : "export.multiSubtitle")}
-        </p>
-
+        <div className="export-work">
+          <div className="export-stage">
+            <p className="muted tiny">
+              {t(separate ? "export.separateSubtitle" : "export.multiSubtitle")}
+            </p>
         {clips.length > 0 && (
           <section className="export-section export-clip-list-block">
             <div className="export-section-head">
@@ -573,6 +574,103 @@ export default function ExportMultiModal({
           </section>
         )}
 
+        <section className="export-preview-block"
+          hidden={!running && finished === 0 && !done} aria-label={t("export.preview")}>
+          <div className="export-section-head">
+            <span className="export-section-label">{t("export.preview")}</span>
+            <span
+              className="export-state"
+              role="status"
+              data-state={
+                running
+                  ? "running"
+                  : allDone
+                    ? "done"
+                    : error || failed > 0
+                      ? "error"
+                      : "idle"
+              }
+            >
+              {running
+                ? t("export.exporting")
+                : allDone
+                  ? t("export.complete")
+                  : error || failed > 0
+                    ? t("export.failed")
+                    : t("export.ready")}
+            </span>
+          </div>
+
+          <div className="preview-box">
+            {!running && !videoUrl && (
+              <span className="muted">
+                {t(
+                  separate && finished > 0
+                    ? "export.jobPreviewHint"
+                    : "export.previewHint"
+                )}
+              </span>
+            )}
+            {detectedLayout && (running || done) && (
+              <span className="layout-badge">
+                {t("layout.live")}: {t(`layout.${detectedLayout}`)}
+              </span>
+            )}
+            {videoUrl ? (
+              <video
+                className="export-preview"
+                src={videoUrl}
+                controls
+                playsInline
+              />
+            ) : (
+              <div className="canvas-host" ref={canvasHost} />
+            )}
+          </div>
+        </section>
+        <dl className="export-facts">
+          <div>
+            <dt>{t("export.quality")}</dt>
+            <dd>
+              {dims.width}×{dims.height}
+              {formatInfo
+                ? ` · ${(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps`
+                : ""}
+            </dd>
+          </div>
+          {kind === "video" && (
+            <div>
+              <dt>{t("layout.title")}</dt>
+              <dd>
+                {detectedLayout
+                  ? t(`layout.${detectedLayout}`)
+                  : layoutMode === "auto"
+                    ? t("layout.auto")
+                    : t(`layout.${layoutMode}`)}
+              </dd>
+            </div>
+          )}
+          {formatInfo && (
+            <div>
+              <dt>{t("export.format")}</dt>
+              <dd>
+                {formatInfo.container.toUpperCase()} · {formatInfo.video}
+                {formatInfo.audio ? ` + ${formatInfo.audio}` : ""}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        {supported && mp4Ready === false && !formatInfo && (
+          <p className="muted tiny export-field-hint">{t("export.noMp4")}</p>
+        )}
+        {!supported && (
+          <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
+        )}
+
+          </div>
+          <div className="export-settings">
+            <div className="export-panel">
         <section className="export-section export-style-section">
           <div className="export-section-head">
             <span className="export-section-label" id="export-multi-style-label">
@@ -793,100 +891,12 @@ export default function ExportMultiModal({
           )}
         </details>
 
-        <section className="export-preview-block" aria-label={t("export.preview")}>
-          <div className="export-section-head">
-            <span className="export-section-label">{t("export.preview")}</span>
-            <span
-              className="export-state"
-              role="status"
-              data-state={
-                running
-                  ? "running"
-                  : allDone
-                    ? "done"
-                    : error || failed > 0
-                      ? "error"
-                      : "idle"
-              }
-            >
-              {running
-                ? t("export.exporting")
-                : allDone
-                  ? t("export.complete")
-                  : error || failed > 0
-                    ? t("export.failed")
-                    : t("export.ready")}
-            </span>
-          </div>
-
-          <div className="preview-box">
-            {!running && !videoUrl && (
-              <span className="muted">
-                {t(
-                  separate && finished > 0
-                    ? "export.jobPreviewHint"
-                    : "export.previewHint"
-                )}
-              </span>
-            )}
-            {detectedLayout && (running || done) && (
-              <span className="layout-badge">
-                {t("layout.live")}: {t(`layout.${detectedLayout}`)}
-              </span>
-            )}
-            {videoUrl ? (
-              <video
-                className="export-preview"
-                src={videoUrl}
-                controls
-                playsInline
-              />
-            ) : (
-              <div className="canvas-host" ref={canvasHost} />
-            )}
-          </div>
-        </section>
-
-        <dl className="export-facts">
-          <div>
-            <dt>{t("export.quality")}</dt>
-            <dd>
-              {dims.width}×{dims.height}
-              {formatInfo
-                ? ` · ${(formatInfo.videoBitrate / 1_000_000).toFixed(1)} Mbps`
-                : ""}
-            </dd>
-          </div>
-          {kind === "video" && (
-            <div>
-              <dt>{t("layout.title")}</dt>
-              <dd>
-                {detectedLayout
-                  ? t(`layout.${detectedLayout}`)
-                  : layoutMode === "auto"
-                    ? t("layout.auto")
-                    : t(`layout.${layoutMode}`)}
-              </dd>
             </div>
-          )}
-          {formatInfo && (
-            <div>
-              <dt>{t("export.format")}</dt>
-              <dd>
-                {formatInfo.container.toUpperCase()} · {formatInfo.video}
-                {formatInfo.audio ? ` + ${formatInfo.audio}` : ""}
-              </dd>
-            </div>
-          )}
-        </dl>
+          </div>
+        </div>
 
-        {supported && mp4Ready === false && !formatInfo && (
-          <p className="muted tiny export-field-hint">{t("export.noMp4")}</p>
-        )}
-        {!supported && (
-          <p className="muted tiny export-field-hint">{t("export.unsupported")}</p>
-        )}
-
+        <footer className="export-foot">
+          <div className="export-foot-status">
         {running && (
           <div className="extract export-progress" role="status" aria-live="polite">
             <div className="quota-row">
@@ -942,6 +952,7 @@ export default function ExportMultiModal({
           </p>
         )}
 
+          </div>
         <div className="tool-actions modal-actions export-actions">
           <button
             type="button"
@@ -995,6 +1006,7 @@ export default function ExportMultiModal({
             {t("export.close")}
           </button>
         </div>
+        </footer>
       </div>
     </div>
   );

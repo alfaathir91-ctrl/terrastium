@@ -3,7 +3,9 @@ import { useLanguage } from "../hooks/useLanguage";
 import { useStudioView } from "../hooks/useStudioView";
 import type { StudioView } from "../lib/studioTypes";
 import StudioNav from "./StudioNav";
-import StudioOverview from "./StudioOverview";
+import ImportConsole from "./ImportConsole";
+import JobStages, { type JobStage } from "./JobStages";
+import HistoryList from "./HistoryList";
 import TranscriptPanel from "./TranscriptPanel";
 import StudioSettings from "./StudioSettings";
 import Highlights from "./Highlights";
@@ -11,8 +13,11 @@ import type { HighlightClip } from "./Highlights";
 import ExportModal from "./ExportModal";
 import ExportMultiModal from "./ExportMultiModal";
 import ClipPreviewModal from "./ClipPreviewModal";
-import type { GenSettings } from "./GenerationSettings";
-import { CAPTION_STYLES } from "../lib/exportVideo";
+import {
+  loadGenSettings,
+  saveGenSettings,
+  type GenSettings,
+} from "../lib/genSettings";
 import {
   assetTagsFromName,
   type BrollAssetFile,
@@ -20,7 +25,7 @@ import {
 import YouTubePlayer from "./YouTubePlayer";
 import Icon from "./Icon";
 import { parseImportUrl } from "../lib/youtube";
-import { takeQueuedVideoImport } from "../lib/importQueue";
+import { takeQueuedFile, takeQueuedVideoImport } from "../lib/importQueue";
 import { parseTimecode, formatTimecode } from "../lib/timecode";
 import {
   mergeWindowSegments,
@@ -73,39 +78,6 @@ const MAX_SOURCE_LABEL = "8 GB";
 // Media above this size is not persisted to IndexedDB, keeping the saved
 // project and the 7-day history light.
 const PERSIST_MEDIA_MAX = 300 * 1024 * 1024;
-
-const GEN_SETTINGS_KEY = "terrastium-gen-settings";
-const DEFAULT_GEN_SETTINGS: GenSettings = {
-  clipCount: 5,
-  aspect: "9:16",
-  style: "hormozi",
-  focus: "",
-};
-
-function loadGenSettings(): GenSettings {
-  try {
-    const raw = localStorage.getItem(GEN_SETTINGS_KEY);
-    if (!raw) return DEFAULT_GEN_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<GenSettings>;
-    return {
-      clipCount: [5, 10, 15, 20, 25].includes(Number(parsed.clipCount))
-        ? Number(parsed.clipCount)
-        : DEFAULT_GEN_SETTINGS.clipCount,
-      aspect: (["9:16", "1:1", "16:9"] as GenSettings["aspect"][]).includes(
-        parsed.aspect as GenSettings["aspect"]
-      )
-        ? (parsed.aspect as GenSettings["aspect"])
-        : DEFAULT_GEN_SETTINGS.aspect,
-      style: CAPTION_STYLES.includes(parsed.style as GenSettings["style"])
-        ? (parsed.style as GenSettings["style"])
-        : DEFAULT_GEN_SETTINGS.style,
-      focus:
-        typeof parsed.focus === "string" ? parsed.focus.slice(0, 120) : "",
-    };
-  } catch {
-    return DEFAULT_GEN_SETTINGS;
-  }
-}
 
 type Segment = {
   start: number;
@@ -274,7 +246,13 @@ function mediaSeconds(url: string, kind: "audio" | "video"): Promise<number> {
 export default function Transcribe() {
   const { t } = useLanguage();
   const { view, navigate } = useStudioView();
-  const [railOpen, setRailOpen] = React.useState(false);
+  // Work handed over by the landing page. It replaces the stored project.
+  const [handedOver] = React.useState(() => ({
+    file: takeQueuedFile(),
+    link: takeQueuedVideoImport(),
+  }));
+  // Choosing the next video while the current project stays open.
+  const [composing, setComposing] = React.useState(false);
   const [clips, setClips] = React.useState<HighlightClip[]>([]);
   const [seedClips, setSeedClips] = React.useState<HighlightClip[] | null>(
     null
@@ -326,7 +304,6 @@ export default function Transcribe() {
   const [resultId, setResultId] = React.useState(0);
   const [quota, setQuota] = React.useState<Quota | null>(null);
   const mediaRef = React.useRef<HTMLMediaElement | null>(null);
-  const inputRef = React.useRef<HTMLInputElement | null>(null);
   const previewStopRef = React.useRef<number | null>(null);
   const [playhead, setPlayhead] = React.useState(0);
   const [exportTarget, setExportTarget] = React.useState<HighlightClip | null>(
@@ -375,11 +352,7 @@ export default function Transcribe() {
   viewRef.current = view;
 
   React.useEffect(() => {
-    try {
-      localStorage.setItem(GEN_SETTINGS_KEY, JSON.stringify(genSettings));
-    } catch {
-      // Storage unavailable; settings still apply for this session.
-    }
+    saveGenSettings(genSettings);
   }, [genSettings]);
 
   // Stock b-roll library. Files stay on the device and live for this session;
@@ -468,15 +441,6 @@ export default function Transcribe() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [busy, extracting]);
 
-  React.useEffect(() => {
-    if (!railOpen) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setRailOpen(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [railOpen]);
-
   // Restore the last completed project (if any) without re-spending quota:
   // the extraction guard sees an existing result, and Highlights is seeded
   // with the stored clips instead of auto-calling the API again.
@@ -485,6 +449,7 @@ export default function Transcribe() {
     (async () => {
       const entries = await loadHistory();
       if (!cancelled) setHistory(entries);
+      if (handedOver.file || handedOver.link) return;
       const stored = await loadStoredProject();
       if (cancelled || !stored?.result || !stored.sourceMeta) return;
       const meta = stored.sourceMeta;
@@ -637,10 +602,14 @@ export default function Transcribe() {
     objectProfile,
   ]);
 
-  // A link submitted from the landing page is waiting for the studio.
+  // A file or link chosen on the landing page starts right away.
   React.useEffect(() => {
-    const pending = takeQueuedVideoImport();
-    if (pending) setUrlInput(pending);
+    if (handedOver.file) applyFile(handedOver.file);
+    else if (handedOver.link) {
+      setUrlInput(handedOver.link);
+      void loadFromUrl(handedOver.link);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   React.useEffect(() => {
@@ -759,6 +728,7 @@ export default function Transcribe() {
     void clearStoredProject();
     captureOffsetRef.current = 0;
     setStartAtInput("");
+    setComposing(false);
     setError("");
     setResult(null);
     setClips([]);
@@ -839,12 +809,6 @@ export default function Transcribe() {
     if (picked) void attachOriginal(picked);
   }
 
-  function onPick(event: React.ChangeEvent<HTMLInputElement>) {
-    const picked = event.target.files?.[0];
-    event.target.value = "";
-    if (picked) applyFile(picked);
-  }
-
   function onAuthorizedPick(event: React.ChangeEvent<HTMLInputElement>) {
     const picked = event.target.files?.[0];
     event.target.value = "";
@@ -886,8 +850,7 @@ export default function Transcribe() {
     setFlowState("idle");
   }
 
-  async function loadFromUrl() {
-    const raw = urlInput.trim();
+  async function loadFromUrl(raw: string) {
     if (!raw) return;
     cancelYouTubeExtraction();
     void clearStoredProject();
@@ -904,6 +867,7 @@ export default function Transcribe() {
       return;
     }
 
+    setComposing(false);
     setResult(null);
     setClips([]);
     setExportTarget(null);
@@ -1306,7 +1270,8 @@ export default function Transcribe() {
     setError("");
     setFlowState("ready");
     setResultId((value) => value + 1);
-    goTo("transcript");
+    setComposing(false);
+    goTo("highlights");
   }
 
   async function removeHistory(id: string) {
@@ -1687,14 +1652,6 @@ export default function Transcribe() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [upload, busy, extracting, duration, result]);
 
-  const usedPct =
-    quota && !quota.unlimited
-      ? Math.min(
-          100,
-          Math.round((quota.seconds_used / Math.max(1, quota.seconds_limit)) * 100)
-        )
-      : 0;
-
   const ytEstimateSeconds =
     source?.kind === "youtube" && source.durationSeconds
       ? Math.max(
@@ -1744,36 +1701,63 @@ export default function Transcribe() {
     result?.segments.length && clips.length && !exportSourceUrl
   );
 
-  let actionHint = t("transcribe.audioReady");
-  if (source?.kind === "video") {
-    if (extracting) actionHint = t("transcribe.extracting");
-    else if (upload) actionHint = t("transcribe.videoNote", { maxMin });
-    else actionHint = t("transcribe.preparing");
-  } else if (source?.kind === "audio") {
-    if (extracting) actionHint = t("transcribe.preparing");
-    else if (upload && source.size > maxRequestBytes) {
-      actionHint = t("transcribe.audioNote", { maxMin });
-    }
-  }
-
   const goTo = (next: StudioView) => {
     navigate(next);
-    setRailOpen(false);
-    if (next === "import") {
-      window.setTimeout(() => {
-        document
-          .querySelector<HTMLInputElement>(".url-row input")
-          ?.focus({ preventScroll: true });
-      }, 60);
-    }
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
 
   const openNewImport = () => {
-    // Keep the current project until a new file is actually chosen, so
-    // cancelling the file dialog does not destroy the user's work.
-    inputRef.current?.click();
+    // The current project stays until a new video is actually chosen.
+    setComposing(true);
     goTo("import");
   };
+
+  // Which step is running, for the progress list.
+  const sourceReady = Boolean(source && (source.kind !== "youtube" || upload));
+  const working = extracting || busy || Boolean(batch) || findingClips;
+  const jobStage: JobStage = batch
+    ? "transcribe"
+    : extracting
+      ? "audio"
+      : busy && !result
+        ? "transcribe"
+        : result
+          ? findingClips
+            ? "clips"
+            : "done"
+          : "audio";
+  const jobSecondsLeft = batch
+    ? transcriptSeconds(duration, maxRequestSeconds, rates)
+    : jobStage === "audio"
+      ? captureSeconds * rates.extract
+      : jobStage === "transcribe"
+        ? (captureSeconds / 60) * rates.transcribe
+        : findSeconds;
+  const jobSecondsAfter =
+    jobStage === "audio"
+      ? (captureSeconds / 60) * rates.transcribe + findSeconds
+      : jobStage === "transcribe"
+        ? findSeconds
+        : 0;
+  const showConsole = !source || composing;
+  const heading =
+    view === "highlights"
+      ? clips.length
+        ? t("studio.head.clips", { count: clips.length })
+        : t("studio.head.clipsEmpty")
+      : view === "transcript"
+        ? t("studio.transcript.label")
+        : view === "settings"
+          ? t("studio.nav.settings")
+          : showConsole
+            ? t("studio.head.start")
+            : t("studio.head.project");
+  const subline =
+    view === "settings"
+      ? t("studio.head.settingsBody")
+      : view === "import" && showConsole
+        ? t("studio.head.startBody")
+        : source?.name;
 
   const viewStyle = (target: StudioView) =>
     view === target ? undefined : { display: "none" as const };
@@ -1782,627 +1766,389 @@ export default function Transcribe() {
 
   return (
     <>
-      <div className="studio-shell">
-        <button
-          type="button"
-          className="icon-btn studio-rail-toggle"
-          onClick={() => setRailOpen((open) => !open)}
-          aria-label={t("studio.nav.toggle")}
-          aria-expanded={railOpen}
-        >
-          <Icon name={railOpen ? "close" : "menu"} size={19} />
-        </button>
-
-        {railOpen && (
-          <button
-            type="button"
-            className="studio-rail-backdrop"
-            aria-label={t("studio.nav.toggle")}
-            onClick={() => setRailOpen(false)}
-          />
-        )}
-
+      <div className="ws">
         <StudioNav
           view={view}
-          onNavigate={goTo}
-          projectName={source?.name || null}
-          flowLabel={t(`transcribe.state.${shownState}`)}
-          flowState={shownState}
+          onNavigate={(next) => {
+            if (next === "import") setComposing(false);
+            goTo(next);
+          }}
           segmentCount={segmentCount}
           clipCount={clips.length}
+          busy={working}
           quota={quota}
-          onNewImport={openNewImport}
-          className={railOpen ? "open" : ""}
+          // A running job has to finish or be stopped first.
+          onNewImport={
+            (source || result) && !working ? openNewImport : undefined
+          }
         />
 
-        <div className="studio-main">
-          <header className="studio-hero" data-has-source={Boolean(source)}>
-            <div className="studio-hero-copy">
-              <span className="eyebrow">
-                <span className="eyebrow-dot" />
-                {t("dashboard.kicker")}
-              </span>
-              <h1>{t("dashboard.title")}</h1>
-              <p>{t("dashboard.subtitle")}</p>
+        <div
+          className="ws-body"
+          data-start={view === "import" && showConsole && history.length === 0}
+        >
+          <header className="ws-head">
+            <div>
+              <h1>{heading}</h1>
+              {subline && <p title={subline}>{subline}</p>}
             </div>
-            <div className="studio-hero-meta">
-              {source && (
-                <span className="studio-hero-source mono" title={source.name}>
-                  {source.name}
+            {source && !(view === "import" && composing) && view !== "settings" && (
+              <div className="ws-facts">
+                {duration > 0 && (
+                  <span className="mono">{formatTime(duration)}</span>
+                )}
+                <span className="flow-state" data-state={shownState} role="status">
+                  {t(`transcribe.state.${shownState}`)}
                 </span>
-              )}
-              <span className="studio-hero-fact">
-                <span>{t("studio.overview.statLength")}</span>
-                <strong className="mono">
-                  {duration > 0 ? formatTime(duration) : "00:00"}
-                </strong>
-              </span>
-              <span className="studio-hero-fact">
-                <span>{t("studio.overview.statSegments")}</span>
-                <strong className="mono">{segmentCount}</strong>
-              </span>
-              <span className="studio-hero-fact">
-                <span>{t("studio.overview.statClips")}</span>
-                <strong className="mono">{clips.length}</strong>
-              </span>
-            </div>
+              </div>
+            )}
           </header>
 
-          <div className="studio-content">
-            <div
-              className="studio-view"
-              data-active={view === "overview"}
-              style={viewStyle("overview")}
-            >
-              <div className="studio-panel">
-                <StudioOverview
-                  source={source}
-                  duration={duration}
-                  segmentCount={segmentCount}
-                  clips={clips}
-                  quota={quota}
-                  history={history}
-                  historyDays={HISTORY_DAYS}
-                  onOpenHistory={openHistory}
-                  onDeleteHistory={removeHistory}
-                  onClearHistory={removeAllHistory}
-                  onPick={openNewImport}
-                  onNavigate={goTo}
-                />
-              </div>
-            </div>
-
+          <div className="ws-content">
             <div
               className="studio-view"
               data-active={view === "import"}
               style={viewStyle("import")}
+              aria-busy={busy || extracting}
             >
-              <section
-                className="tool glass studio-panel"
-                aria-busy={busy || extracting}
-              >
-                <span className="panel-aurora" aria-hidden="true" />
-
-                <header className="tool-head">
-        <div className="tool-title">
-          <span className="tool-icon">
-            <Icon name="wand" size={21} />
-          </span>
-          <div>
-            <span className="eyebrow">{t("transcribe.kicker")}</span>
-            <h2>{t("transcribe.title")}</h2>
-            <p className="muted">{t("transcribe.subtitle")}</p>
-          </div>
-        </div>
-        <div className="head-badges">
-          <span className="flow-state" data-state={shownState} role="status">
-            {t(`transcribe.state.${shownState}`)}
-          </span>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => goTo("settings")}
-          >
-            <Icon name="settings" size={14} />
-            {t("transcribe.settings")}
-          </button>
-          <button
-            type="button"
-            className="btn ghost"
-            onClick={() => {
-              setForceRegenerate(true);
-              setRegenerateCount((c) => c + 1);
-            }}
-            disabled={!result}
-          >
-            <Icon name="rotate-ccw" size={14} />
-            {t("transcribe.regenerate")}
-          </button>
-        </div>
-      </header>
-
-      {quota && (
-        <div className="quota">
-          <div className="quota-row">
-            <span className="quota-label">
-              <Icon name="waveform" size={15} />
-              {t("transcribe.quota")}
-            </span>
-            <span className="mono">
-              {quota.unlimited ? (
-                t("studio.quotaUnlimited")
-              ) : (
-                <>
-                  {Math.round(quota.tokens_remaining)} {t("transcribe.tokens")}{" "}
-                  {t("transcribe.remaining")}
-                </>
+              {error && (
+                <div className="status error studio-alert" role="alert">
+                  <span>{error}</span>
+                  <button
+                    type="button"
+                    className="icon-btn studio-alert-close"
+                    onClick={() => setError("")}
+                    aria-label={t("studio.dismiss")}
+                    title={t("studio.dismiss")}
+                  >
+                    <Icon name="close" size={14} />
+                  </button>
+                </div>
               )}
-            </span>
-          </div>
-          <div
-            className="quota-bar"
-            role="progressbar"
-            aria-label={t("transcribe.quota")}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={usedPct}
-          >
-            <div style={{ width: `${usedPct}%` }} />
-          </div>
-          <div className="quota-foot">
-            <span>
-              {quota.unlimited
-                ? t("studio.settings.unlimitedHint")
-                : `${quota.highlight_remaining} ${t("highlights.quota")}`}
-            </span>
-            {!quota.unlimited && (
-              <span>
-                {t("transcribe.limit")} {Math.round(quota.tokens_limit)}{" "}
-                {t("transcribe.tokens")}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
 
-      {!source && (
-        <div className="upload-grid">
-          <div className="upload-main">
-            <button
-              type="button"
-              className="dropzone"
-              onClick={() => inputRef.current?.click()}
-            >
-              <span className="dropzone-orbit" aria-hidden="true">
-                <span className="dropzone-icon">
-                  <Icon name="upload" size={24} />
-                </span>
-              </span>
-              <span className="dropzone-title">{t("transcribe.choose")}</span>
-              <span className="muted dropzone-hint">
-                {t("transcribe.dropHint", { max: MAX_SOURCE_LABEL, maxMin })}
-              </span>
-              <span className="dropzone-cta">
-                {t("transcribe.browse")}
-                <Icon name="arrow" size={15} />
-              </span>
-            </button>
-
-            <div className="url-row">
-              <span className="url-icon">
-                <Icon name="globe" size={16} />
-              </span>
-              <input
-                className="trim-input"
-                placeholder={t("transcribe.urlPlaceholder")}
-                value={urlInput}
-                onChange={(e) => setUrlInput(e.target.value)}
-                aria-label={t("transcribe.urlPlaceholder")}
-              />
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={loadFromUrl}
-                disabled={
-                  flowState === "validating" ||
-                  flowState === "resolving" ||
-                  !urlInput.trim()
-                }
-              >
-                {flowState === "validating" || flowState === "resolving"
-                  ? t("transcribe.urlLoading")
-                  : t("transcribe.urlLoad")}
-              </button>
-            </div>
-            <p className="muted tiny url-note">{t("transcribe.urlNote")}</p>
-          </div>
-
-          <aside className="upload-aside">
-            <span className="eyebrow">{t("transcribe.nextTitle")}</span>
-            <ol className="mini-flow">
-              <li>
-                <span className="mini-flow-num">01</span>
-                <span>{t("transcribe.next1")}</span>
-              </li>
-              <li>
-                <span className="mini-flow-num">02</span>
-                <span>{t("transcribe.next2")}</span>
-              </li>
-              <li>
-                <span className="mini-flow-num">03</span>
-                <span>{t("transcribe.next3")}</span>
-              </li>
-            </ol>
-            <div className="privacy-note">
-              <Icon name="shield" size={16} />
-              <p>{t("transcribe.privacy")}</p>
-            </div>
-          </aside>
-        </div>
-      )}
-
-      <input
-        ref={inputRef}
-        type="file"
-        accept="audio/*,video/mp4,video/quicktime,video/webm,video/x-matroska"
-        hidden
-        onChange={onPick}
-      />
-
-      {busy && !result && !batch && (
-        <div className="processing-card" role="status">
-          <span className="spinner" />
-          <div>
-            <strong>{t("transcribe.processing")}</strong>
-            <span className="muted">{t("transcribe.processingHint")}</span>
-            <TimeLeft
-              seconds={(captureSeconds / 60) * rates.transcribe}
-              after={findSeconds}
-            />
-          </div>
-          <span className="processing-bars" aria-hidden="true">
-            {Array.from({ length: 9 }).map((_, i) => (
-              <i key={i} style={{ "--i": i } as React.CSSProperties} />
-            ))}
-          </span>
-        </div>
-      )}
-
-      {source && (
-        <div className="file-card">
-          <div className="file-meta">
-            <div className="file-title">
-              <span className="file-icon">
-                <Icon
-                  name={
-                    source.kind === "video"
-                      ? "film"
-                      : source.kind === "youtube"
-                        ? "youtube"
-                        : "waveform"
-                  }
-                  size={18}
-                />
-              </span>
-              <div>
-                <strong>{source.name}</strong>
-                <div className="muted mono">
-                  {source.kind === "youtube"
-                    ? `YouTube${source.author ? ` · ${source.author}` : ""}`
-                    : `${(source.size / 1024 / 1024).toFixed(2)} MB`}
-                  {duration > 0 && ` · ${formatTime(duration)}`}
-                  {source.kind === "video" && ` · ${t("transcribe.video")}`}
-                </div>
-              </div>
-            </div>
-            <button type="button" className="btn ghost" onClick={reset}>
-              <Icon name="close" size={14} />
-              {t("transcribe.reset")}
-            </button>
-          </div>
-
-          {source.kind === "youtube" && source.youtubeId ? (
-            <>
-              <YouTubePlayer
-                videoId={source.youtubeId}
-                title={source.name}
-                thumbnail={source.poster || null}
-                durationSeconds={source.durationSeconds || 0}
-                channelTitle={source.author}
-                embeddable={source.embeddable !== false}
-              />
-              <div className="rights-panel">
-                <p className="muted tiny yt-limit-note">
-                  {t("transcribe.ytLimitNote")}
-                </p>
-                {jobRange && !result && (
-                  <p className="job-estimate">
-                    <Icon name="clock" size={14} />
-                    {t("eta.total", { ...jobRange, count: clipCount })}
-                  </p>
-                )}
-                {ytEstimateSeconds > 0 && (
-                  <p className="muted tiny yt-limit-note">
-                    {t("transcribe.ytEstimate", {
-                      seconds: Math.round(ytEstimateSeconds),
-                    })}
-                  </p>
-                )}
-                <label className="rights-check">
-                  <input
-                    type="checkbox"
-                    checked={rightsConfirmed}
-                    onChange={(event) => {
-                      const checked = event.target.checked;
-                      setRightsConfirmed(checked);
-                      setError("");
-                      setFlowState(checked ? "sourceRequired" : "preview");
-                    }}
-                  />
-                  <span>{t("transcribe.ytRightsLabel")}</span>
-                </label>
-                <div className="tool-actions rights-actions">
-                  <button
-                    type="button"
-                    className="btn primary"
-                    disabled={
-                      !rightsConfirmed ||
-                      ytResolving ||
-                      extracting ||
-                      !!source.streamAudioUrl
-                    }
-                    onClick={useYouTubeLink}
-                  >
-                    <Icon name="youtube" size={15} />
-                    {ytResolving
-                      ? t("transcribe.ytResolving")
-                      : source.streamAudioUrl
-                        ? t("transcribe.ytLinkReady")
-                        : t("transcribe.ytUseLink")}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn ghost"
-                    disabled={!rightsConfirmed}
-                    onClick={() => sourceRef.current?.click()}
-                  >
-                    <Icon name="upload" size={15} />
-                    {t("transcribe.ytAttach")}
-                  </button>
-                  <span className="muted tiny">
-                    {t("transcribe.dropHint", { max: MAX_SOURCE_LABEL, maxMin })}
-                  </span>
-                  <input
-                    ref={sourceRef}
-                    type="file"
-                    accept="audio/*,video/mp4,video/quicktime,video/webm,video/x-matroska"
-                    hidden
-                    onChange={onAuthorizedPick}
+              {showConsole && (
+                <div className="ws-start">
+                  <div>
+                    <ImportConsole
+                      settings={genSettings}
+                      onSettings={setGenSettings}
+                      onFile={applyFile}
+                      onLink={(url) => void loadFromUrl(url)}
+                      link={urlInput}
+                      onLinkChange={setUrlInput}
+                      linkBusy={
+                        flowState === "validating" || flowState === "resolving"
+                      }
+                      hint={t("console.hint")}
+                    />
+                    <p className="ws-privacy">
+                      <Icon name="shield" size={15} />
+                      {t("transcribe.privacy")}
+                    </p>
+                    {source && composing && (
+                      <button
+                        type="button"
+                        className="btn ghost ws-back"
+                        onClick={() => setComposing(false)}
+                      >
+                        {t("studio.head.back")}
+                      </button>
+                    )}
+                  </div>
+                  <HistoryList
+                    history={history}
+                    days={HISTORY_DAYS}
+                    onOpen={openHistory}
+                    onDelete={removeHistory}
+                    onClear={removeAllHistory}
                   />
                 </div>
-              </div>
-              {/* Hidden player so clip previews can seek the resolved stream
-                  (audio-only resolution is common for live videos). */}
-              {source.streamVideoUrl ? (
-                <video
-                  ref={mediaRef as React.RefObject<HTMLVideoElement>}
-                  src={source.streamVideoUrl}
-                  preload="metadata"
-                  playsInline
-                  hidden
-                  onTimeUpdate={onTimeUpdate}
-                />
-              ) : source.streamAudioUrl ? (
-                <audio
-                  ref={mediaRef as React.RefObject<HTMLAudioElement>}
-                  src={source.streamAudioUrl}
-                  preload="metadata"
-                  hidden
-                  onTimeUpdate={onTimeUpdate}
-                />
-              ) : null}
-            </>
-          ) : source.url ? (
-            source.kind === "video" ? (
-              <video
-                ref={mediaRef as React.RefObject<HTMLVideoElement>}
-                src={source.url}
-                controls
-                playsInline
-                preload="metadata"
-                onLoadedMetadata={onMediaReady}
-                onTimeUpdate={onTimeUpdate}
-                onError={onMediaError}
-              />
-            ) : (
-              <audio
-                ref={mediaRef as React.RefObject<HTMLAudioElement>}
-                src={source.url}
-                controls
-                preload="metadata"
-                onLoadedMetadata={onMediaReady}
-                onTimeUpdate={onTimeUpdate}
-                onError={onMediaError}
-              />
-            )
-          ) : (
-            <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
-          )}
+              )}
 
-          {source.kind !== "youtube" && jobRange && !result && (
-            <p className="job-estimate">
-              <Icon name="clock" size={14} />
-              {t("eta.total", { ...jobRange, count: clipCount })}
-            </p>
-          )}
+              {source && (
+                // Kept in the page while composing: the player feeds the job.
+                <div className="ws-import" hidden={composing}>
+                  <div className="ws-media" data-kind={source.kind}>
+                    {source.kind === "youtube" && source.youtubeId ? (
+                      <>
+                        <YouTubePlayer
+                          videoId={source.youtubeId}
+                          title={source.name}
+                          thumbnail={source.poster || null}
+                          durationSeconds={source.durationSeconds || 0}
+                          channelTitle={source.author}
+                          embeddable={source.embeddable !== false}
+                        />
+                        <div className="rights-panel">
+                          <p className="muted tiny yt-limit-note">
+                            {t("transcribe.ytLimitNote")}
+                          </p>
+                          {jobRange && !result && (
+                            <p className="job-estimate">
+                              <Icon name="clock" size={14} />
+                              {t("eta.total", { ...jobRange, count: clipCount })}
+                            </p>
+                          )}
+                          {ytEstimateSeconds > 0 && (
+                            <p className="muted tiny yt-limit-note">
+                              {t("transcribe.ytEstimate", {
+                                seconds: Math.round(ytEstimateSeconds),
+                              })}
+                            </p>
+                          )}
+                          <label className="rights-check">
+                            <input
+                              type="checkbox"
+                              checked={rightsConfirmed}
+                              onChange={(event) => {
+                                const checked = event.target.checked;
+                                setRightsConfirmed(checked);
+                                setError("");
+                                setFlowState(checked ? "sourceRequired" : "preview");
+                              }}
+                            />
+                            <span>{t("transcribe.ytRightsLabel")}</span>
+                          </label>
+                          <div className="tool-actions rights-actions">
+                            <button
+                              type="button"
+                              className="btn primary"
+                              disabled={
+                                !rightsConfirmed ||
+                                ytResolving ||
+                                extracting ||
+                                !!source.streamAudioUrl
+                              }
+                              onClick={useYouTubeLink}
+                            >
+                              <Icon name="youtube" size={15} />
+                              {ytResolving
+                                ? t("transcribe.ytResolving")
+                                : source.streamAudioUrl
+                                  ? t("transcribe.ytLinkReady")
+                                  : t("transcribe.ytUseLink")}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost"
+                              disabled={!rightsConfirmed}
+                              onClick={() => sourceRef.current?.click()}
+                            >
+                              <Icon name="upload" size={15} />
+                              {t("transcribe.ytAttach")}
+                            </button>
+                            <input
+                              ref={sourceRef}
+                              type="file"
+                              accept="audio/*,video/mp4,video/quicktime,video/webm,video/x-matroska"
+                              hidden
+                              onChange={onAuthorizedPick}
+                            />
+                          </div>
+                        </div>
+                        {/* Hidden player so clip previews can seek the resolved stream
+                            (audio-only resolution is common for live videos). */}
+                        {source.streamVideoUrl ? (
+                          <video
+                            ref={mediaRef as React.RefObject<HTMLVideoElement>}
+                            src={source.streamVideoUrl}
+                            preload="metadata"
+                            playsInline
+                            hidden
+                            onTimeUpdate={onTimeUpdate}
+                          />
+                        ) : source.streamAudioUrl ? (
+                          <audio
+                            ref={mediaRef as React.RefObject<HTMLAudioElement>}
+                            src={source.streamAudioUrl}
+                            preload="metadata"
+                            hidden
+                            onTimeUpdate={onTimeUpdate}
+                          />
+                        ) : null}
+                      </>
+                    ) : source.url ? (
+                      source.kind === "video" ? (
+                        <video
+                          ref={mediaRef as React.RefObject<HTMLVideoElement>}
+                          src={source.url}
+                          controls
+                          playsInline
+                          preload="metadata"
+                          onLoadedMetadata={onMediaReady}
+                          onTimeUpdate={onTimeUpdate}
+                          onError={onMediaError}
+                        />
+                      ) : (
+                        <audio
+                          ref={mediaRef as React.RefObject<HTMLAudioElement>}
+                          src={source.url}
+                          controls
+                          preload="metadata"
+                          onLoadedMetadata={onMediaReady}
+                          onTimeUpdate={onTimeUpdate}
+                          onError={onMediaError}
+                        />
+                      )
+                    ) : (
+                      <p className="muted tiny">{t("transcribe.transcriptOnly")}</p>
+                    )}
 
-          {source.kind !== "youtube" && (
-            <div className="offset-row">
-              <label className="offset-field">
-                <span>{t("transcribe.startAt")}</span>
-                <input
-                  className="trim-input"
-                  value={startAtInput}
-                  onChange={(event) => setStartAtInput(event.target.value)}
-                  placeholder="0:00"
-                  inputMode="numeric"
-                  aria-label={t("transcribe.startAt")}
-                />
-              </label>
-              <button
-                type="button"
-                className="btn ghost"
-                onClick={reprocessFromOffset}
-                disabled={extracting || busy}
-              >
-                {t("transcribe.startAtApply")}
-              </button>
-              <span className="muted tiny">{t("transcribe.startAtHint")}</span>
-            </div>
-          )}
+                    <div className="ws-media-foot">
+                      <span className="mono">
+                        {source.kind === "youtube"
+                          ? `YouTube${source.author ? ` · ${source.author}` : ""}`
+                          : `${(source.size / 1024 / 1024).toFixed(1)} MB`}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={reset}
+                        disabled={Boolean(batch)}
+                      >
+                        <Icon name="close" size={14} />
+                        {t("transcribe.reset")}
+                      </button>
+                    </div>
+                  </div>
 
-          {duration > maxRequestSeconds + 1 && (
-            <div className="offset-row">
-              <button
-                type="button"
-                className="btn btn-glass"
-                onClick={() => void processWholeVideo()}
-                disabled={
-                  extracting ||
-                  busy ||
-                  (source.kind === "youtube" ? !rightsConfirmed : !source.url)
-                }
-                title={
-                  source.kind === "youtube" && !rightsConfirmed
-                    ? t("transcribe.ytRightsRequired")
-                    : undefined
-                }
-              >
-                <Icon name="wand" size={15} />
-                {t("transcribe.processAll", {
-                  count: Math.ceil(duration / Math.max(30, maxRequestSeconds)),
-                })}
-              </button>
-              <span className="muted tiny">{t("transcribe.processAllHint")}</span>
-            </div>
-          )}
+                  <aside className="ws-job">
+                    {(sourceReady || working || result) && (
+                      <JobStages
+                        stage={jobStage}
+                        running={working}
+                        failed={Boolean(error)}
+                        pct={
+                          batch
+                            ? batch.overall
+                            : extracting
+                              ? extractPct
+                              : undefined
+                        }
+                        seconds={jobSecondsLeft}
+                        after={jobSecondsAfter}
+                        detail={
+                          batch
+                            ? t("transcribe.batchWindow", {
+                                index: batch.index,
+                                total: batch.total,
+                                from: formatTimecode(batch.from),
+                                to: formatTimecode(batch.to),
+                              })
+                            : undefined
+                        }
+                        onStop={
+                          batch
+                            ? () => batchAbortRef.current?.abort()
+                            : undefined
+                        }
+                      />
+                    )}
 
-          {batch && (
-            <div className="extract">
-              <div className="quota-row">
-                <span>
-                  {t("transcribe.batchWindow", {
-                    index: batch.index,
-                    total: batch.total,
-                    from: formatTimecode(batch.from),
-                    to: formatTimecode(batch.to),
-                  })}
-                </span>
-                <span className="mono">{batch.overall}%</span>
-              </div>
-              <div
-                className="quota-bar"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={batch.overall}
-              >
-                <div style={{ width: `${Math.max(2, batch.overall)}%` }} />
-              </div>
-              <div className="quota-row">
-                <TimeLeft
-                  seconds={transcriptSeconds(
-                    duration,
-                    maxRequestSeconds,
-                    rates
-                  )}
-                  pct={batch.overall}
-                  after={findSeconds}
-                />
-                <span className="muted tiny">
-                  {batch.stage === "extracting"
-                    ? t("transcribe.extractingHint")
-                    : t("transcribe.batchTranscribing")}
-                </span>
-                <button
-                  type="button"
-                  className="btn ghost"
-                  onClick={() => batchAbortRef.current?.abort()}
-                >
-                  {t("transcribe.batchCancel")}
-                </button>
-              </div>
-            </div>
-          )}
+                    {jobRange && !result && (
+                      <p className="job-estimate">
+                        <Icon name="clock" size={14} />
+                        {t("eta.total", { ...jobRange, count: clipCount })}
+                      </p>
+                    )}
 
-          {extracting && (
-            <div className="extract">
-              <div className="quota-row">
-                <span>
-                  {source.kind === "audio"
-                    ? t("transcribe.preparing")
-                    : t("transcribe.extracting")}
-                </span>
-                <span className="mono">{Math.round(extractPct)}%</span>
-              </div>
-              <div
-                className="quota-bar"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(extractPct)}
-              >
-                <div style={{ width: `${Math.max(2, extractPct)}%` }} />
-              </div>
-              <TimeLeft
-                seconds={captureSeconds * rates.extract}
-                pct={extractPct}
-                after={(captureSeconds / 60) * rates.transcribe + findSeconds}
-              />
-              <span className="muted tiny">
-                {t("transcribe.extractingHint")}
-              </span>
-            </div>
-          )}
+                    {result && !findingClips && (
+                      <button
+                        type="button"
+                        className="btn btn-primary ws-next"
+                        onClick={() => goTo("highlights")}
+                      >
+                        {t("studio.head.openClips")}
+                        <Icon name="arrow" size={16} />
+                      </button>
+                    )}
 
-          {(source.kind !== "youtube" || !!upload) &&
-            (!result || !!error) &&
-            !busy && (
-            <div className="tool-actions file-actions">
-              <button
-                type="button"
-                className="btn primary"
-                onClick={transcribe}
-                disabled={extracting || !upload || duration <= 0}
-              >
-                {t("transcribe.start")}
-                <Icon name="sparkles" size={16} />
-              </button>
-              <span className="muted">{actionHint}</span>
-            </div>
-          )}
-        </div>
-      )}
+                    {sourceReady && (!result || !!error) && !working && (
+                      <button
+                        type="button"
+                        className="btn btn-primary ws-next"
+                        onClick={transcribe}
+                        disabled={!upload || duration <= 0}
+                      >
+                        {t("transcribe.start")}
+                        <Icon name="sparkles" size={16} />
+                      </button>
+                    )}
 
-      {error && (
-        <div className="status error studio-alert" role="alert">
-          <span>{error}</span>
-          <button
-            type="button"
-            className="icon-btn studio-alert-close"
-            onClick={() => setError("")}
-            aria-label={t("studio.dismiss")}
-            title={t("studio.dismiss")}
-          >
-            <Icon name="close" size={14} />
-          </button>
-        </div>
-      )}
+                    {(source.kind !== "youtube" ||
+                      duration > maxRequestSeconds + 1) && (
+                      <details className="ws-more">
+                        <summary>
+                          {t("studio.head.otherPart")}
+                          <Icon name="chevron-down" size={15} />
+                        </summary>
+                        {source.kind !== "youtube" && (
+                          <div className="offset-row">
+                            <label className="offset-field">
+                              <span>{t("transcribe.startAt")}</span>
+                              <input
+                                className="trim-input"
+                                value={startAtInput}
+                                onChange={(event) =>
+                                  setStartAtInput(event.target.value)
+                                }
+                                placeholder="0:00"
+                                inputMode="numeric"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="btn ghost"
+                              onClick={reprocessFromOffset}
+                              disabled={extracting || busy}
+                            >
+                              {t("transcribe.startAtApply")}
+                            </button>
+                            <span className="muted tiny">
+                              {t("transcribe.startAtHint")}
+                            </span>
+                          </div>
+                        )}
+                        {duration > maxRequestSeconds + 1 && (
+                          <div className="offset-row">
+                            <button
+                              type="button"
+                              className="btn btn-glass"
+                              onClick={() => void processWholeVideo()}
+                              disabled={
+                                extracting ||
+                                busy ||
+                                (source.kind === "youtube"
+                                  ? !rightsConfirmed
+                                  : !source.url)
+                              }
+                              title={
+                                source.kind === "youtube" && !rightsConfirmed
+                                  ? t("transcribe.ytRightsRequired")
+                                  : undefined
+                              }
+                            >
+                              <Icon name="wand" size={15} />
+                              {t("transcribe.processAll", {
+                                count: Math.ceil(
+                                  duration / Math.max(30, maxRequestSeconds)
+                                ),
+                              })}
+                            </button>
+                            <span className="muted tiny">
+                              {t("transcribe.processAllHint")}
+                            </span>
+                          </div>
+                        )}
+                      </details>
+                    )}
 
-      {source && (
-        <p className="muted tiny studio-footnote">{t("transcribe.privacy")}</p>
-      )}
-              </section>
+                    {working && (
+                      <p className="muted tiny">{t("transcribe.extractingHint")}</p>
+                    )}
+                  </aside>
+                </div>
+              )}
             </div>
 
             <div

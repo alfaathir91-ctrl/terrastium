@@ -5,7 +5,6 @@ import Icon from "./Icon";
 import { useLanguage } from "../hooks/useLanguage";
 import { useTheme } from "../hooks/useTheme";
 import { useAuth } from "../hooks/useAuth";
-import { queueVideoImport } from "../lib/importQueue";
 import { prefersReducedMotion, useSlidingIndicator } from "./fx";
 
 type Props = {
@@ -13,9 +12,8 @@ type Props = {
 };
 
 const LINKS = [
-  { href: "#product", key: "nav.product" },
-  { href: "#features", key: "nav.features" },
   { href: "#how", key: "nav.how" },
+  { href: "#features", key: "nav.features" },
   { href: "#pricing", key: "nav.pricing" },
   { href: "#faq", key: "nav.faq" },
 ];
@@ -28,7 +26,6 @@ export default function Nav({ variant = "landing" }: Props) {
   const [progress, setProgress] = React.useState(0);
   const [active, setActive] = React.useState("");
   const [open, setOpen] = React.useState(false);
-  const [videoLink, setVideoLink] = React.useState("");
   const headerRef = React.useRef<HTMLElement | null>(null);
   const linksRef = useSlidingIndicator<HTMLElement>(
     "a.is-active",
@@ -71,14 +68,6 @@ export default function Nav({ variant = "landing" }: Props) {
       .catch(() => {
         // The theme already changed; only the animation was skipped.
       });
-  }
-
-  function submitVideoLink(event: React.FormEvent) {
-    event.preventDefault();
-    const value = videoLink.trim();
-    if (!value) return;
-    queueVideoImport(value);
-    window.location.href = "/dashboard";
   }
 
   React.useEffect(() => {
@@ -139,8 +128,6 @@ export default function Nav({ variant = "landing" }: Props) {
     };
   }, [open]);
 
-  const prefix = variant === "app" ? "/" : "";
-
   return (
     <>
       {variant === "landing" && (
@@ -151,7 +138,7 @@ export default function Nav({ variant = "landing" }: Props) {
         />
       )}
       {variant === "landing" && (
-        <a className="skip-link" href="#product">
+        <a className="skip-link" href="#how">
           {t("nav.skip")}
         </a>
       )}
@@ -178,34 +165,12 @@ export default function Nav({ variant = "landing" }: Props) {
               ))}
             </nav>
           ) : (
-            <span className="nav-context">
-              <span className="nav-context-dot" />
-              {t("nav.studio")}
-            </span>
+            <div className="nav-tabs-slot" id="studio-tabs-slot" />
           )}
 
           <div className="nav-actions">
-            {variant === "landing" && (
-              <form className="nav-import" onSubmit={submitVideoLink}>
-                <Icon name="youtube" size={15} />
-                <input
-                  type="url"
-                  value={videoLink}
-                  onChange={(event) => setVideoLink(event.target.value)}
-                  placeholder={t("nav.videoLinkPlaceholder")}
-                  aria-label={t("nav.videoLink")}
-                  autoComplete="off"
-                  inputMode="url"
-                  spellCheck={false}
-                />
-                <button
-                  type="submit"
-                  aria-label={t("nav.import")}
-                  disabled={!videoLink.trim()}
-                >
-                  <Icon name="arrow" size={14} />
-                </button>
-              </form>
+            {variant === "app" && (
+              <div className="nav-actions-slot" id="studio-actions-slot" />
             )}
             {!authLoading &&
               (user ? (
@@ -274,6 +239,7 @@ export default function Nav({ variant = "landing" }: Props) {
               </a>
             )}
 
+            {variant === "landing" && (
             <button
               type="button"
               className="icon-btn nav-toggle"
@@ -284,36 +250,15 @@ export default function Nav({ variant = "landing" }: Props) {
             >
               <Icon name={open ? "close" : "menu"} size={19} />
             </button>
+            )}
           </div>
         </div>
 
         {open && (
           <div className="mobile-menu" id="primary-menu">
-            {variant === "landing" && (
-              <form className="nav-import nav-import-mobile" onSubmit={submitVideoLink}>
-                <Icon name="youtube" size={15} />
-                <input
-                  type="url"
-                  value={videoLink}
-                  onChange={(event) => setVideoLink(event.target.value)}
-                  placeholder={t("nav.videoLinkPlaceholder")}
-                  aria-label={t("nav.videoLink")}
-                  autoComplete="off"
-                  inputMode="url"
-                  spellCheck={false}
-                />
-                <button
-                  type="submit"
-                  aria-label={t("nav.import")}
-                  disabled={!videoLink.trim()}
-                >
-                  <Icon name="arrow" size={14} />
-                </button>
-              </form>
-            )}
             {LINKS.map((link) => (
               <a
-                href={`${prefix}${link.href}`}
+                href={link.href}
                 key={link.key}
                 className={active === link.href ? "is-active" : ""}
                 aria-current={active === link.href ? "location" : undefined}

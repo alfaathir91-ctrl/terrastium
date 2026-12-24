@@ -8,6 +8,7 @@ import Login from "./components/Login";
 import { useAuth } from "./hooks/useAuth";
 import { useLanguage } from "./hooks/useLanguage";
 import { usePointerGlow } from "./components/fx";
+import { useAppPath } from "./lib/appRoute";
 
 function AuthGate() {
   const { loading, user } = useAuth();
@@ -39,7 +40,7 @@ function RequireAuth({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   usePointerGlow();
-  const path = window.location.pathname.replace(/\/+$/, "") || "/";
+  const path = useAppPath();
   const isDashboard = path === "/dashboard";
   const isLogin = path === "/login";
 

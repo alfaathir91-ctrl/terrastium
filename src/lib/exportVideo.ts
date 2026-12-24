@@ -4397,9 +4397,10 @@ export function drawCaptionPreview(
   // own maxLines and yPosition so the sample matches the real style.
   const preset = DEFAULT_CAPTION_OPTIONS[style] || DEFAULT_CAPTION_OPTIONS.clean;
   const previewFontSize = 26;
-  const scale = previewFontSize / preset.fontSize;
+  // drawCaption scales these again for the canvas size, so undo that here.
+  const scale = (previewFontSize * 720) / Math.min(w, h) / preset.fontSize;
   drawCaption(ctx, text, style, w, h, 0, keywords, {
-    fontSize: previewFontSize,
+    fontSize: preset.fontSize * scale,
     strokeWidth: preset.strokeWidth * scale,
     letterSpacing: preset.letterSpacing * scale,
     shadowBlur: preset.shadowBlur * scale,
@@ -4416,6 +4417,29 @@ export function drawCaptionPreview(
         ? undefined
         : preset.lineBackgroundRadius * scale,
   });
+}
+
+/** Draws one caption at export size on a transparent canvas. */
+export function drawCaptionFrame(
+  canvas: HTMLCanvasElement,
+  style: CaptionStyle,
+  text: string,
+  keywords: string[] = [],
+  activeWordIndex: number | null = null
+) {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!text.trim()) return;
+  drawCaption(
+    ctx,
+    text,
+    style,
+    canvas.width,
+    canvas.height,
+    activeWordIndex,
+    keywords
+  );
 }
 
 /**

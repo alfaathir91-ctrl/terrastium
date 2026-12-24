@@ -141,7 +141,7 @@ export function useSlidingIndicator<T extends HTMLElement>(
 }
 
 const GLOW_TARGETS =
-  ".bento-card, .pricing-card, .faq-item, .overview-stat, .overview-start, .clip-card, .settings-card, .dropzone, .login-card";
+  ".bento-card, .pricing-card, .faq-item, .clip-card, .settings-card, .dropzone, .login-card";
 
 /** One delegated listener that feeds the pointer position to spotlight cards. */
 export function usePointerGlow() {

@@ -1,6 +1,5 @@
 {
   "nav": {
-    "home": "Beranda",
     "dashboard": "Dashboard",
     "theme": "Tema",
     "product": "Produk",
@@ -8,14 +7,9 @@
     "how": "Cara kerja",
     "pricing": "Harga",
     "faq": "FAQ",
-    "studio": "Studio",
-    "openStudio": "Buka studio",
-    "backHome": "Kembali ke beranda",
     "openMenu": "Buka menu",
     "closeMenu": "Tutup menu",
     "videoLink": "Link video",
-    "videoLinkPlaceholder": "Tempel link YouTube…",
-    "import": "Impor video",
     "freeSignup": "Mulai gratis",
     "skip": "Lewati ke konten"
   },
@@ -41,48 +35,23 @@
   },
   "landing": {
     "hero": {
-      "eyebrow": "Studio klip AI",
       "titleA": "Satu video panjang.",
       "titleB": "Sebulan konten pendek.",
       "subtitle": "Terrastium menemukan momen yang benar-benar ditonton, memotongnya ke 9:16, dan menyiapkannya untuk posting.",
-      "cta": "Buat klip pertama",
       "ctaSecondary": "Lihat cara kerjanya",
-      "demoLabel": "PRATINJAU KLIP LANGSUNG",
-      "demoCut": "Potongan sadar konteks",
+      "floatHook": "Hook terdeteksi",
+      "demoPrivate": "Diproses di browser Anda",
+      "micro": "Gratis selama akses awal · Tanpa kartu kredit",
+      "fact1": "Video tetap di browser Anda",
+      "fact2": "Tanpa watermark",
+      "fact3": "Gratis selama akses awal",
       "demoCaption1": "Bangun 15 menit lebih awal.",
       "demoCaption2": "Jangan sentuh ponsel.",
       "demoCaption3": "Itu seluruh ritualnya.",
-      "demoCaption4": "Perubahan kecil. Hari lebih tenang.",
-      "floatHook": "Hook terdeteksi",
-      "floatHookBody": "setup + payoff tetap utuh",
-      "demoReady": "9:16 siap",
-      "demoReadyBody": "sudah pas untuk semua feed",
-      "demoPrivate": "Diproses di browser Anda",
-      "linkPlaceholder": "Tempel link YouTube untuk mulai…",
-      "linkCta": "Buat klip",
-      "micro": "Gratis selama akses awal · Tanpa kartu kredit",
-      "stickyText": "Klip berikutnya sudah ada di rekaman Anda.",
-      "stickyClose": "Tutup"
-    },
-    "ticker": {
-      "label": "COCOK UNTUK",
-      "item1": "Podcast",
-      "item2": "Webinar",
-      "item3": "Wawancara",
-      "item4": "Video kursus",
-      "item5": "Live streaming",
-      "item6": "YouTube"
+      "demoCaption4": "Perubahan kecil. Hari lebih tenang."
     },
     "promise": {
-      "eyebrow": "PERGESERAN",
-      "title": "Berhenti menggeser timeline. Mulai posting.",
-      "body": "Klip terbaik sudah ada di dalam rekaman Anda. Terrastium mendengarkan hook, payoff, dan ending yang bersih — lalu memberi Anda klip yang siap dipublikasikan.",
-      "point1": "Potongan sadar konteks, bukan asal potong",
-      "point2": "Hook dan caption sudah termasuk",
-      "point3": "Ekspor vertikal langsung dari browser",
       "longLabel": "01:12:40 REKAMAN MENTAH",
-      "raw": "MENTAH",
-      "ready": "siap",
       "clip1": "Aturan 5 menit",
       "clip2": "Yang tidak pernah diceritakan",
       "clip3": "Satu kebiasaan, 30 hari"
@@ -104,12 +73,11 @@
       "settingsBody": "Pilih durasi klip, rasio aspek, dan gaya caption sebelum AI membuat klip."
     },
     "process": {
-      "eyebrow": "CARA KERJA",
-      "title": "Dari rekaman mentah jadi siap posting.",
+      "title": "Rekaman panjang masuk, klip pendek keluar.",
       "body": "Tiga langkah, satu tab.",
       "stepLabel": "LANGKAH",
       "step1": "Masukkan video Anda",
-      "step1Body": "Upload file atau tempel URL media langsung. Video tetap lokal; hanya audio yang dikirim ke AI.",
+      "step1Body": "Taruh file atau tempel link. Video tetap di perangkat Anda; hanya audionya yang dikirim ke AI.",
       "step2": "AI menemukan momennya",
       "step2Body": "Terrastium mendengarkan hook, angka, emosi, dan batas topik yang bersih. Anda dapat klip yang berdiri sendiri.",
       "step3": "Poles gaya dan ekspor",
@@ -118,15 +86,7 @@
       "visual2": "Memotong momen terkuat",
       "visual3": "Merender 9:16"
     },
-    "showcase": {
-      "eyebrow": "MOMEN DALAM GERAK",
-      "title": "Setiap frame adalah peluang menghentikan scroll.",
-      "body": "Dinding momen kreator. Terrastium menemukan potongan yang layak ditonton, membingkainya untuk vertikal, dan menyiapkannya untuk posting.",
-      "cta": "Buat klip dari rekaman Anda",
-      "credit": "Foto via"
-    },
     "pricing": {
-      "eyebrow": "HARGA",
       "title": "Satu paket. Seluruh studio.",
       "body": "Terrastium gratis selama akses awal. Tanpa kartu, tanpa checkout, tanpa tingkatan yang harus dibandingkan.",
       "freeName": "Free",
@@ -134,55 +94,40 @@
       "freePeriod": "selama akses awal",
       "freeBadge": "Akses awal",
       "freeTagline": "Studio lengkap untuk semua kreator",
+      "ctaFree": "Mulai gratis",
+      "noCard": "Tanpa kartu",
+      "costHint": "Biaya token: transkripsi ≈ 1 token per 10 detik audio · highlights 5 + 1 per klip.",
       "freeF1": "150 token setiap hari",
       "freeF2": "±25 menit transkripsi per hari",
       "freeF3": "Transkripsi, highlights & ekspor",
-      "freeF4": "Semua gaya caption + unduhan transkrip (.txt/.srt/.vtt)",
-      "ctaFree": "Mulai gratis",
-      "noCard": "Tanpa kartu",
-      "costHint": "Biaya token: transkripsi ≈ 1 token per 10 detik audio · highlights 5 + 1 per klip."
+      "freeF4": "Semua gaya caption + unduhan transkrip (.txt/.srt/.vtt)"
     },
     "faq": {
-      "eyebrow": "FAQ",
       "title": "Pertanyaan bagus, jawaban jujur.",
       "body": "Jawaban singkat untuk pertanyaan yang muncul sebelum klip pertama.",
       "q1": "Apakah video saya disimpan?",
       "a1": "Tidak. Video diproses di browser Anda. Hanya audio hasil ekstraksi yang dikirim untuk transkripsi, dan Terrastium tidak menyimpan medianya.",
       "q2": "Apa saja yang bisa diunggah?",
-      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM. File maksimal 8 GB; transkripsi memproses maksimal 5 menit audio per proses, dari titik mulai yang Anda pilih.",
+      "a2": "MP3, WAV, M4A, OGG, MP4, MOV, dan WebM, maksimal 8 GB. Rekaman panjang diproses per bagian 5 menit sampai habis, selama token harian Anda mencukupi.",
       "q3": "Perlu pengalaman editing?",
       "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline.",
       "q4": "Bagaimana token bekerja?",
       "a4": "Setiap proses AI memakai token dari saldo harian Anda: 1 token per 10 detik transkripsi, plus 5 token dan 1 per klip untuk highlights. Saldo harian 150 token dan diatur ulang pukul 00:00 UTC."
     },
     "cta": {
-      "eyebrow": "KLIP BERIKUTNYA SUDAH ADA DI SANA",
       "title": "Upload sekali. Posting sepanjang minggu.",
       "body": "Buka studio dan ubah rekaman berikutnya menjadi klip yang layak ditonton.",
       "button": "Buka studio"
     },
-    "clips": {
-      "eyebrow": "Contoh hasil",
-      "title": "Klip yang terlihat diedit, bukan digenerate.",
-      "body": "Setiap potongan menjaga pembicara tetap di frame, caption terbaca, dan hook tetap utuh.",
-      "caption1": "Kebanyakan orang berhenti di hari pertama yang berat.",
-      "caption2": "Aturan 1% lebih cepat berkembang daripada motivasi.",
-      "caption3": "Ini yang tidak pernah diceritakan soal konsistensi.",
-      "score": "virality",
-      "follow": "ikuti pembicara",
-      "ready": "siap posting"
-    },
     "tracking": {
-      "eyebrow": "Pembicara aktif",
       "title": "Kamera mengikuti siapa yang sedang bicara.",
-      "body": "Deteksi multi-wajah menilai gerak mulut tiap frame, menyimpan memori satu detik, dan menggeser crop dengan halus, bukan meloncat.",
-      "point1": "Setiap wajah dinilai, frame demi frame",
-      "point2": "Crop halus dengan hysteresis",
-      "point3": "Melacak beberapa pembicara dalam satu frame",
-      "hud": "PEMBICARA AKTIF · 02",
-      "line1": "Jadi hal pertama yang saya ubah adalah…",
-      "line2": "…cara saya mengukur kemajuan.",
-      "line3": "Dan itu membuat sisanya lebih mudah."
+      "body": "Saat ada beberapa orang di layar, bingkai bergeser halus ke orang yang sedang bicara.",
+      "hud": "PEMBICARA AKTIF · 02"
+    },
+    "captions": {
+      "title": "Caption yang bisa dinilai sebelum diekspor",
+      "body": "Pilih gayanya. Pratinjau ini memakai kode gambar yang sama dengan klip jadinya.",
+      "sample": "Posting tiap hari"
     }
   },
   "transcribe": {
@@ -301,9 +246,7 @@
     "exportSeconds": "Ekspor butuh sekitar {n} detik."
   },
   "highlights": {
-    "eyebrow": "EDIT AI",
-    "title": "Klip yang disarankan",
-    "hint": "AI memilih momen terkuat dari video Anda.",
+    "title": "Belum ada klip",
     "button": "Cari klip",
     "finding": "Menyusun klip…",
     "regenerate": "Buat ulang",
@@ -313,13 +256,11 @@
     "empty": "Belum ada momen kuat. Coba klip yang lebih panjang.",
     "error": "Gagal membuat klip. Silakan coba lagi.",
     "errorQuota": "Kuota token harian habis. Kuota diisi ulang pukul 07.00 WIB.",
-    "quota": "token tersisa hari ini",
     "preview": "Pratinjau",
     "copyHook": "Salin hook",
     "copied": "Tersalin!",
     "copy": "Salin",
     "reason": "Alasan",
-    "subScores": "Rincian AI",
     "subScore": {
       "hook": "Pembuka",
       "flow": "Alur",
@@ -336,27 +277,16 @@
       "weaknesses": "Risiko",
       "confidence": "Keyakinan AI {value}%"
     },
-    "virality": "Potensi viral",
-    "viralityScale": "Skor viral 1–100",
     "viralityHint": "Estimasi potensi hook dari sinyal audio dan teks. Bukan jaminan jumlah tayangan.",
-    "band": {
-      "low": "Rendah",
-      "mid": "Cukup",
-      "high": "Kuat",
-      "top": "Istimewa"
-    },
     "suggestionTitle": "Saran caption & hashtag",
     "suggestionHint": "Disusun dari hook dan kata kunci klip ini.",
     "copyHashtags": "Salin hashtag",
     "copyPost": "Salin postingan",
-    "keywords": "Kata kunci",
-    "selected": "terpilih",
     "selectAll": "Pilih semua",
     "selectNone": "Batal pilih",
     "selectClip": "Pilih klip {n}",
-    "exportSelected": "Ekspor yang dipilih",
     "clipCount": "Jumlah klip",
-    "sort": "Urutkan klip",
+    "sort": "Urutkan",
     "sortAi": "Urutan AI",
     "sortScore": "Viralitas",
     "sortTime": "Timeline",
@@ -380,8 +310,8 @@
       "arc": "alur cerita utuh"
     },
     "exportAll": "Ekspor semua ({n})",
-    "watchAt": "YouTube {time}",
-    "unread": "AI belum membaca {n} dari {total} bagian video ini. Klik Buat ulang untuk mencoba lagi."
+    "unread": "AI belum membaca {n} dari {total} bagian video ini. Klik Buat ulang untuk mencoba lagi.",
+    "exportCount": "Ekspor {n} terpilih"
   },
   "preview": {
     "title": "Pratinjau klip",
@@ -410,7 +340,17 @@
     "hint.four": "Empat pembicara dalam grid 2x2.",
     "hint.screenshare": "Layar tetap fokus dengan pembicara di bubble.",
     "hint.gameplay": "Gameplay di atas, close-up facecam di bawah.",
-    "hint.bubble": "Frame memenuhi klip dengan pembicara di bubble kecil."
+    "hint.bubble": "Frame memenuhi klip dengan pembicara di bubble kecil.",
+    "hint": {
+      "fill": "Satu pembicara memenuhi frame, mengikuti wajah.",
+      "fit": "Seluruh frame terlihat di atas latar buram.",
+      "split": "Dua pembicara, satu panel masing-masing.",
+      "three": "Tiga pembicara dalam tiga panel.",
+      "four": "Empat pembicara dalam grid 2x2.",
+      "screenshare": "Layar tetap fokus dengan pembicara di bubble.",
+      "gameplay": "Gameplay di atas, close-up facecam di bawah.",
+      "bubble": "Frame memenuhi klip dengan pembicara di bubble kecil."
+    }
   },
   "export": {
     "clipButton": "Ekspor klip",
@@ -486,6 +426,7 @@
     "note": "Biarkan tab ini terbuka sampai selesai.",
     "done": "Ekspor selesai — cek pratinjaunya, lalu unduh.",
     "start": "Mulai ekspor",
+    "startAgain": "Ekspor ulang",
     "again": "Unduh lagi",
     "download": "Unduh klip",
     "downloadMulti": "Unduh video",
@@ -542,7 +483,13 @@
     "startOver": "Ubah pengaturan & ekspor ulang",
     "stop": "Hentikan",
     "copyFailed": "Browser menolak menyalin teks.",
-    "noMp4": "Browser ini tidak bisa membuat MP4, jadi hasilnya WebM. Untuk MP4, pakai Chrome atau Edge di komputer."
+    "noMp4": "Browser ini tidak bisa membuat MP4, jadi hasilnya WebM. Untuk MP4, pakai Chrome atau Edge di komputer.",
+    "tab": {
+      "style": "Caption",
+      "cut": "Potong & teks",
+      "output": "Hasil"
+    },
+    "liveHint": "Pratinjau cepat. Pelacakan pembicara, potongan rapi, dan efek ditambahkan saat ekspor."
   },
   "genSettings": {
     "title": "Pengaturan klip",
@@ -611,53 +558,21 @@
       "project": "Proyek",
       "untitled": "Proyek tanpa judul",
       "overview": "Ringkasan",
-      "import": "Impor",
+      "import": "Video",
       "transcript": "Transkrip",
-      "highlights": "Highlights",
+      "highlights": "Klip",
       "settings": "Pengaturan",
       "quota": "Token harian",
-      "newImport": "Impor baru",
+      "newImport": "Video baru",
       "replaceSource": "Ganti sumber",
       "ofLimit": "dari batas {limit} token",
-      "highlightsLeft": "{count} token tersisa"
+      "highlightsLeft": "{count} token tersisa",
+      "tokens": "token"
     },
     "overview": {
-      "kickerActive": "PROYEK SIAP",
-      "kicker": "PROYEK BARU",
-      "startKickerActive": "PROYEK SIAP",
-      "startKicker": "PROYEK BARU",
-      "startTitleActive": "Rekaman Anda sudah siap",
-      "startTitle": "Mulai proyek baru",
-      "startBodyActive": "AI telah memproses audio Anda. Lompat ke transkrip atau highlights.",
-      "startBody": "Unggah video atau audio, atau tempel link YouTube. Terrastium mengekstrak audio, mentranskripsikannya, dan menemukan klip terbaik.",
-      "upload": "Unggah file",
-      "link": "Tempel link",
-      "pipeline": "Alur kerja",
-      "pipelineHint": "Setiap langkah membuka langkah berikutnya. Klik untuk lompat.",
-      "step1": "Impor",
-      "step1Body": "Menunggu file atau link",
-      "step2": "Transkrip",
-      "step2Body": "Transkripsi untuk membuka highlights",
-      "step2Done": "{count} segmen siap",
-      "step3": "Highlights",
-      "step3Body": "Buat klip dari transkrip",
-      "step3Done": "{count} klip dibuat",
-      "statLength": "Durasi",
-      "statSegments": "Segmen",
-      "statClips": "Klip",
-      "statQuota": "Sisa kuota",
-      "statEmpty": "—",
-      "statSegmentsMeta": "tertranskripsi",
-      "statClipsMeta": "siap ekspor",
-      "statQuotaMeta": "{count} token tersisa",
-      "statQuotaMetaUnlimited": "Tanpa batas untuk sekarang",
-      "recent": "Klip terbaru",
-      "recentHint": "Pilihan teratas dari proyek ini",
-      "openHighlights": "Buka highlights",
-      "virality": "Viral {score}",
-      "noClips": "Belum ada klip",
-      "noClipsHint": "Transkripsikan rekaman Anda untuk membuat klip",
-      "openImport": "Impor file"
+      "step2Body": "Masukkan video, lalu transkripnya muncul di sini.",
+      "step3Body": "Masukkan video, lalu momen terbaiknya muncul di sini.",
+      "openImport": "Pilih video"
     },
     "transcript": {
       "label": "Transkrip",
@@ -679,7 +594,7 @@
       "factSegments": "Segmen",
       "hint": "Klik segmen untuk pratinjau dari titik itu",
       "goImport": "Impor video",
-      "continue": "Lanjut ke highlights"
+      "continue": "Lanjut ke klip"
     },
     "history": {
       "title": "Riwayat",
@@ -738,6 +653,42 @@
       "ofLimit": "dari batas {limit} token",
       "saveHint": "Gaya caption dan aspek berlaku langsung saat ekspor.",
       "saveRegenHint": "Jumlah klip atau fokus berubah — klip akan dibuat ulang saat disimpan."
+    },
+    "head": {
+      "start": "Mulai dari satu video",
+      "startBody": "Pilih klip yang diinginkan, lalu masukkan videonya. Sisanya berjalan sendiri.",
+      "project": "Video Anda",
+      "clips": "{count} klip",
+      "clipsEmpty": "Klip",
+      "settingsBody": "Dipakai untuk klip dan ekspor berikutnya.",
+      "back": "Kembali ke video sekarang",
+      "openClips": "Buka klip",
+      "otherPart": "Proses bagian lain"
     }
+  },
+  "console": {
+    "drop": "Taruh video Anda di sini",
+    "release": "Lepaskan untuk mulai",
+    "pick": "Pilih video",
+    "signIn": "Masuk untuk mengunggah",
+    "signInHint": "Masuk dulu, lalu taruh videonya. Pengaturan klip di bawah tetap tersimpan.",
+    "hint": "MP4, MOV, WebM, MP3, atau WAV, maksimal 8 GB",
+    "linkPlaceholder": "Atau tempel link YouTube",
+    "linkCta": "Buat klip",
+    "focus": "Fokus",
+    "focusPlaceholder": "Tips, cerita lucu…",
+    "aspect": {
+      "9x16": "Vertikal 9:16",
+      "1x1": "Persegi 1:1",
+      "16x9": "Lebar 16:9"
+    }
+  },
+  "stages": {
+    "audio": "Menyiapkan audio",
+    "audioBody": "Diambil dari video di browser ini",
+    "transcribe": "Menulis transkrip",
+    "transcribeBody": "AI mengubah ucapan menjadi teks",
+    "clips": "Memilih momen terbaik",
+    "clipsBody": "AI membaca transkrip dan menilai setiap klip"
   }
 }
