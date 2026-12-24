@@ -806,7 +806,7 @@ function splitIntoSentences(segments, options = {}) {
 var MAX_AUDIO_SECONDS = 300;
 var MAX_AUDIO_BYTES = 5 * 1024 * 1024;
 var MIN_CLIP_SCORE = 35;
-var PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 };
+var PLAN_TOKEN_LIMITS = { free: 250, ultra: 500 };
 var UNLIMITED_TOKENS = false;
 function signupsOpen(env) {
   return String(env?.SIGNUPS_OPEN || "") === "true";
@@ -1515,9 +1515,13 @@ function planOf(row) {
 }
 async function planForUser(env, sub) {
   try {
-    return planOf(await userBy(env, "sub", sub));
+    const row = await userBy(env, "sub", sub);
+    return {
+      plan: planOf(row),
+      unlimited: UNLIMITED_TOKENS || row?.role === "admin"
+    };
   } catch {
-    return "free";
+    return { plan: "free", unlimited: UNLIMITED_TOKENS };
   }
 }
 async function tokenUsageForDay(env, day, sub) {
@@ -3002,10 +3006,10 @@ async function handle(request, env, _ctx) {
           400
         );
       }
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, todayUTC(), session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
-      if (usage.tokens + 1 > tokenLimitFor(plan)) {
+      if (usage.tokens + 1 > tokenLimitFor(plan, unlimited)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -3589,15 +3593,15 @@ async function handle(request, env, _ctx) {
       const session = await requireSession(request, env);
       if (!session) return unauthorized();
       const day = todayUTC();
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      const tokensRemaining = UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens);
+      const tokensRemaining = unlimited ? tokensLimit : Math.max(0, tokensLimit - usage.tokens);
       return json({
         day,
         plan,
-        unlimited: UNLIMITED_TOKENS,
+        unlimited,
         tokens_limit: tokensLimit,
         tokens_used: usage.tokens,
         tokens_remaining: tokensRemaining,
@@ -3636,13 +3640,13 @@ async function handle(request, env, _ctx) {
         );
       }
       const day = todayUTC();
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) {
         return json({ error: "Database unavailable." }, 503);
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      if (usage.tokens + transcribeTokens(duration) > tokenLimitFor(plan)) {
+      if (usage.tokens + transcribeTokens(duration) > tokenLimitFor(plan, unlimited)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -3752,14 +3756,14 @@ async function handle(request, env, _ctx) {
       const requestedCount = Number(body?.count);
       const count = Number.isInteger(requestedCount) ? Math.max(1, Math.min(25, requestedCount)) : 5;
       const day = todayUTC();
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) {
         return json({ error: "Database unavailable." }, 503);
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
       const cost = highlightTokens(count);
-      if (usage.tokens + cost > tokenLimitFor(plan)) {
+      if (usage.tokens + cost > tokenLimitFor(plan, unlimited)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -4291,9 +4295,9 @@ Pick up to ${batchCount} strongest clips. Numbered candidates are suggestions: u
         model: modelUsed,
         qc: qc.applied ? "applied" : "skipped",
         discovery,
-        unlimited: UNLIMITED_TOKENS,
-        highlight_remaining: UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost),
-        tokens_remaining: UNLIMITED_TOKENS ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost)
+        unlimited,
+        highlight_remaining: unlimited ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost),
+        tokens_remaining: unlimited ? tokensLimit : Math.max(0, tokensLimit - usage.tokens - cost)
       });
     }
     return json({ error: "Not Found" }, 404);

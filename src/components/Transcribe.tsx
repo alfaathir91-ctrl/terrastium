@@ -2516,7 +2516,9 @@ export default function Transcribe() {
                       segments={result.segments}
                       duration={result.duration}
                       language={result.language}
-                      highlightRemaining={quota?.highlight_remaining ?? null}
+                      highlightRemaining={
+                        quota?.unlimited ? null : quota?.highlight_remaining ?? null
+                      }
                       initialClipCount={genSettings.clipCount}
                       initialFocus={genSettings.focus}
                       scenes={sceneCuts}

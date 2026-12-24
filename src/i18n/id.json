@@ -134,8 +134,8 @@
       "freePeriod": "selama akses awal",
       "freeBadge": "Akses awal",
       "freeTagline": "Studio lengkap untuk semua kreator",
-      "freeF1": "150 token setiap hari",
-      "freeF2": "±25 menit transkripsi per hari",
+      "freeF1": "250 token setiap hari",
+      "freeF2": "±40 menit transkripsi per hari",
       "freeF3": "Transkripsi, highlights & ekspor",
       "freeF4": "Semua gaya caption + unduhan transkrip (.txt/.srt/.vtt)",
       "ctaFree": "Mulai gratis",
@@ -153,7 +153,7 @@
       "q3": "Perlu pengalaman editing?",
       "a3": "Tidak. Unggah, biarkan AI memilih momen, pilih durasi klip, rasio aspek, dan gaya caption, lalu ekspor. Tanpa editing timeline.",
       "q4": "Bagaimana token bekerja?",
-      "a4": "Setiap proses AI memakai token dari saldo harian Anda: 1 token per 10 detik transkripsi, plus 5 token dan 1 per klip untuk highlights. Saldo harian 150 token dan diatur ulang pukul 00:00 UTC."
+      "a4": "Setiap proses AI memakai token dari saldo harian Anda: 1 token per 10 detik transkripsi, plus 5 token dan 1 per klip untuk highlights. Saldo harian 250 token dan diatur ulang pukul 00:00 UTC."
     },
     "cta": {
       "eyebrow": "KLIP BERIKUTNYA SUDAH ADA DI SANA",

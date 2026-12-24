@@ -255,9 +255,9 @@ test("quota reports per-plan daily token balances", async () => {
   });
   const freeBody = JSON.parse(free.text);
   assert.equal(freeBody.plan, "free");
-  assert.equal(freeBody.tokens_limit, 150);
+  assert.equal(freeBody.tokens_limit, 250);
   assert.equal(freeBody.unlimited, false);
-  assert.equal(freeBody.tokens_remaining, 150);
+  assert.equal(freeBody.tokens_remaining, 250);
 });
 
 test("admin endpoints require the admin role", async () => {
@@ -348,11 +348,11 @@ test("a session signed before logout is rejected after the version bumps", async
 });
 
 test("token limits are enforced by default", () => {
-  assert.equal(tokenLimitFor("free"), 150);
+  assert.equal(tokenLimitFor("free"), 250);
   assert.equal(tokenLimitFor("ultra"), 500);
   assert.equal(tokenLimitFor("free", true), Infinity);
   assert.equal(tokenLimitFor("ultra", true), Infinity);
-  assert.equal(tokenLimitFor("free", false), 150);
+  assert.equal(tokenLimitFor("free", false), 250);
   assert.equal(tokenLimitFor("ultra", false), 500);
 });
 
@@ -398,12 +398,23 @@ test("transcribe stops before the AI runs once the balance cannot pay", async ()
   assert.equal(aiCalls, 1);
 });
 
-test("the owner (admin) gets the larger balance on a free plan", async () => {
+test("the owner (admin) has no daily limit, everyone else keeps one", async () => {
+  const AI = { run: async () => ({ text: "hi", segments: [] }) };
+  const spent = (role) => ({
+    ...makeEnv(),
+    DB: fakeTokenDb({ plan: "free", role, tokensUsed: 9000 }),
+    AI,
+  });
   const res = await call("/api/quota", {
     cookie: await sessionCookie(),
-    env: { ...makeEnv(), DB: fakeTokenDb({ plan: "free", role: "admin" }) },
+    env: spent("admin"),
   });
-  assert.equal(JSON.parse(res.text).tokens_limit, 500);
+  const quota = JSON.parse(res.text);
+  assert.equal(quota.unlimited, true);
+  assert.equal(quota.tokens_used, 9000);
+  assert.ok(quota.tokens_remaining > 0);
+  assert.equal((await transcribeWith(spent("admin"))).status, 200);
+  assert.equal((await transcribeWith(spent("user"))).status, 429);
 });
 
 test("a spent free AI allocation is reported as such", async () => {

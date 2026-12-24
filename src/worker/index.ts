@@ -70,11 +70,12 @@ const MIN_CLIP_SCORE = 35;
 // Per-user daily token economy. Costs grow with duration and features:
 // transcription bills 1 token per 10s of audio; highlights bill a base
 // fee plus 1 token per requested clip.
-const PLAN_TOKEN_LIMITS = { free: 150, ultra: 500 } as const;
+const PLAN_TOKEN_LIMITS = { free: 250, ultra: 500 } as const;
 type Plan = keyof typeof PLAN_TOKEN_LIMITS;
 
-// One switch for the whole token economy: true = no daily cap (usage is
-// still recorded), false = enforce PLAN_TOKEN_LIMITS.
+// One switch for the whole token economy: true = no daily cap for anyone
+// (usage is still recorded), false = enforce PLAN_TOKEN_LIMITS. Admins never
+// have a cap.
 const UNLIMITED_TOKENS = false;
 
 // New accounts are closed while the studio is for its owner only: every
@@ -102,7 +103,7 @@ async function canCreateAccount(env: any): Promise<boolean> {
   }
 }
 
-/** Effective daily token limit; Infinity while UNLIMITED_TOKENS is on. */
+/** Effective daily token limit; Infinity for an account without a cap. */
 export function tokenLimitFor(
   plan: Plan,
   unlimited: boolean = UNLIMITED_TOKENS
@@ -1077,16 +1078,24 @@ async function ensureTokenUsageTable(env: any): Promise<boolean> {
   }
 }
 
-/** The owner (admin) always has the larger daily balance. */
+/** The owner (admin) always counts as the larger plan. */
 function planOf(row: UserRow | null): Plan {
   return row?.plan === "ultra" || row?.role === "admin" ? "ultra" : "free";
 }
 
-async function planForUser(env: any, sub: string): Promise<Plan> {
+/** The plan plus whether a daily cap applies; a failed lookup keeps the cap. */
+async function planForUser(
+  env: any,
+  sub: string
+): Promise<{ plan: Plan; unlimited: boolean }> {
   try {
-    return planOf(await userBy(env, "sub", sub));
+    const row = await userBy(env, "sub", sub);
+    return {
+      plan: planOf(row),
+      unlimited: UNLIMITED_TOKENS || row?.role === "admin",
+    };
   } catch {
-    return "free";
+    return { plan: "free", unlimited: UNLIMITED_TOKENS };
   }
 }
 
@@ -3233,10 +3242,10 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         );
       }
       // Media imports cost 1 token each; check the balance before fetching.
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, todayUTC(), session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
-      if (usage.tokens + 1 > tokenLimitFor(plan)) {
+      if (usage.tokens + 1 > tokenLimitFor(plan, unlimited)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -3887,19 +3896,19 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       const session = await requireSession(request, env);
       if (!session) return unauthorized();
       const day = todayUTC();
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) return json({ error: "Database unavailable." }, 503);
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
       // While unlimited, report the configured limit as remaining so no
       // client disables its actions; `unlimited` tells the UI to show ∞.
-      const tokensRemaining = UNLIMITED_TOKENS
+      const tokensRemaining = unlimited
         ? tokensLimit
         : Math.max(0, tokensLimit - usage.tokens);
       return json({
         day,
         plan,
-        unlimited: UNLIMITED_TOKENS,
+        unlimited,
         tokens_limit: tokensLimit,
         tokens_used: usage.tokens,
         tokens_remaining: tokensRemaining,
@@ -3943,13 +3952,13 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
       }
 
       const day = todayUTC();
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) {
         return json({ error: "Database unavailable." }, 503);
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
-      if (usage.tokens + transcribeTokens(duration) > tokenLimitFor(plan)) {
+      if (usage.tokens + transcribeTokens(duration) > tokenLimitFor(plan, unlimited)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -4092,14 +4101,14 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         ? Math.max(1, Math.min(25, requestedCount))
         : 5;
       const day = todayUTC();
-      const plan = await planForUser(env, session.sub);
+      const { plan, unlimited } = await planForUser(env, session.sub);
       const usage = await tokenUsageForDay(env, day, session.sub);
       if (usage === null) {
         return json({ error: "Database unavailable." }, 503);
       }
       const tokensLimit = PLAN_TOKEN_LIMITS[plan];
       const cost = highlightTokens(count);
-      if (usage.tokens + cost > tokenLimitFor(plan)) {
+      if (usage.tokens + cost > tokenLimitFor(plan, unlimited)) {
         return json(
           {
             error: "Daily token quota exceeded. Try again tomorrow (UTC).",
@@ -4872,11 +4881,11 @@ async function handle(request: Request, env: any, _ctx: any): Promise<Response> 
         model: modelUsed,
         qc: qc.applied ? "applied" : "skipped",
         discovery,
-        unlimited: UNLIMITED_TOKENS,
-        highlight_remaining: UNLIMITED_TOKENS
+        unlimited,
+        highlight_remaining: unlimited
           ? tokensLimit
           : Math.max(0, tokensLimit - usage.tokens - cost),
-        tokens_remaining: UNLIMITED_TOKENS
+        tokens_remaining: unlimited
           ? tokensLimit
           : Math.max(0, tokensLimit - usage.tokens - cost),
       });

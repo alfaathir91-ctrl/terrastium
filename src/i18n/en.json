@@ -134,8 +134,8 @@
       "freePeriod": "during early access",
       "freeBadge": "Early access",
       "freeTagline": "The full studio, for every creator",
-      "freeF1": "150 tokens every day",
-      "freeF2": "About 25 minutes of transcription per day",
+      "freeF1": "250 tokens every day",
+      "freeF2": "About 40 minutes of transcription per day",
       "freeF3": "Transcription, highlights & exports",
       "freeF4": "All caption styles + transcript downloads (.txt/.srt/.vtt)",
       "ctaFree": "Start free",
@@ -153,7 +153,7 @@
       "q3": "Do I need editing experience?",
       "a3": "No. Upload, let the AI pick the moments, choose clip length, aspect ratio and caption style, then export. No timeline editing required.",
       "q4": "How do tokens work?",
-      "a4": "Each AI run spends tokens from your daily balance: 1 token per 10 seconds of transcription, plus 5 tokens and 1 per clip for highlights. The balance is 150 tokens a day and resets at 00:00 UTC."
+      "a4": "Each AI run spends tokens from your daily balance: 1 token per 10 seconds of transcription, plus 5 tokens and 1 per clip for highlights. The balance is 250 tokens a day and resets at 00:00 UTC."
     },
     "cta": {
       "eyebrow": "YOUR NEXT CLIP IS IN THERE",

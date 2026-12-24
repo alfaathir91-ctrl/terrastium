@@ -544,7 +544,7 @@ test("topicSpanBonus is neutral without topic structure", () => {
 
 test("token limits still switch cleanly", () => {
   assert.equal(tokenLimitFor("free", true), Infinity);
-  assert.equal(tokenLimitFor("free", false), 150);
+  assert.equal(tokenLimitFor("free", false), 250);
 });
 
 test("openingHookScore prefers a question opener over a continuation", () => {
